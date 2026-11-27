@@ -36,7 +36,9 @@ const studioAssets = [
 ];
 const defaultHost = 'embellishedstudios.com';
 const defaultBusiness = 'Embellished Studios';
-const storageKey = 'virello-embellished-v1';
+const storageKey = 'socialforge-embellished-v1';
+// Keep existing drafts when a browser upgrades from the original brand.
+const legacyStorageKey = 'virello-embellished-v1';
 const studioLinks = {
   tattoo: 'https://www.embellishedstudios.com/tattoo-request-form/',
   piercing: 'https://www.embellishedstudios.com/piercing-request-form/',
@@ -47,7 +49,7 @@ const campaignMonth = new Date(2026, 11, 1);
 const monthName = new Intl.DateTimeFormat('en-US', {month:'long'}).format(campaignMonth);
 function loadCampaign() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem(legacyStorageKey));
     if (saved && Array.isArray(saved.scheduled)) return saved;
   } catch {}
   return { source: null, scheduled: [] };
@@ -175,7 +177,7 @@ function exportCalendar() {
     const [day, channel, title, , , destination] = assets[index];
     const date = '202612' + String(day).padStart(2, '0');
     const link = (campaign.source?.links ?? studioLinks)[destination];
-    return ['BEGIN:VEVENT', 'UID:embellished-' + date + '@virello', 'DTSTAMP:' + stamp,
+    return ['BEGIN:VEVENT', 'UID:embellished-' + date + '@socialforge', 'DTSTAMP:' + stamp,
       'DTSTART:' + date + 'T160000Z', 'DTEND:' + date + 'T163000Z',
       'SUMMARY:' + escape(channels[channel][1] + ' draft: ' + title),
       'DESCRIPTION:' + escape('Review this draft in SocialForge. Studio link: ' + link), 'END:VEVENT'];
