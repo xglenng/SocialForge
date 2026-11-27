@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
 
-const { PORT = '10000', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY } = process.env;
+const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY } = process.env;
 if (!SOCIALFORGE_PASSWORD) throw new Error('Set SOCIALFORGE_PASSWORD before starting SocialForge.');
 
 const digest = value => createHash('sha256').update(value).digest();
@@ -56,6 +56,6 @@ createServer(async (request, response) => {
     if (!response.headersSent) response.writeHead(500, { 'Cache-Control': 'no-store' });
     response.end('SocialForge could not complete the request.');
   }
-}).listen(Number(PORT), '0.0.0.0', () => {
+}).listen(Number(PORT), SOCIALFORGE_HOST, () => {
   console.log('SocialForge is listening on port ' + PORT);
 });
