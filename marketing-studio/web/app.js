@@ -1,0 +1,249 @@
+const icons = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.1"/>',
+  facebook: '<path d="M14 21v-8h3l1-4h-4V7a2 2 0 0 1 2-2h2V2h-3a5 5 0 0 0-5 5v2H7v4h3v8"/>',
+  video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  social: '<path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 6-11h3a7 7 0 0 1 7 7Z"/><path d="M8 11h8"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>'
+};
+const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
+document.querySelectorAll('[data-icon]').forEach(node => node.innerHTML = icon(node.dataset.icon));
+const el = id => document.getElementById(id);
+const channels = {
+  instagram: ['Instagram', 'Instagram Reel'], facebook: ['Facebook', 'Facebook ad'],
+  video: ['Video', 'Promotional video'], email: ['Email', 'Email campaign'], social: ['Social', 'Social post']
+};
+const studioAssets = [
+  [2, 'instagram', 'From reference to fine-line tattoo', 'A few images, a placement idea, and a note about what draws you to the design are enough to start the conversation.', 'Show approved references, a sketch, and a finished piece with permission. End on the tattoo request link.', 'tattoo'],
+  [4, 'facebook', 'Custom tattoos in St. George', 'Have an idea for a piece? Share your references, preferred placement, and timing with Embellished Studios.', 'Headline: Start your custom tattoo request. CTA: Learn more.', 'tattoo'],
+  [6, 'video', 'Inside Embellished Studios', 'Get to know our appointment-only tattoo and piercing studio in St. George, Utah.', 'Film the studio entrance, the design desk, and jewelry displays. Close on the studio website.', 'contact'],
+  [8, 'email', 'Let’s talk about your next tattoo', 'Hi there, if you’ve been saving ideas for a custom tattoo, we’d love to see what inspires you. Send a request with placement, size, and reference photos so we can talk through the next step.', 'Subject: Let’s talk about your next tattoo\nPreview text: A short checklist for your request.', 'tattoo'],
+  [10, 'social', 'Thinking about a curated ear?', 'Tell us which placements you’re considering and what jewelry styles you like. We can talk through options together.', '', 'piercing'],
+  [12, 'instagram', 'What to include in a piercing request', 'Share the piercing you have in mind and your preferred timing to get the conversation started.', 'Film jewelry close-ups and a screen recording of the public request page without entering personal information.', 'piercing'],
+  [15, 'facebook', 'Plan your next piercing', 'Explore ear and body piercing at Embellished Studios in St. George. Start with a request so we can discuss placement and suitability.', 'Headline: Explore a new piercing. CTA: Learn more.', 'piercing'],
+  [17, 'social', 'From idea to appointment', 'Sending a request starts a conversation about your design, placement, and timing. The studio follows up with next steps.', '', 'tattoo'],
+  [19, 'video', 'A closer look at studio education', 'Curious about tattoo and piercing apprenticeships? Explore how Embellished Studios approaches learning in a working studio.', 'Film approved classroom materials, a setup demonstration, and a short introduction. Link to the training page.', 'training'],
+  [22, 'email', 'Planning your first piercing?', 'Hi there, if a new piercing is on your list, tell us which placement you’re considering and when you’d like to visit. We’ll follow up to talk through your options and next steps.', 'Subject: Planning your first piercing?\nPreview text: What to include in your appointment request.', 'piercing'],
+  [26, 'social', 'Thank you, St. George', 'Thank you to everyone who trusted us with a tattoo or piercing this year. We appreciate you sharing your ideas and stories with us.', '', 'contact'],
+  [29, 'instagram', 'Start a tattoo inspiration board', 'Save references that show line style, placement, and the scale you like. Bring them together in your tattoo request when you’re ready.', 'Show three mood-board categories on screen. End on the tattoo request link.', 'tattoo']
+];
+const defaultHost = 'embellishedstudios.com';
+const defaultBusiness = 'Embellished Studios';
+const storageKey = 'virello-embellished-v1';
+const studioLinks = {
+  tattoo: 'https://www.embellishedstudios.com/tattoo-request-form/',
+  piercing: 'https://www.embellishedstudios.com/piercing-request-form/',
+  training: 'https://www.embellishedstudios.com/piercing-trainings/',
+  contact: 'https://www.embellishedstudios.com/contact/'
+};
+const campaignMonth = new Date(2026, 11, 1);
+const monthName = new Intl.DateTimeFormat('en-US', {month:'long'}).format(campaignMonth);
+function loadCampaign() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved && Array.isArray(saved.scheduled)) return saved;
+  } catch {}
+  return { source: null, scheduled: [] };
+}
+let campaign = loadCampaign();
+const getAssets = () => campaign.drafts ?? studioAssets.filter(asset => !campaign.source || campaign.source.links[asset[5]]);
+let assets = getAssets();
+let view = 'overview';
+let display = 'list';
+let filter = 'all';
+let activeAsset;
+let toastTimer;
+const titles = { overview:'Overview', calendar:'Content calendar', library:'Content library' };
+const safe = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character]);
+const formatDate = day => new Intl.DateTimeFormat('en-US', {month:'short',day:'numeric'}).format(new Date(2026, 11, day));
+const business = () => defaultBusiness;
+const isScheduled = index => campaign.scheduled.includes(index);
+const statusLabel = index => isScheduled(index) ? 'Planned' : 'Draft';
+const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset}) => filter === 'all' || asset[1] === filter);
+function save() {
+  try { localStorage.setItem(storageKey, JSON.stringify(campaign)); }
+  catch { announce('Changes are available in this tab. Browser storage is unavailable.'); }
+}
+function announce(message) {
+  clearTimeout(toastTimer);
+  el('toast').textContent = message;
+  toastTimer = setTimeout(() => el('toast').textContent = '', 3600);
+}
+function render() {
+  el('breadcrumb').innerHTML = 'Workspace <span>/</span> ' + titles[view];
+  el('intro').hidden = view !== 'overview';
+  el('generator').hidden = view !== 'overview';
+  document.querySelector('.workspace strong').textContent = business();
+  document.querySelector('.workspace-icon').textContent = business()[0].toUpperCase();
+  document.querySelectorAll('[data-view]').forEach(button => {
+    const selected = button.dataset.view === view;
+    button.classList.toggle('active', selected);
+    if (selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  el('campaign-title').textContent = view === 'overview' ? monthName + ' campaign' : titles[view];
+  el('campaign-subtitle').textContent = business() + ' · Tattoos, piercings & education';
+  el('campaign-kicker').textContent = view === 'overview' ? 'YOUR CAMPAIGN' : monthName.toUpperCase() + ' 2026';
+  el('panel-title').textContent = display === 'calendar' ? monthName + ' 2026' : 'Campaign content';
+  el('panel-description').textContent = display === 'calendar' ? 'Select a calendar item to preview it.' : 'Review campaign drafts and plan their dates.';
+  const ready = assets.length - campaign.scheduled.length;
+  const stats = [['layers',assets.length,'Content pieces'],['clock',ready,'Drafts'],['check',campaign.scheduled.length,'Planned'],['grid',Object.keys(channels).length,'Content types']];
+  el('stats').innerHTML = stats.map(([symbol,count,label]) => '<div class="stat"><div class="stat-icon">' + icon(symbol) + '</div><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('');
+  el('schedule').disabled = !ready;
+  el('export').disabled = !campaign.scheduled.length;
+  el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
+  document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
+  el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
+  el('content').innerHTML = display === 'calendar' ? renderCalendar() : items().map(({asset:[day,channel,title],index}) =>
+    '<div class="row"><div class="row-title"><span class="channel-icon ' + channel + '">' + icon(channel) + '</span><div><strong>' + safe(title) + '</strong><small>' + channels[channel][1] + '</small></div></div><div class="date">' + formatDate(day) + ' · 9:00 AM</div><span class="badge ' + (isScheduled(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>').join('');
+}
+function renderCalendar() {
+  const offset = campaignMonth.getDay();
+  const weekdays = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const days = Array.from({length:Math.ceil((offset + 31) / 7) * 7}, (_, slot) => {
+    const day = slot - offset + 1;
+    if (day < 1 || day > 31) return '<div class="day" aria-hidden="true"></div>';
+    const posts = items().filter(({asset}) => asset[0] === day).map(({asset:[,channel,title],index}) =>
+      '<button class="' + channel + (isScheduled(index) ? ' scheduled' : '') + '" data-asset="' + index + '" title="' + safe(title + ' · ' + statusLabel(index)) + '">' + safe(title) + '</button>').join('');
+    return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
+  });
+  return '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div>';
+}
+function preview(index) {
+  activeAsset = index;
+  const [day,channel,title,copy,details,destination] = assets[index];
+  const link = (campaign.source?.links ?? studioLinks)[destination];
+  const scheduled = isScheduled(index);
+  const previewDialog = el('preview');
+  el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + formatDate(day) + ' · 9:00 AM Mountain · ' + statusLabel(index) + '</div><div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open official studio page</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button></div>';
+  if (!previewDialog.open) {
+    previewDialog.setAttribute('aria-labelledby', 'preview-title');
+    previewDialog.showModal();
+  }
+}
+el('website').value = defaultHost;
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.view) {
+    view = button.dataset.view;
+    display = view === 'calendar' ? 'calendar' : 'list';
+    filter = 'all';
+    render();
+    window.scrollTo(0, 0);
+  } else if (button.dataset.display) {
+    display = button.dataset.display;
+    render();
+  } else if (button.dataset.filter) {
+    filter = button.dataset.filter;
+    render();
+    document.querySelector('[data-filter="' + filter + '"]').focus();
+  } else if (button.dataset.asset !== undefined) {
+    preview(Number(button.dataset.asset));
+  } else if (button.hasAttribute('data-close')) {
+    el('preview').close();
+  } else if (button.id === 'schedule-asset') {
+    const scheduled = isScheduled(activeAsset);
+    campaign.scheduled = scheduled ? campaign.scheduled.filter(index => index !== activeAsset) : [...campaign.scheduled, activeAsset];
+    save();
+    render();
+    preview(activeAsset);
+    el('schedule-asset').focus();
+    announce(scheduled ? 'Removed from the campaign plan.' : 'Added to the campaign plan.');
+  } else if (button.id === 'export') {
+    exportCalendar();
+  } else if (button.id === 'schedule') {
+    const count = assets.length - campaign.scheduled.length;
+    campaign.scheduled = assets.map((_, index) => index);
+    save();
+    render();
+    announce(count + ' items added to the campaign plan.');
+  }
+});
+el('preview').addEventListener('close', () => document.querySelector('[data-asset="' + activeAsset + '"]')?.focus());
+function exportCalendar() {
+  const escape = value => value.replaceAll('\\', '\\\\').replaceAll(';', '\\;').replaceAll(',', '\\,').replaceAll('\n', '\\n');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const events = campaign.scheduled.flatMap(index => {
+    const [day, channel, title, , , destination] = assets[index];
+    const date = '202612' + String(day).padStart(2, '0');
+    const link = (campaign.source?.links ?? studioLinks)[destination];
+    return ['BEGIN:VEVENT', 'UID:embellished-' + date + '@virello', 'DTSTAMP:' + stamp,
+      'DTSTART:' + date + 'T160000Z', 'DTEND:' + date + 'T163000Z',
+      'SUMMARY:' + escape(channels[channel][1] + ' draft: ' + title),
+      'DESCRIPTION:' + escape('Review this draft in SocialForge. Studio link: ' + link), 'END:VEVENT'];
+  });
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SocialForge//Campaign Calendar//EN', ...events, 'END:VCALENDAR'];
+  const url = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], {type:'text/calendar;charset=utf-8'}));
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = 'embellished-studios-december.ics';
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function showSource() {
+  const status = el('generation-status');
+  if (!campaign.source) {
+    status.textContent = 'Preview starter drafts or generate a new campaign with AI.';
+    return;
+  }
+  const checked = campaign.source.checkedAt && new Intl.DateTimeFormat('en-US', { dateStyle:'medium', timeStyle:'short', timeZone:'America/Denver' }).format(new Date(campaign.source.checkedAt));
+  const source = document.createElement('a');
+  source.href = campaign.source.source;
+  source.target = '_blank';
+  source.rel = 'noopener noreferrer';
+  source.textContent = 'Embellished Studios website';
+  const sourceStatus = checked ? 'Website checked ' + checked + ' MT' : 'Used saved studio details because the live website check was unavailable';
+  status.replaceChildren(assets.length + (campaign.drafts ? ' AI drafts · ' : ' template drafts · ') + sourceStatus + ' · ', source);
+}
+
+el('generate-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const input = el('website').value.trim();
+  const status = el('generation-status');
+  let website;
+  try { website = new URL(input.includes('://') ? input : 'https://' + input); } catch {}
+  if (!website || !['http:', 'https:'].includes(website.protocol) || website.hostname.replace(/^www\./, '') !== defaultHost || website.username || website.password || website.port) {
+    status.textContent = 'This workspace uses embellishedstudios.com.';
+    el('website').focus();
+    return;
+  }
+  const button = event.submitter;
+  button.disabled = true;
+  el('generate-label').textContent = 'Generating drafts…';
+  status.textContent = 'Checking the studio website and drafting your campaign. This may take a moment.';
+  let errorMessage = 'Campaign generation could not finish. Your saved drafts are still available.';
+  try {
+    const response = await fetch('/api/campaign', { method:'POST', cache:'no-store' });
+    const result = await response.json();
+    if (!response.ok) {
+      errorMessage = result.error || errorMessage;
+      throw new Error('Campaign request failed');
+    }
+    const planned = campaign.scheduled.map(index => assets[index][0]);
+    campaign.source = result.source;
+    campaign.drafts = result.drafts;
+    assets = getAssets();
+    campaign.scheduled = assets.flatMap(([day], index) => planned.includes(day) ? [index] : []);
+    filter = 'all';
+    display = 'list';
+    save();
+    render();
+    showSource();
+  } catch {
+    status.textContent = errorMessage;
+  } finally {
+    button.disabled = false;
+    el('generate-label').textContent = 'Generate campaign';
+  }
+});
+render();
+showSource();

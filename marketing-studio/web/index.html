@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SocialForge is a private campaign workspace for Embellished Studios.">
+<title>SocialForge · Marketing Studio</title>
+<link rel="stylesheet" href="styles.css?v=socialforge">
+<script src="app.js?v=socialforge" defer></script>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
+  <div class="workspace"><span class="workspace-icon">E</span><span><strong>Embellished Studios</strong><small>St. George, Utah</small></span></div>
+  <div class="nav-label">WORKSPACE</div>
+  <nav aria-label="Workspace">
+    <button data-view="overview" class="active"><span data-icon="grid"></span>Overview</button>
+    <button data-view="calendar"><span data-icon="calendar"></span>Content calendar</button>
+    <button data-view="library"><span data-icon="layers"></span>Content library</button>
+  </nav>
+  <div class="sidebar-footer"><span class="avatar">ES</span><span><strong>Embellished Studios</strong><small>Private workspace</small></span></div>
+</aside>
+<div class="shell">
+<header class="topbar"><span id="breadcrumb">Workspace <span>/</span> Overview</span><span class="demo"><i></i> Studio workspace</span></header>
+<main>
+<section class="intro" id="intro">
+  <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your tattoo and piercing studio.</p></div>
+</section>
+<section class="generator" id="generator" aria-labelledby="generator-title">
+  <div class="generator-art" aria-hidden="true"></div>
+  <div class="generator-content">
+    <div class="generator-label"><span>✦</span> WEBSITE TO CAMPAIGN</div>
+    <h2 id="generator-title">Start with your website.</h2>
+    <p>Use the studio’s public website to create campaign drafts and verify booking links.</p>
+    <form id="generate-form">
+      <label class="website-input"><span data-icon="globe"></span><input id="website" aria-label="Business website" value="embellishedstudios.com" placeholder="yourbusiness.com" required></label>
+      <button class="primary" type="submit"><span>✦</span> <span id="generate-label">Generate campaign</span></button>
+    </form>
+    <div class="form-status" id="generation-status" role="status"></div>
+  </div>
+</section>
+<section class="campaign" aria-labelledby="campaign-title">
+  <div class="section-heading"><div><div class="eyebrow"><span></span> <span id="campaign-kicker">YOUR CAMPAIGN</span></div><h2 id="campaign-title">December campaign</h2><p id="campaign-subtitle">Embellished Studios · Tattoos, piercings &amp; education</p></div><div class="campaign-actions"><button id="export" class="secondary">Export calendar</button><button id="schedule" class="secondary"><span data-icon="calendar"></span> Plan all</button></div></div>
+  <div class="stats" id="stats"></div>
+  <div class="content-panel">
+    <div class="panel-header"><div><h3 id="panel-title">Campaign content</h3><p id="panel-description">Preview and schedule your generated assets.</p></div><div class="view-toggle" aria-label="Content display"><button data-display="list" aria-label="List view" title="List view"><span data-icon="list"></span></button><button data-display="calendar" aria-label="Calendar view" title="Calendar view"><span data-icon="calendar"></span></button></div></div>
+    <div class="filters" id="filters" aria-label="Filter by channel"></div>
+    <div id="content"></div>
+  </div>
+</section>
+</main>
+</div>
+<dialog id="preview"><div id="preview-content"></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
