@@ -32,7 +32,7 @@ function validBusinessSource(source, profile) {
 
 function validCampaign(campaign, workspace, profile) {
   if (!campaign || !Array.isArray(campaign.scheduled) ||
-      (campaign.source !== null && !(workspace === 'maia' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
+      (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
   const { drafts, scheduled, source, approved = [], edits = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > 12 ||
@@ -42,7 +42,7 @@ function validCampaign(campaign, workspace, profile) {
         Object.hasOwn(source.links, row[5])) ||
       new Set(drafts.map(row => row[0])).size !== drafts.length)) return false;
 
-  const length = drafts?.length ?? (workspace === 'maia' ? 0 : source ? 9 + (source.links.contact ? 2 : 0) + (source.links.training ? 1 : 0) : 12);
+  const length = drafts?.length ?? (workspace !== 'embellished-studios' ? 0 : source ? 9 + (source.links.contact ? 2 : 0) + (source.links.training ? 1 : 0) : 12);
   const validIndex = index => Number.isInteger(index) && index >= 0 && index < length;
   const validList = list => Array.isArray(list) && list.length <= length && new Set(list).size === list.length && list.every(validIndex);
   return validList(scheduled) && validList(approved) && edits && !Array.isArray(edits) &&
@@ -90,10 +90,12 @@ export async function createCampaignStore(connectionString) {
       CREATE TABLE IF NOT EXISTS socialforge_maia_account (
         workspace text PRIMARY KEY CHECK (workspace = 'maia'),
         profile jsonb NOT NULL,
+        username text NOT NULL DEFAULT 'maia',
         salt text NOT NULL,
         password_hash bytea NOT NULL
       )
     `);
+    await client.query("ALTER TABLE socialforge_maia_account ADD COLUMN IF NOT EXISTS username text NOT NULL DEFAULT 'maia'");
     await client.query(`
       CREATE TABLE IF NOT EXISTS socialforge_session_key (
         id boolean PRIMARY KEY CHECK (id),
@@ -103,6 +105,23 @@ export async function createCampaignStore(connectionString) {
     await client.query('INSERT INTO socialforge_session_key (id, secret) VALUES (true, $1) ON CONFLICT DO NOTHING', [randomBytes(32)]);
     const key = await client.query('SELECT secret FROM socialforge_session_key WHERE id');
     sessionKey = key.rows[0].secret;
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_business_accounts (
+        workspace text PRIMARY KEY,
+        email text NOT NULL UNIQUE,
+        profile jsonb NOT NULL,
+        salt text NOT NULL,
+        password_hash bytea NOT NULL
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_business_invites (
+        token_hash text PRIMARY KEY,
+        email text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        redeemed_at timestamptz
+      )
+    `);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -162,13 +181,47 @@ export async function createCampaignStore(connectionString) {
   return {
     campaignState,
     sessionKey,
-    async readMaia() {
-      const result = await pool.query("SELECT profile, salt, password_hash FROM socialforge_maia_account WHERE workspace = 'maia'");
+    async readBusiness(workspace) {
+      const result = await pool.query('SELECT profile FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
       return result.rows[0];
     },
-    async createMaia(profile, salt, hash) {
-      const result = await pool.query(`INSERT INTO socialforge_maia_account (workspace, profile, salt, password_hash)
-        VALUES ('maia', $1, $2, $3) ON CONFLICT DO NOTHING`, [profile, salt, hash]);
+    async readBusinessLogin(email) {
+      const result = await pool.query('SELECT workspace, salt, password_hash FROM socialforge_business_accounts WHERE email = $1', [email]);
+      return result.rows[0];
+    },
+    async updateBusiness(workspace, profile) {
+      await pool.query('UPDATE socialforge_business_accounts SET profile = $2 WHERE workspace = $1', [workspace, profile]);
+    },
+    async issueInvite(tokenHash, email) {
+      await pool.query(`INSERT INTO socialforge_business_invites (token_hash, email, expires_at)
+        VALUES ($1, $2, now() + interval '7 days')`, [tokenHash, email]);
+    },
+    async canRedeemInvite(tokenHash, email) {
+      const result = await pool.query(`SELECT 1 FROM socialforge_business_invites
+        WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now()`, [tokenHash, email]);
+      return result.rowCount === 1;
+    },
+    async redeemInvite(tokenHash, email, workspace, profile, salt, hash) {
+      // One SQL statement keeps account creation and invite consumption atomic.
+      const result = await pool.query(`
+        WITH claimed AS (
+          UPDATE socialforge_business_invites SET redeemed_at = now()
+          WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now()
+          RETURNING email
+        )
+        INSERT INTO socialforge_business_accounts (workspace, email, profile, salt, password_hash)
+        SELECT $3, email, $4, $5, $6 FROM claimed
+        RETURNING workspace
+      `, [tokenHash, email, workspace, profile, salt, hash]);
+      return result.rowCount === 1;
+    },
+    async readMaia() {
+      const result = await pool.query("SELECT profile, username, salt, password_hash FROM socialforge_maia_account WHERE workspace = 'maia'");
+      return result.rows[0];
+    },
+    async createMaia(profile, username, salt, hash) {
+      const result = await pool.query(`INSERT INTO socialforge_maia_account (workspace, profile, username, salt, password_hash)
+        VALUES ('maia', $1, $2, $3, $4) ON CONFLICT DO NOTHING`, [profile, username, salt, hash]);
       return result.rowCount === 1;
     },
     async updateMaia(profile) {

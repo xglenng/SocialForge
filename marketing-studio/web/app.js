@@ -401,6 +401,7 @@ async function initializeWorkspace() {
       workspace = account.workspace;
       profile = account.profile;
       el('workspace-links').hidden = false;
+      el('invite-business').hidden = !account.canInvite;
       if (profile) {
         campaign = { source: null, scheduled: [] };
         assets = getAssets();

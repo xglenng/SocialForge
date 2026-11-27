@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SocialForge · Account</title>
-<link rel="stylesheet" href="/styles.css?v=maia-release">
-<script src="/account.js" defer></script>
+<link rel="stylesheet" href="/styles.css?v=business-invites">
+<script src="/account.js?v=business-invites" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -14,16 +14,40 @@
     <h1>Sign in</h1>
     <p>Open your business’s private campaign workspace.</p>
     <form id="login-form" class="form-stack">
-      <label>Username<input name="username" autocomplete="username" required></label>
+      <label>Email or username<input name="username" autocomplete="username" autocapitalize="none" required></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
       <button class="primary" type="submit">Sign in</button>
     </form>
   </section>
-  <section class="account-card" id="onboarding" hidden>
+  <section class="account-card" id="first-account" hidden>
+    <h1>Create your login</h1>
+    <p>Use your email address and choose a password for your local Maia Front Desk workspace.</p>
+    <form id="setup-form" class="form-stack">
+      <label>Email address<input name="email" type="email" autocomplete="username" autocapitalize="none" maxlength="254" required></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required><small>Use at least 12 characters.</small></label>
+      <label>Confirm password<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+      <button class="primary" type="submit">Create account</button>
+    </form>
+  </section>
+  <section class="account-card" id="invite-panel" hidden>
     <a href="/">Back to workspace</a>
-    <h1>Set up Maia</h1>
+    <h1>Invite a business</h1>
+    <p>Create a one-time link for their email address. Share it directly. The link expires after seven days.</p>
+    <form id="invite-form" class="form-stack">
+      <label>Business email<input name="email" type="email" maxlength="254" required></label>
+      <button class="primary" type="submit">Create invite link</button>
+    </form>
+    <div class="form-stack" id="invite-result" hidden>
+      <label>Invite link<input id="invite-link" readonly></label>
+      <button class="secondary" type="button" id="copy-invite">Copy link</button>
+    </div>
+  </section>
+  <section class="account-card" id="onboarding" hidden>
+    <a id="profile-back" href="/">Back to workspace</a>
+    <h1>Business profile</h1>
     <p>SocialForge uses this profile to write campaigns. Use public business information and leave out customer details.</p>
     <form id="profile-form" class="form-stack">
+      <label id="invite-email-field" hidden>Invited email address<input name="email" type="email" maxlength="254" autocomplete="username" disabled></label>
       <div class="form-grid">
         <label>Business name<input name="name" maxlength="500" required></label>
         <label>Website<input name="website" type="url" maxlength="500" required></label>
@@ -36,8 +60,9 @@
         <label>Call to action<input name="cta" maxlength="500" required></label>
         <label>Call-to-action link<input name="ctaUrl" type="url" maxlength="500" required></label>
       </div>
-      <label id="maia-password">Password for <strong>maia</strong><input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
-      <button class="primary" type="submit" disabled>Save Maia profile</button>
+      <label id="maia-password">Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
+      <label id="invite-confirmation-field" hidden>Confirm password<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" disabled></label>
+      <button class="primary" type="submit" disabled>Save business profile</button>
     </form>
   </section>
   <p id="account-status" class="account-status" role="status"></p>

@@ -3,14 +3,15 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
 import { createCampaignStore } from './campaign-store.mjs';
-import { createAccounts, maiaWorkspace } from './accounts.mjs';
+import { createAccounts, ownerWorkspace } from './accounts.mjs';
 
-const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL } = process.env;
-if (!SOCIALFORGE_PASSWORD) throw new Error('Set SOCIALFORGE_PASSWORD before starting SocialForge.');
+const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP } = process.env;
+const localSetup = SOCIALFORGE_LOCAL_SETUP === '1' && ['127.0.0.1', '::1'].includes(SOCIALFORGE_HOST) && Boolean(DATABASE_URL);
+if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSWORD or enable loopback account setup with a database.');
 
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
-const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD);
+const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup);
 
 createServer(async (request, response) => {
   try {
@@ -31,6 +32,10 @@ createServer(async (request, response) => {
 
     const workspace = accounts.identify(request);
     if (url.pathname === '/api/session') return await accounts.session(request, response, origin.origin, workspace);
+    if (url.pathname === '/api/setup') return await accounts.setup(request, response, origin.origin);
+    if (url.pathname === '/api/business-invites' || url.pathname === '/api/business-invites/accept') {
+      return await accounts.invite(request, response, origin.origin, workspace, url.pathname.endsWith('/accept'));
+    }
     if (url.pathname === '/api/business') return await accounts.business(request, response, origin.origin, workspace);
 
     const publicAsset = ['/account', '/account.js', '/styles.css'].includes(url.pathname);
@@ -43,9 +48,9 @@ createServer(async (request, response) => {
       return;
     }
 
-    const profile = workspace === maiaWorkspace ? (await campaignStore?.readMaia())?.profile : null;
-    if (workspace === maiaWorkspace && !profile && !publicAsset) {
-      response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Maia is not configured.');
+    const profile = !publicAsset && workspace ? await accounts.readProfile(workspace) : null;
+    if (workspace !== ownerWorkspace && !profile && !publicAsset) {
+      response.writeHead(401, { 'Cache-Control': 'no-store' }).end('This workspace is unavailable.');
       return;
     }
     if (url.pathname === '/api/campaign-state' && campaignStore) {

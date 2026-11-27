@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readJson, respond } from './campaign-store.mjs';
 
@@ -7,6 +7,11 @@ const cookieName = 'socialforge_session';
 const sessionSeconds = 8 * 3600;
 export const ownerWorkspace = 'embellished-studios';
 export const maiaWorkspace = 'maia';
+const isBusiness = workspace => /^biz-[a-f0-9-]{36}$/.test(workspace ?? '');
+const emailInput = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const validEmail = email => email.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
+const validPassword = value => typeof value === 'string' && value.length >= 12 && value.length <= 256;
+const inviteHash = token => createHash('sha256').update(token).digest('hex');
 
 export const maiaDefaults = {
   name: 'Maia Front Desk',
@@ -42,15 +47,15 @@ function equal(first, second) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function createAccounts(store, username, password) {
-  const secret = createHmac('sha256', store?.sessionKey ?? randomBytes(32)).update(password).digest();
+export function createAccounts(store, username, password, localSetup = false) {
+  const secret = createHmac('sha256', store?.sessionKey ?? randomBytes(32)).update(password ?? '').digest();
   const signature = data => createHmac('sha256', secret).update(data).digest('base64url');
   const attempts = new Map();
   function identify(request) {
     const token = request.headers.cookie?.split(';').map(part => part.trim())
       .find(part => part.startsWith(cookieName + '='))?.split('=')[1];
     const [workspace, expiry, proof] = token?.split('.') ?? [];
-    if ([ownerWorkspace, maiaWorkspace].includes(workspace) && Number(expiry) > Date.now() &&
+    if (([ownerWorkspace, maiaWorkspace].includes(workspace) || isBusiness(workspace)) && Number(expiry) > Date.now() &&
         proof && equal(proof, signature(workspace + '.' + expiry))) return workspace;
 
     return null;
@@ -63,12 +68,18 @@ export function createAccounts(store, username, password) {
       (workspace ? sessionSeconds : 0) + (secure ? '; Secure' : ''));
   }
 
+  async function readProfile(workspace) {
+    if (workspace === maiaWorkspace) return (await store?.readMaia())?.profile;
+    if (isBusiness(workspace)) return (await store?.readBusiness(workspace))?.profile;
+    return null;
+  }
+
   async function session(request, response, origin, workspace) {
     if (request.method === 'GET') {
       if (!workspace) return respond(response, 401, { error: 'Sign in to SocialForge.' });
-      const profile = workspace === maiaWorkspace ? (await store?.readMaia())?.profile : null;
-      if (workspace === maiaWorkspace && !profile) return respond(response, 401, { error: 'Maia is not configured.' });
-      return respond(response, 200, { workspace, profile });
+      const profile = await readProfile(workspace);
+      if (workspace !== ownerWorkspace && !profile) return respond(response, 401, { error: 'This workspace is unavailable.' });
+      return respond(response, 200, { workspace, profile, canInvite: workspace === ownerWorkspace && Boolean(store) });
     }
     if (!['POST', 'DELETE'].includes(request.method) || request.headers.origin !== origin) {
       return respond(response, 403, { error: 'Open SocialForge to sign in or out.' });
@@ -80,8 +91,8 @@ export function createAccounts(store, username, password) {
 
     let input;
     try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid sign-in request.' }); }
-    if (typeof input?.username !== 'string' || typeof input.password !== 'string' || input.password.length > 256 || input.username.length > 128) {
-      return respond(response, 400, { error: 'Enter a username and password.' });
+    if (typeof input?.username !== 'string' || typeof input.password !== 'string' || input.password.length > 256 || input.username.length > 254) {
+      return respond(response, 400, { error: 'Enter your email or username and password.' });
     }
 
     const now = Date.now();
@@ -96,12 +107,14 @@ export function createAccounts(store, username, password) {
 
     const login = input.username.trim().toLowerCase();
     let signedIn;
-    if (login === username.toLowerCase() && equal(signature(input.password), signature(password))) signedIn = ownerWorkspace;
-    else if (login === maiaWorkspace) {
-      const account = await store?.readMaia();
+    if (password && login === username.toLowerCase() && equal(signature(input.password), signature(password))) {
+      signedIn = ownerWorkspace;
+    } else {
+      const maia = await store?.readMaia();
+      const account = maia?.username === login ? { ...maia, workspace: maiaWorkspace } : await store?.readBusinessLogin(login);
       if (account) {
         const candidate = await derive(input.password, account.salt, 64);
-        if (equal(candidate, account.password_hash)) signedIn = maiaWorkspace;
+        if (equal(candidate, account.password_hash)) signedIn = account.workspace;
       }
     }
     if (!signedIn) return respond(response, 401, { error: 'Incorrect username or password.' });
@@ -111,8 +124,22 @@ export function createAccounts(store, username, password) {
   }
 
   async function business(request, response, origin, workspace) {
-    if (!workspace) return respond(response, 401, { error: 'Sign in to manage the Maia workspace.' });
+    if (!workspace) return respond(response, 401, { error: 'Sign in to manage your business profile.' });
     if (!store) return respond(response, 503, { error: 'Business onboarding needs shared Postgres storage.' });
+    if (isBusiness(workspace)) {
+      const account = await store.readBusiness(workspace);
+      if (!account) return respond(response, 401, { error: 'Sign in again to open your workspace.' });
+      if (request.method === 'GET') return respond(response, 200, { profile: account.profile, configured: true });
+      if (request.method !== 'PUT' || request.headers.origin !== origin) {
+        return respond(response, 403, { error: 'Open SocialForge to edit your business profile.' });
+      }
+      let input;
+      try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid business profile.' }); }
+      const profile = validatedProfile(input?.profile);
+      if (!profile) return respond(response, 400, { error: 'Complete all profile fields and use HTTPS links.' });
+      await store.updateBusiness(workspace, profile);
+      return respond(response, 200, { profile, configured: true });
+    }
     const account = await store.readMaia();
     if (request.method === 'GET') return respond(response, 200, { profile: account?.profile ?? maiaDefaults, configured: Boolean(account) });
     if (request.method !== 'PUT' || request.headers.origin !== origin) {
@@ -127,15 +154,95 @@ export function createAccounts(store, username, password) {
       return respond(response, 200, { profile, configured: true });
     }
     if (workspace !== ownerWorkspace) return respond(response, 403, { error: 'The owner must set up Maia first.' });
-    if (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 256) {
-      return respond(response, 400, { error: 'Choose a Maia password with 12 to 256 characters.' });
+    return await registerMaia(response, origin, profile, input.username ?? 'maia', input.password);
+  }
+
+  async function registerMaia(response, origin, profile, requestedUsername, passwordValue, requireEmail = false) {
+    const login = typeof requestedUsername === 'string' ? requestedUsername.trim().toLowerCase() : '';
+    if (requireEmail && !validEmail(login)) {
+      return respond(response, 400, { error: 'Enter a valid email address.' });
+    }
+    if ((!requireEmail && !/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(login)) || (password && login === username.toLowerCase())) {
+      return respond(response, 400, { error: 'Choose a unique username with 3 to 32 letters, numbers, periods, dashes, or underscores.' });
+    }
+    if (!validPassword(passwordValue)) {
+      return respond(response, 400, { error: 'Choose a password with 12 to 256 characters.' });
     }
     const salt = randomBytes(24).toString('base64url');
-    const hash = await derive(input.password, salt, 64);
-    if (!await store.createMaia(profile, salt, hash)) return respond(response, 409, { error: 'Maia is already set up. Refresh to continue.' });
+    const hash = await derive(passwordValue, salt, 64);
+    if (!await store.createMaia(profile, login, salt, hash)) {
+      return respond(response, 409, { error: 'An account already exists. Sign in instead.' });
+    }
     cookie(response, maiaWorkspace, origin.startsWith('https:'));
     return respond(response, 201, { profile, configured: true });
   }
 
-  return { identify, session, business };
+  async function setup(request, response, origin) {
+    const loopback = ['127.0.0.1', '::ffff:127.0.0.1', '::1'].includes(request.socket.remoteAddress);
+    const hostname = new URL(origin).hostname;
+    if (!localSetup || !loopback || !['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
+      return respond(response, 404, { error: 'Local account setup is unavailable.' });
+    }
+    const configured = Boolean(await store.readMaia());
+    if (request.method === 'GET') return respond(response, 200, { configured });
+    if (request.method !== 'POST' || request.headers.origin !== origin) {
+      return respond(response, 403, { error: 'Open SocialForge on this computer to create an account.' });
+    }
+    if (configured) return respond(response, 409, { error: 'An account already exists. Sign in instead.' });
+    let input;
+    try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid account details.' }); }
+    return await registerMaia(response, origin, maiaDefaults, input?.email, input?.password, true);
+  }
+
+  async function invite(request, response, origin, workspace, redeem) {
+    if (!store) return respond(response, 503, { error: 'Invitations need shared storage.' });
+    if (request.method !== 'POST' || request.headers.origin !== origin) {
+      return respond(response, 403, { error: 'Open SocialForge to use an invitation.' });
+    }
+    if (!redeem && workspace !== ownerWorkspace) return respond(response, 403, { error: 'Only the owner can invite a business.' });
+
+    let input;
+    try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid invitation request.' }); }
+    const email = emailInput(input?.email);
+    if (!validEmail(email)) return respond(response, 400, { error: 'Enter a valid email address.' });
+    if (!redeem) {
+      if (email === username.toLowerCase() || email === (await store.readMaia())?.username || await store.readBusinessLogin(email)) {
+        return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
+      }
+      const token = randomBytes(32).toString('base64url');
+      await store.issueInvite(inviteHash(token), email);
+      const link = new URL('/account', origin);
+      link.hash = new URLSearchParams({ invite: token }).toString();
+      return respond(response, 201, { link: link.href });
+    }
+
+    const token = input?.token;
+    const profile = validatedProfile(input?.profile);
+    if (!profile || !validPassword(input?.password) || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+      return respond(response, 400, { error: 'Complete all business fields, use HTTPS links, and choose a password of at least 12 characters.' });
+    }
+
+    const tokenHash = inviteHash(token);
+    if (!await store.canRedeemInvite(tokenHash, email)) {
+      return respond(response, 400, { error: 'This invitation is expired, used, or belongs to another email address.' });
+    }
+    if (email === username.toLowerCase() || email === (await store.readMaia())?.username) {
+      return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
+    }
+    const salt = randomBytes(24).toString('base64url');
+    const hash = await derive(input.password, salt, 64);
+    const nextWorkspace = 'biz-' + randomUUID();
+    try {
+      if (!await store.redeemInvite(tokenHash, email, nextWorkspace, profile, salt, hash)) {
+        return respond(response, 409, { error: 'This invitation is no longer available.' });
+      }
+    } catch (error) {
+      if (error.code === '23505') return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
+      throw error;
+    }
+    cookie(response, nextWorkspace, origin.startsWith('https:'));
+    return respond(response, 201, { workspace: nextWorkspace });
+  }
+
+  return { identify, session, business, setup, readProfile, invite };
 }
