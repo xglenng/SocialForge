@@ -3,9 +3,12 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
+import { createCampaignStore } from './campaign-store.mjs';
 
-const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY } = process.env;
+const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL } = process.env;
 if (!SOCIALFORGE_PASSWORD) throw new Error('Set SOCIALFORGE_PASSWORD before starting SocialForge.');
+
+const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
 const digest = value => createHash('sha256').update(value).digest();
 const expected = digest(SOCIALFORGE_USERNAME + ':' + SOCIALFORGE_PASSWORD);
@@ -36,6 +39,11 @@ createServer(async (request, response) => {
         'WWW-Authenticate': 'Basic realm="SocialForge", charset="UTF-8"',
         'Cache-Control': 'no-store'
       }).end('Sign in to SocialForge.');
+      return;
+    }
+
+    if (url.pathname === '/api/campaign-state' && campaignStore) {
+      await campaignStore(request, response, origin.origin);
       return;
     }
 

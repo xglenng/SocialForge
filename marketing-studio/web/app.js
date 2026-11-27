@@ -55,6 +55,9 @@ function loadCampaign() {
   return { source: null, scheduled: [] };
 }
 let campaign = loadCampaign();
+let storageMode = 'checking';
+let version = 0;
+let busy = false;
 const getAssets = () => campaign.drafts ?? studioAssets.filter(asset => !campaign.source || campaign.source.links[asset[5]]);
 let assets = getAssets();
 let view = 'overview';
@@ -69,9 +72,83 @@ const business = () => defaultBusiness;
 const isScheduled = index => campaign.scheduled.includes(index);
 const statusLabel = index => isScheduled(index) ? 'Planned' : 'Draft';
 const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset}) => filter === 'all' || asset[1] === filter);
-function save() {
+function setCampaign(next) {
+  campaign = next;
+  assets = getAssets();
   try { localStorage.setItem(storageKey, JSON.stringify(campaign)); }
-  catch { announce('Changes are available in this tab. Browser storage is unavailable.'); }
+  catch {}
+  render();
+  showSource();
+}
+
+function setStorageMode(mode, message) {
+  storageMode = mode;
+  el('storage-status').textContent = message;
+  updateControls();
+}
+
+function updateControls() {
+  const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
+  document.querySelector('#generate-form button').disabled = blocked;
+  el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
+  const planButton = el('schedule-asset');
+  if (planButton) planButton.disabled = blocked;
+}
+
+async function save(next) {
+  if (storageMode === 'browser') {
+    setCampaign(next);
+    return true;
+  }
+  const response = await fetch('/api/campaign-state', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, campaign: next }),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok && response.status !== 409) throw new Error('Could not save the campaign.');
+  const saved = await response.json();
+  version = saved.version;
+  setCampaign(saved.campaign);
+  if (response.status === 409) {
+    el('preview').close();
+    announce('The campaign changed on another device. The latest version is loaded. Try your change again.');
+    return false;
+  }
+  return true;
+}
+
+async function initializeStorage() {
+  try {
+    const response = await fetch('/api/campaign-state', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    if (response.status === 404) {
+      setStorageMode('browser', 'Saved on this device');
+      return;
+    }
+    if (!response.ok) throw new Error('Could not open campaign storage');
+    const saved = await response.json();
+    version = saved.version;
+    if (saved.campaign) setCampaign(saved.campaign);
+    else if (campaign.source || campaign.drafts || campaign.scheduled.length) await save(campaign);
+    setStorageMode('shared', 'Shared campaign');
+  } catch {
+    setStorageMode('unavailable', 'Storage unavailable · refresh to retry');
+  }
+}
+
+async function updatePlan(scheduled) {
+  if (busy || !['shared', 'browser'].includes(storageMode)) return false;
+  busy = true;
+  updateControls();
+  try {
+    return await save({ ...campaign, scheduled });
+  } catch {
+    announce('Could not save the plan. Refresh to check the current campaign, then try again.');
+    return false;
+  } finally {
+    busy = false;
+    updateControls();
+  }
 }
 function announce(message) {
   clearTimeout(toastTimer);
@@ -98,7 +175,7 @@ function render() {
   const ready = assets.length - campaign.scheduled.length;
   const stats = [['layers',assets.length,'Content pieces'],['clock',ready,'Drafts'],['check',campaign.scheduled.length,'Planned'],['grid',Object.keys(channels).length,'Content types']];
   el('stats').innerHTML = stats.map(([symbol,count,label]) => '<div class="stat"><div class="stat-icon">' + icon(symbol) + '</div><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('');
-  el('schedule').disabled = !ready;
+  updateControls();
   el('export').disabled = !campaign.scheduled.length;
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
@@ -125,13 +202,14 @@ function preview(index) {
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
   el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + formatDate(day) + ' · 9:00 AM Mountain · ' + statusLabel(index) + '</div><div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open official studio page</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button></div>';
+  updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
     previewDialog.showModal();
   }
 }
 el('website').value = defaultHost;
-document.addEventListener('click', event => {
+document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
   if (button.dataset.view) {
@@ -153,20 +231,21 @@ document.addEventListener('click', event => {
     el('preview').close();
   } else if (button.id === 'schedule-asset') {
     const scheduled = isScheduled(activeAsset);
-    campaign.scheduled = scheduled ? campaign.scheduled.filter(index => index !== activeAsset) : [...campaign.scheduled, activeAsset];
-    save();
-    render();
-    preview(activeAsset);
-    el('schedule-asset').focus();
+    const index = activeAsset;
+    const next = scheduled ? campaign.scheduled.filter(item => item !== index) : [...campaign.scheduled, index];
+    if (!await updatePlan(next)) return;
+    if (el('preview').open && activeAsset === index) {
+      preview(index);
+      el('schedule-asset').focus();
+    }
     announce(scheduled ? 'Removed from the campaign plan.' : 'Added to the campaign plan.');
   } else if (button.id === 'export') {
     exportCalendar();
   } else if (button.id === 'schedule') {
     const count = assets.length - campaign.scheduled.length;
-    campaign.scheduled = assets.map((_, index) => index);
-    save();
-    render();
-    announce(count + ' items added to the campaign plan.');
+    if (await updatePlan(assets.map((_, index) => index))) {
+      announce(count + ' items added to the campaign plan.');
+    }
   }
 });
 el('preview').addEventListener('close', () => document.querySelector('[data-asset="' + activeAsset + '"]')?.focus());
@@ -209,6 +288,7 @@ function showSource() {
 
 el('generate-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (busy || !['shared', 'browser'].includes(storageMode)) return;
   const input = el('website').value.trim();
   const status = el('generation-status');
   let website;
@@ -218,8 +298,8 @@ el('generate-form').addEventListener('submit', async event => {
     el('website').focus();
     return;
   }
-  const button = event.submitter;
-  button.disabled = true;
+  busy = true;
+  updateControls();
   el('generate-label').textContent = 'Generating drafts…';
   status.textContent = 'Checking the studio website and drafting your campaign. This may take a moment.';
   let errorMessage = 'Campaign generation could not finish. Your saved drafts are still available.';
@@ -231,21 +311,22 @@ el('generate-form').addEventListener('submit', async event => {
       throw new Error('Campaign request failed');
     }
     const planned = campaign.scheduled.map(index => assets[index][0]);
-    campaign.source = result.source;
-    campaign.drafts = result.drafts;
-    assets = getAssets();
-    campaign.scheduled = assets.flatMap(([day], index) => planned.includes(day) ? [index] : []);
-    filter = 'all';
-    display = 'list';
-    save();
-    render();
-    showSource();
+    const scheduled = result.drafts.flatMap(([day], index) => planned.includes(day) ? [index] : []);
+    errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
+    if (await save({ source: result.source, drafts: result.drafts, scheduled })) {
+      filter = 'all';
+      display = 'list';
+      el('preview').close();
+      render();
+    }
   } catch {
     status.textContent = errorMessage;
   } finally {
-    button.disabled = false;
+    busy = false;
+    updateControls();
     el('generate-label').textContent = 'Generate campaign';
   }
 });
 render();
 showSource();
+initializeStorage();
