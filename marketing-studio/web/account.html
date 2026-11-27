@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SocialForge · Account</title>
+<link rel="stylesheet" href="/styles.css?v=maia-release">
+<script src="/account.js" defer></script>
+</head>
+<body class="account-page">
+<main class="account-shell">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
+  <section class="account-card" id="sign-in" hidden>
+    <h1>Sign in</h1>
+    <p>Open your business’s private campaign workspace.</p>
+    <form id="login-form" class="form-stack">
+      <label>Username<input name="username" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+  <section class="account-card" id="onboarding" hidden>
+    <a href="/">Back to workspace</a>
+    <h1>Set up Maia</h1>
+    <p>SocialForge uses this profile to write campaigns. Use public business information and leave out customer details.</p>
+    <form id="profile-form" class="form-stack">
+      <div class="form-grid">
+        <label>Business name<input name="name" maxlength="500" required></label>
+        <label>Website<input name="website" type="url" maxlength="500" required></label>
+      </div>
+      <label>What you offer<textarea name="offer" maxlength="500" required></textarea></label>
+      <label>Target audience<textarea name="audience" maxlength="500" required></textarea></label>
+      <label>Marketing goal<textarea name="goal" maxlength="500" required></textarea></label>
+      <label>Brand voice<textarea name="voice" maxlength="500" required></textarea></label>
+      <div class="form-grid">
+        <label>Call to action<input name="cta" maxlength="500" required></label>
+        <label>Call-to-action link<input name="ctaUrl" type="url" maxlength="500" required></label>
+      </div>
+      <label id="maia-password">Password for <strong>maia</strong><input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
+      <button class="primary" type="submit" disabled>Save Maia profile</button>
+    </form>
+  </section>
+  <p id="account-status" class="account-status" role="status"></p>
+</main>
+</body>
+</html>

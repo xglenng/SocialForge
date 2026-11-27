@@ -3,35 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="SocialForge is a private campaign workspace for Embellished Studios.">
+<meta name="description" content="SocialForge is a private campaign workspace for businesses.">
 <title>SocialForge · Marketing Studio</title>
-<link rel="stylesheet" href="styles.css?v=socialforge-white">
-<script src="app.js?v=shared-campaign" defer></script>
+<link rel="stylesheet" href="styles.css?v=maia-release">
+<script src="app.js?v=maia-release" defer></script>
 </head>
 <body>
 <aside class="sidebar">
   <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
-  <div class="workspace"><span class="workspace-icon">E</span><span><strong>Embellished Studios</strong><small>St. George, Utah</small></span></div>
+  <div class="workspace"><span class="workspace-icon">E</span><span><strong>Embellished Studios</strong><small id="workspace-detail">St. George, Utah</small></span></div>
   <div class="nav-label">WORKSPACE</div>
   <nav aria-label="Workspace">
     <button data-view="overview" class="active"><span data-icon="grid"></span>Overview</button>
     <button data-view="calendar"><span data-icon="calendar"></span>Content calendar</button>
     <button data-view="library"><span data-icon="layers"></span>Content library</button>
   </nav>
+  <div class="workspace-links" id="workspace-links" hidden><a id="business-profile" href="/account?setup=maia">Set up Maia</a><button type="button" class="secondary" id="sign-out">Sign out</button></div>
   <div class="sidebar-footer"><span class="avatar">ES</span><span><strong>Embellished Studios</strong><small>Private workspace</small></span></div>
 </aside>
 <div class="shell">
 <header class="topbar"><span id="breadcrumb">Workspace <span>/</span> Overview</span><span class="demo" id="storage-status" role="status"><i></i> Checking storage</span></header>
 <main>
 <section class="intro" id="intro">
-  <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your tattoo and piercing studio.</p></div>
+  <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your business.</p></div>
 </section>
 <section class="generator" id="generator" aria-labelledby="generator-title">
   <div class="generator-art" aria-hidden="true"></div>
   <div class="generator-content">
     <div class="generator-label"><span>✦</span> WEBSITE TO CAMPAIGN</div>
     <h2 id="generator-title">Start with your website.</h2>
-    <p>Use the studio’s public website to create campaign drafts and verify booking links.</p>
+    <p id="generation-instructions">Use the studio’s public website to create campaign drafts and verify booking links.</p>
     <form id="generate-form">
       <label class="website-input"><span data-icon="globe"></span><input id="website" aria-label="Business website" value="embellishedstudios.com" placeholder="yourbusiness.com" required></label>
       <button class="primary" type="submit"><span>✦</span> <span id="generate-label">Generate campaign</span></button>

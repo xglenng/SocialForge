@@ -1,17 +1,16 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
 import { createCampaignStore } from './campaign-store.mjs';
+import { createAccounts, maiaWorkspace } from './accounts.mjs';
 
 const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL } = process.env;
 if (!SOCIALFORGE_PASSWORD) throw new Error('Set SOCIALFORGE_PASSWORD before starting SocialForge.');
 
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
-const digest = value => createHash('sha256').update(value).digest();
-const expected = digest(SOCIALFORGE_USERNAME + ':' + SOCIALFORGE_PASSWORD);
+const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD);
 
 createServer(async (request, response) => {
   try {
@@ -30,26 +29,36 @@ createServer(async (request, response) => {
       return;
     }
 
-    const [scheme, token] = (request.headers.authorization ?? '').split(' ');
-    const supplied = scheme?.toLowerCase() === 'basic' && token
-      ? Buffer.from(token, 'base64')
-      : Buffer.alloc(0);
-    if (!timingSafeEqual(digest(supplied), expected)) {
-      response.writeHead(401, {
-        'WWW-Authenticate': 'Basic realm="SocialForge", charset="UTF-8"',
-        'Cache-Control': 'no-store'
-      }).end('Sign in to SocialForge.');
+    const workspace = accounts.identify(request);
+    if (url.pathname === '/api/session') return await accounts.session(request, response, origin.origin, workspace);
+    if (url.pathname === '/api/business') return await accounts.business(request, response, origin.origin, workspace);
+
+    const publicAsset = ['/account', '/account.js', '/styles.css'].includes(url.pathname);
+    if (!workspace && !publicAsset) {
+      if (url.pathname === '/') {
+        response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
+      } else {
+        response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');
+      }
       return;
     }
 
+    const profile = workspace === maiaWorkspace ? (await campaignStore?.readMaia())?.profile : null;
+    if (workspace === maiaWorkspace && !profile && !publicAsset) {
+      response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Maia is not configured.');
+      return;
+    }
     if (url.pathname === '/api/campaign-state' && campaignStore) {
-      await campaignStore(request, response, origin.origin);
+      await campaignStore.campaignState(request, response, origin.origin, workspace, profile);
       return;
     }
 
     const headers = new Headers(request.headers);
     headers.delete('Authorization');
-    const result = await app.fetch(new Request(url, { method: request.method, headers }), { OPENAI_API_KEY });
+    headers.delete('Cookie');
+    const result = await app.fetch(new Request(url, { method: request.method, headers }), {
+      OPENAI_API_KEY, BUSINESS_PROFILE: profile
+    });
     const responseHeaders = Object.fromEntries(result.headers);
     responseHeaders['cache-control'] = 'private, no-store';
     response.writeHead(result.status, responseHeaders);

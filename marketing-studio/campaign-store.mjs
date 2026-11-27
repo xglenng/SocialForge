@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 const studio = 'https://www.embellishedstudios.com';
 const paths = {
   tattoo: '/tattoo-request-form/',
@@ -6,7 +8,6 @@ const paths = {
   contact: '/contact/'
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social']);
-const rowKey = 'embellished-studios';
 const empty = { version: 0, campaign: null };
 
 function validSource(source) {
@@ -16,11 +17,24 @@ function validSource(source) {
     (source.checkedAt === null || (typeof source.checkedAt === 'string' && Number.isFinite(Date.parse(source.checkedAt))));
 }
 
-function validCampaign(campaign) {
-  if (!campaign || !Array.isArray(campaign.scheduled) ||
-      (campaign.source !== null && !validSource(campaign.source))) return false;
+function validBusinessSource(source, profile) {
+  if (!source || !profile || source.kind !== 'business' ||
+      typeof source.source !== 'string' || typeof source.links?.website !== 'string') return false;
+  if (Object.keys(source.links).length !== 1) return false;
+  for (const value of [source.source, source.links.website]) {
+    try {
+      const url = new URL(value);
+      if (url.protocol !== 'https:' || url.username || url.password) return false;
+    } catch { return false; }
+  }
+  return true;
+}
 
-  const { drafts, scheduled, source } = campaign;
+function validCampaign(campaign, workspace, profile) {
+  if (!campaign || !Array.isArray(campaign.scheduled) ||
+      (campaign.source !== null && !(workspace === 'maia' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
+
+  const { drafts, scheduled, source, approved = [], edits = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > 12 ||
       !drafts.every(row => Array.isArray(row) && row.length === 6 &&
         Number.isInteger(row[0]) && row[0] >= 1 && row[0] <= 31 &&
@@ -28,17 +42,21 @@ function validCampaign(campaign) {
         Object.hasOwn(source.links, row[5])) ||
       new Set(drafts.map(row => row[0])).size !== drafts.length)) return false;
 
-  const length = drafts?.length ?? (source ? 9 + (source.links.contact ? 2 : 0) + (source.links.training ? 1 : 0) : 12);
-  return scheduled.length <= length && new Set(scheduled).size === scheduled.length &&
-    scheduled.every(index => Number.isInteger(index) && index >= 0 && index < length);
+  const length = drafts?.length ?? (workspace === 'maia' ? 0 : source ? 9 + (source.links.contact ? 2 : 0) + (source.links.training ? 1 : 0) : 12);
+  const validIndex = index => Number.isInteger(index) && index >= 0 && index < length;
+  const validList = list => Array.isArray(list) && list.length <= length && new Set(list).size === list.length && list.every(validIndex);
+  return validList(scheduled) && validList(approved) && edits && !Array.isArray(edits) &&
+    typeof edits === 'object' && Object.entries(edits).every(([index, edit]) =>
+      String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(edit) && edit.length === 3 &&
+      edit.every(value => typeof value === 'string' && value.length <= 8000));
 }
 
-function respond(response, status, data) {
+export function respond(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' });
   response.end(JSON.stringify(data));
 }
 
-async function readJson(request) {
+export async function readJson(request) {
   const chunks = [];
   let bytes = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
@@ -57,6 +75,7 @@ export async function createCampaignStore(connectionString) {
   const pool = new Pool({ connectionString, max: 4, connectionTimeoutMillis: 5000, statement_timeout: 8000 });
   pool.on('error', error => console.error('Campaign storage connection error:', error.code ?? error.name));
   const client = await pool.connect();
+  let sessionKey;
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [165670206]);
@@ -67,6 +86,23 @@ export async function createCampaignStore(connectionString) {
         campaign jsonb NOT NULL
       )
     `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_maia_account (
+        workspace text PRIMARY KEY CHECK (workspace = 'maia'),
+        profile jsonb NOT NULL,
+        salt text NOT NULL,
+        password_hash bytea NOT NULL
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_session_key (
+        id boolean PRIMARY KEY CHECK (id),
+        secret bytea NOT NULL
+      )
+    `);
+    await client.query('INSERT INTO socialforge_session_key (id, secret) VALUES (true, $1) ON CONFLICT DO NOTHING', [randomBytes(32)]);
+    const key = await client.query('SELECT secret FROM socialforge_session_key WHERE id');
+    sessionKey = key.rows[0].secret;
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -75,14 +111,14 @@ export async function createCampaignStore(connectionString) {
     client.release();
   }
 
-  async function read() {
+  async function read(rowKey) {
     const result = await pool.query('SELECT version, campaign FROM socialforge_campaign_state WHERE workspace = $1', [rowKey]);
     return result.rows[0] ?? empty;
   }
 
-  return async function campaignState(request, response, origin) {
+  async function campaignState(request, response, origin, rowKey, profile) {
     if (request.method === 'GET') {
-      respond(response, 200, await read());
+      respond(response, 200, await read(rowKey));
       return;
     }
     if (request.method !== 'PUT') {
@@ -103,7 +139,7 @@ export async function createCampaignStore(connectionString) {
       return;
     }
     const { version, campaign } = payload ?? {};
-    if (!Number.isInteger(version) || version < 0 || version >= 2147483647 || !validCampaign(campaign)) {
+    if (!Number.isInteger(version) || version < 0 || version >= 2147483647 || !validCampaign(campaign, rowKey, profile)) {
       respond(response, 400, { error: 'Invalid campaign state.' });
       return;
     }
@@ -118,9 +154,25 @@ export async function createCampaignStore(connectionString) {
           WHERE workspace = $1 AND version = $3 RETURNING version, campaign
         `, [rowKey, JSON.stringify(campaign), version]);
     if (result.rowCount === 0) {
-      respond(response, 409, await read());
+      respond(response, 409, await read(rowKey));
       return;
     }
     respond(response, 200, result.rows[0]);
+  }
+  return {
+    campaignState,
+    sessionKey,
+    async readMaia() {
+      const result = await pool.query("SELECT profile, salt, password_hash FROM socialforge_maia_account WHERE workspace = 'maia'");
+      return result.rows[0];
+    },
+    async createMaia(profile, salt, hash) {
+      const result = await pool.query(`INSERT INTO socialforge_maia_account (workspace, profile, salt, password_hash)
+        VALUES ('maia', $1, $2, $3) ON CONFLICT DO NOTHING`, [profile, salt, hash]);
+      return result.rowCount === 1;
+    },
+    async updateMaia(profile) {
+      await pool.query("UPDATE socialforge_maia_account SET profile = $1 WHERE workspace = 'maia'", [profile]);
+    }
   };
 }

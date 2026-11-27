@@ -54,11 +54,19 @@ function loadCampaign() {
   } catch {}
   return { source: null, scheduled: [] };
 }
+let workspace = 'embellished-studios';
+let profile = null;
 let campaign = loadCampaign();
 let storageMode = 'checking';
 let version = 0;
 let busy = false;
-const getAssets = () => campaign.drafts ?? studioAssets.filter(asset => !campaign.source || campaign.source.links[asset[5]]);
+function getAssets() {
+  const drafts = campaign.drafts ?? (profile ? [] : studioAssets.filter(asset => !campaign.source || campaign.source.links[asset[5]]));
+  return drafts.map((asset, index) => {
+    const edit = campaign.edits?.[index];
+    return edit ? [asset[0], asset[1], ...edit, asset[5]] : asset;
+  });
+}
 let assets = getAssets();
 let view = 'overview';
 let display = 'list';
@@ -68,15 +76,18 @@ let toastTimer;
 const titles = { overview:'Overview', calendar:'Content calendar', library:'Content library' };
 const safe = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character]);
 const formatDate = day => new Intl.DateTimeFormat('en-US', {month:'short',day:'numeric'}).format(new Date(2026, 11, day));
-const business = () => defaultBusiness;
+const business = () => profile?.name ?? defaultBusiness;
 const isScheduled = index => campaign.scheduled.includes(index);
-const statusLabel = index => isScheduled(index) ? 'Planned' : 'Draft';
+const isApproved = index => campaign.approved?.includes(index) ?? false;
+const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft', ...(isScheduled(index) ? ['Planned'] : [])].join(' · ');
 const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset}) => filter === 'all' || asset[1] === filter);
 function setCampaign(next) {
   campaign = next;
   assets = getAssets();
-  try { localStorage.setItem(storageKey, JSON.stringify(campaign)); }
-  catch {}
+  if (!profile) {
+    try { localStorage.setItem(storageKey, JSON.stringify(campaign)); }
+    catch {}
+  }
   render();
   showSource();
 }
@@ -91,8 +102,10 @@ function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
   document.querySelector('#generate-form button').disabled = blocked;
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
-  const planButton = el('schedule-asset');
-  if (planButton) planButton.disabled = blocked;
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft']) {
+    const button = el(id);
+    if (button) button.disabled = blocked;
+  }
 }
 
 async function save(next) {
@@ -129,21 +142,21 @@ async function initializeStorage() {
     const saved = await response.json();
     version = saved.version;
     if (saved.campaign) setCampaign(saved.campaign);
-    else if (campaign.source || campaign.drafts || campaign.scheduled.length) await save(campaign);
+    else if (campaign.source || campaign.drafts || campaign.scheduled.length || campaign.approved?.length || Object.keys(campaign.edits ?? {}).length) await save(campaign);
     setStorageMode('shared', 'Shared campaign');
   } catch {
     setStorageMode('unavailable', 'Storage unavailable · refresh to retry');
   }
 }
 
-async function updatePlan(scheduled) {
+async function updateCampaign(changes) {
   if (busy || !['shared', 'browser'].includes(storageMode)) return false;
   busy = true;
   updateControls();
   try {
-    return await save({ ...campaign, scheduled });
+    return await save({ ...campaign, ...changes });
   } catch {
-    announce('Could not save the plan. Refresh to check the current campaign, then try again.');
+    announce('Could not save the change. Refresh to check the current campaign, then try again.');
     return false;
   } finally {
     busy = false;
@@ -161,6 +174,9 @@ function render() {
   el('generator').hidden = view !== 'overview';
   document.querySelector('.workspace strong').textContent = business();
   document.querySelector('.workspace-icon').textContent = business()[0].toUpperCase();
+  document.querySelector('.sidebar-footer strong').textContent = business();
+  document.querySelector('.sidebar-footer .avatar').textContent = business().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+  el('workspace-detail').textContent = profile ? new URL(profile.website).hostname : 'St. George, Utah';
   document.querySelectorAll('[data-view]').forEach(button => {
     const selected = button.dataset.view === view;
     button.classList.toggle('active', selected);
@@ -168,20 +184,20 @@ function render() {
     else button.removeAttribute('aria-current');
   });
   el('campaign-title').textContent = view === 'overview' ? monthName + ' campaign' : titles[view];
-  el('campaign-subtitle').textContent = business() + ' · Tattoos, piercings & education';
+  el('campaign-subtitle').textContent = business() + (profile ? ' · ' + profile.cta : ' · Tattoos, piercings & education');
   el('campaign-kicker').textContent = view === 'overview' ? 'YOUR CAMPAIGN' : monthName.toUpperCase() + ' 2026';
   el('panel-title').textContent = display === 'calendar' ? monthName + ' 2026' : 'Campaign content';
   el('panel-description').textContent = display === 'calendar' ? 'Select a calendar item to preview it.' : 'Review campaign drafts and plan their dates.';
   const ready = assets.length - campaign.scheduled.length;
-  const stats = [['layers',assets.length,'Content pieces'],['clock',ready,'Drafts'],['check',campaign.scheduled.length,'Planned'],['grid',Object.keys(channels).length,'Content types']];
+  const stats = [['layers',assets.length,'Content pieces'],['check',campaign.approved?.length ?? 0,'Approved'],['calendar',campaign.scheduled.length,'Planned'],['grid',new Set(assets.map(asset => asset[1])).size,'Content types']];
   el('stats').innerHTML = stats.map(([symbol,count,label]) => '<div class="stat"><div class="stat-icon">' + icon(symbol) + '</div><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('');
   updateControls();
   el('export').disabled = !campaign.scheduled.length;
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
   el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
-  el('content').innerHTML = display === 'calendar' ? renderCalendar() : items().map(({asset:[day,channel,title],index}) =>
-    '<div class="row"><div class="row-title"><span class="channel-icon ' + channel + '">' + icon(channel) + '</span><div><strong>' + safe(title) + '</strong><small>' + channels[channel][1] + '</small></div></div><div class="date">' + formatDate(day) + ' · 9:00 AM</div><span class="badge ' + (isScheduled(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>').join('');
+  el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : items().map(({asset:[day,channel,title],index}) =>
+    '<div class="row"><div class="row-title"><span class="channel-icon ' + channel + '">' + icon(channel) + '</span><div><strong>' + safe(title) + '</strong><small>' + channels[channel][1] + '</small></div></div><div class="date">' + formatDate(day) + ' · 9:00 AM</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>').join('');
 }
 function renderCalendar() {
   const offset = campaignMonth.getDay();
@@ -196,18 +212,47 @@ function renderCalendar() {
   return '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div>';
 }
 function preview(index) {
+  if (!assets[index]) return;
   activeAsset = index;
   const [day,channel,title,copy,details,destination] = assets[index];
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
-  el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + formatDate(day) + ' · 9:00 AM Mountain · ' + statusLabel(index) + '</div><div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open official studio page</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button></div>';
+  el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + formatDate(day) + ' · 9:00 AM Mountain · ' + statusLabel(index) + '</div><div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove approval' : 'Approve draft') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button></div></div>';
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
     previewDialog.showModal();
   }
 }
+function editDraft() {
+  const index = activeAsset;
+  const [, , title, copy, details] = assets[index];
+  el('preview-content').innerHTML = '<div class="dialog-inner"><h2 id="preview-title">Edit draft</h2>' +
+    '<form class="form-stack" id="draft-form"><label>Title<input name="title" required maxlength="150" value="' + safe(title) + '"></label>' +
+    '<label>Copy<textarea name="copy" maxlength="8000" required>' + safe(copy) + '</textarea></label>' +
+    '<label>Storyboard or creative details<textarea name="details" maxlength="8000">' + safe(details) + '</textarea></label>' +
+    '<div class="draft-actions"><button class="primary" type="submit" id="save-draft">Save changes</button><button type="button" class="secondary" id="cancel-edit">Cancel</button></div>' +
+    '<p class="date">Changes clear the draft’s approval.</p></form></div>';
+  const form = el('draft-form');
+  form.elements.title.focus();
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const { title, copy, details } = Object.fromEntries(new FormData(form));
+    if (!title.trim() || !copy.trim()) {
+      announce('Add a title and copy before saving.');
+      return;
+    }
+    const edits = { ...campaign.edits, [index]: [title.trim(), copy.trim(), details.trim()] };
+    const approved = (campaign.approved ?? []).filter(item => item !== index);
+    if (await updateCampaign({ edits, approved })) {
+      if (el('preview').open && activeAsset === index) preview(index);
+      announce('Draft saved for review.');
+    }
+  });
+  updateControls();
+}
+
 el('website').value = defaultHost;
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
@@ -229,11 +274,28 @@ document.addEventListener('click', async event => {
     preview(Number(button.dataset.asset));
   } else if (button.hasAttribute('data-close')) {
     el('preview').close();
+  } else if (button.id === 'edit-asset') {
+    editDraft();
+  } else if (button.id === 'cancel-edit') {
+    preview(activeAsset);
+  } else if (button.id === 'approve-asset') {
+    const index = activeAsset;
+    const approved = campaign.approved ?? [];
+    const wasApproved = isApproved(index);
+    const next = wasApproved ? approved.filter(item => item !== index) : [...approved, index];
+    if (await updateCampaign({ approved: next })) {
+      if (el('preview').open && activeAsset === index) preview(index);
+      announce(wasApproved ? 'Approval removed.' : 'Draft approved.');
+    }
+  } else if (button.id === 'sign-out') {
+    const response = await fetch('/api/session', { method: 'DELETE' }).catch(() => null);
+    if (response?.ok) location.href = '/account';
+    else announce('Could not sign out. Try again.');
   } else if (button.id === 'schedule-asset') {
     const scheduled = isScheduled(activeAsset);
     const index = activeAsset;
     const next = scheduled ? campaign.scheduled.filter(item => item !== index) : [...campaign.scheduled, index];
-    if (!await updatePlan(next)) return;
+    if (!await updateCampaign({ scheduled: next })) return;
     if (el('preview').open && activeAsset === index) {
       preview(index);
       el('schedule-asset').focus();
@@ -243,7 +305,7 @@ document.addEventListener('click', async event => {
     exportCalendar();
   } else if (button.id === 'schedule') {
     const count = assets.length - campaign.scheduled.length;
-    if (await updatePlan(assets.map((_, index) => index))) {
+    if (await updateCampaign({ scheduled: assets.map((_, index) => index) })) {
       announce(count + ' items added to the campaign plan.');
     }
   }
@@ -256,16 +318,16 @@ function exportCalendar() {
     const [day, channel, title, , , destination] = assets[index];
     const date = '202612' + String(day).padStart(2, '0');
     const link = (campaign.source?.links ?? studioLinks)[destination];
-    return ['BEGIN:VEVENT', 'UID:embellished-' + date + '@socialforge', 'DTSTAMP:' + stamp,
+    return ['BEGIN:VEVENT', 'UID:' + workspace + '-' + date + '@socialforge', 'DTSTAMP:' + stamp,
       'DTSTART:' + date + 'T160000Z', 'DTEND:' + date + 'T163000Z',
       'SUMMARY:' + escape(channels[channel][1] + ' draft: ' + title),
-      'DESCRIPTION:' + escape('Review this draft in SocialForge. Studio link: ' + link), 'END:VEVENT'];
+      'DESCRIPTION:' + escape('Review this draft in SocialForge. Campaign link: ' + link), 'END:VEVENT'];
   });
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SocialForge//Campaign Calendar//EN', ...events, 'END:VCALENDAR'];
   const url = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], {type:'text/calendar;charset=utf-8'}));
   const download = document.createElement('a');
   download.href = url;
-  download.download = 'embellished-studios-december.ics';
+  download.download = workspace + '-december.ics';
   download.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -273,7 +335,7 @@ function exportCalendar() {
 function showSource() {
   const status = el('generation-status');
   if (!campaign.source) {
-    status.textContent = 'Preview starter drafts or generate a new campaign with AI.';
+    status.textContent = profile ? 'Your business profile is ready to use.' : 'Preview starter drafts or generate a new campaign with AI.';
     return;
   }
   const checked = campaign.source.checkedAt && new Intl.DateTimeFormat('en-US', { dateStyle:'medium', timeStyle:'short', timeZone:'America/Denver' }).format(new Date(campaign.source.checkedAt));
@@ -281,8 +343,8 @@ function showSource() {
   source.href = campaign.source.source;
   source.target = '_blank';
   source.rel = 'noopener noreferrer';
-  source.textContent = 'Embellished Studios website';
-  const sourceStatus = checked ? 'Website checked ' + checked + ' MT' : 'Used saved studio details because the live website check was unavailable';
+  source.textContent = business() + ' website';
+  const sourceStatus = profile ? 'Based on your business profile' : checked ? 'Website checked ' + checked + ' MT' : 'Used saved studio details because the live website check was unavailable';
   status.replaceChildren(assets.length + (campaign.drafts ? ' AI drafts · ' : ' template drafts · ') + sourceStatus + ' · ', source);
 }
 
@@ -293,7 +355,7 @@ el('generate-form').addEventListener('submit', async event => {
   const status = el('generation-status');
   let website;
   try { website = new URL(input.includes('://') ? input : 'https://' + input); } catch {}
-  if (!website || !['http:', 'https:'].includes(website.protocol) || website.hostname.replace(/^www\./, '') !== defaultHost || website.username || website.password || website.port) {
+  if (!profile && (!website || !['http:', 'https:'].includes(website.protocol) || website.hostname.replace(/^www\./, '') !== defaultHost || website.username || website.password || website.port)) {
     status.textContent = 'This workspace uses embellishedstudios.com.';
     el('website').focus();
     return;
@@ -301,7 +363,7 @@ el('generate-form').addEventListener('submit', async event => {
   busy = true;
   updateControls();
   el('generate-label').textContent = 'Generating drafts…';
-  status.textContent = 'Checking the studio website and drafting your campaign. This may take a moment.';
+  status.textContent = profile ? 'Drafting a campaign from your business profile.' : 'Checking the studio website and drafting your campaign. This may take a moment.';
   let errorMessage = 'Campaign generation could not finish. Your saved drafts are still available.';
   try {
     const response = await fetch('/api/campaign', { method:'POST', cache:'no-store' });
@@ -313,7 +375,7 @@ el('generate-form').addEventListener('submit', async event => {
     const planned = campaign.scheduled.map(index => assets[index][0]);
     const scheduled = result.drafts.flatMap(([day], index) => planned.includes(day) ? [index] : []);
     errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
-    if (await save({ source: result.source, drafts: result.drafts, scheduled })) {
+    if (await save({ source: result.source, drafts: result.drafts, scheduled, approved: [], edits: {} })) {
       filter = 'all';
       display = 'list';
       el('preview').close();
@@ -327,6 +389,36 @@ el('generate-form').addEventListener('submit', async event => {
     el('generate-label').textContent = 'Generate campaign';
   }
 });
-render();
-showSource();
-initializeStorage();
+async function initializeWorkspace() {
+  try {
+    const response = await fetch('/api/session', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    if (response.status === 401) {
+      location.replace('/account');
+      return;
+    }
+    if (response.ok) {
+      const account = await response.json();
+      workspace = account.workspace;
+      profile = account.profile;
+      el('workspace-links').hidden = false;
+      if (profile) {
+        campaign = { source: null, scheduled: [] };
+        assets = getAssets();
+        el('business-profile').textContent = 'Business profile';
+        el('website').value = profile.website;
+        el('website').readOnly = true;
+        el('generator-title').textContent = 'Generate your campaign.';
+        el('generation-instructions').textContent = 'Draft a month of content using your offer, audience, and brand voice.';
+      }
+    } else if (response.status !== 404) {
+      throw new Error('Could not open your workspace.');
+    }
+    render();
+    showSource();
+    await initializeStorage();
+  } catch {
+    setStorageMode('unavailable', 'Workspace unavailable · refresh to retry');
+  }
+}
+updateControls();
+initializeWorkspace();
