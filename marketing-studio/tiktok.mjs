@@ -2,7 +2,7 @@ import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto
 import { respond } from './campaign-store.mjs';
 
 const callbackPath = '/api/tiktok/callback';
-const hashState = state => createHash('sha256').update(state).digest('hex');
+const hashState = (origin, state) => createHash('sha256').update(origin + ':' + state).digest('hex');
 
 function redirect(response, result) {
   response.writeHead(303, {
@@ -16,17 +16,22 @@ async function tiktokJson(url, options) {
   return response.json();
 }
 
-export function createTikTok(store, { clientKey, clientSecret, publicUrl }) {
-  let callback;
-  try {
-    const base = new URL(publicUrl);
-    if (base.protocol === 'https:' && !base.username && !base.password) callback = new URL(callbackPath, base);
-  } catch { /* TikTok requires a public HTTPS callback. */ }
-  const configured = Boolean(store && callback && clientKey && clientSecret);
+export function createTikTok(store, { clientKey, clientSecret, publicUrl, additionalOrigin }) {
+  const callbacks = new Map();
+  for (const value of [publicUrl, additionalOrigin]) {
+    try {
+      const base = new URL(value);
+      if (base.protocol === 'https:' && !base.username && !base.password) {
+        callbacks.set(base.origin, new URL(callbackPath, base));
+      }
+    } catch { /* TikTok requires a public HTTPS callback. */ }
+  }
+  const configured = Boolean(store && callbacks.size && clientKey && clientSecret);
   const key = configured ? createHmac('sha256', store.sessionKey).update('socialforge-tiktok-v1').digest() : null;
 
   return async function tiktok(request, response, url, workspace) {
-    const ready = configured && url.origin === callback.origin;
+    const callback = callbacks.get(url.origin);
+    const ready = configured && Boolean(callback);
     if (url.pathname === '/api/tiktok' && request.method === 'GET') {
       return respond(response, 200, { configured: ready, connection: (await store?.readTikTok(workspace)) ?? null });
     }
@@ -34,7 +39,7 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl }) {
       if (!ready) return redirect(response, 'unavailable');
       const state = url.searchParams.get('state');
       if (!state || !/^[A-Za-z0-9_-]{43}$/.test(state)) return redirect(response, 'expired');
-      const hash = hashState(state);
+      const hash = hashState(url.origin, state);
       if (!await store.claimTikTokState(workspace, hash)) return redirect(response, 'expired');
       const code = url.searchParams.get('code');
       if (url.searchParams.has('error') || !code || code.length > 4096) return redirect(response, 'cancelled');
@@ -73,7 +78,7 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl }) {
     if (url.pathname !== '/api/tiktok/start' || request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
     if (!ready) return respond(response, 503, { error: 'TikTok Login Kit needs to be configured.' });
     const state = randomBytes(32).toString('base64url');
-    await store.startTikTokState(workspace, hashState(state));
+    await store.startTikTokState(workspace, hashState(url.origin, state));
     const authorize = new URL('https://www.tiktok.com/v2/auth/authorize/');
     authorize.search = new URLSearchParams({ client_key: clientKey, scope: 'user.info.basic', response_type: 'code',
       redirect_uri: callback.href, state });
