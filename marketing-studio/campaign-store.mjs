@@ -34,7 +34,7 @@ function validCampaign(campaign, workspace, profile) {
   if (!campaign || !Array.isArray(campaign.scheduled) ||
       (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
-  const { drafts, scheduled, source, approved = [], edits = {} } = campaign;
+  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > 12 ||
       !drafts.every(row => Array.isArray(row) && row.length === 6 &&
         Number.isInteger(row[0]) && row[0] >= 1 && row[0] <= 31 &&
@@ -45,7 +45,15 @@ function validCampaign(campaign, workspace, profile) {
   const length = drafts?.length ?? (workspace !== 'embellished-studios' ? 0 : source ? 9 + (source.links.contact ? 2 : 0) + (source.links.training ? 1 : 0) : 12);
   const validIndex = index => Number.isInteger(index) && index >= 0 && index < length;
   const validList = list => Array.isArray(list) && list.length <= length && new Set(list).size === list.length && list.every(validIndex);
-  return validList(scheduled) && validList(approved) && edits && !Array.isArray(edits) &&
+  const validMap = (map, validate) => map && typeof map === 'object' && !Array.isArray(map) &&
+    Object.entries(map).every(([index, value]) => String(Number(index)) === index && validIndex(Number(index)) && validate(value));
+  const dateValid = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+  const mediaValid = item => item && ['photo', 'reel', 'carousel'].includes(item.format) && typeof item.approved === 'boolean' &&
+    Array.isArray(item.ids) && new Set(item.ids).size === item.ids.length &&
+    item.ids.every(id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id)) &&
+    (item.format === 'carousel' ? item.ids.length >= 2 && item.ids.length <= 10 : item.ids.length === 1);
+  return validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
     typeof edits === 'object' && Object.entries(edits).every(([index, edit]) =>
       String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(edit) && edit.length === 3 &&
       edit.every(value => typeof value === 'string' && value.length <= 8000));
@@ -149,6 +157,18 @@ export async function createCampaignStore(connectionString) {
     `);
     await client.query(`ALTER TABLE socialforge_instagram_connections
       ALTER COLUMN expires_at DROP NOT NULL, ADD COLUMN IF NOT EXISTS business_id text`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_media (
+        id uuid PRIMARY KEY,
+        workspace text NOT NULL,
+        name text NOT NULL,
+        type text NOT NULL,
+        bytes bytea NOT NULL,
+        size integer NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS socialforge_media_workspace_idx ON socialforge_media (workspace)');
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -160,6 +180,22 @@ export async function createCampaignStore(connectionString) {
   async function read(rowKey) {
     const result = await pool.query('SELECT version, campaign FROM socialforge_campaign_state WHERE workspace = $1', [rowKey]);
     return result.rows[0] ?? empty;
+  }
+
+  async function lockedMedia(workspace, action) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('socialforge-media:' || $1))", [workspace]);
+      const result = await action(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async function campaignState(request, response, origin, rowKey, profile) {
@@ -190,15 +226,28 @@ export async function createCampaignStore(connectionString) {
       return;
     }
 
-    const result = version === 0
-      ? await pool.query(`
+    const result = await lockedMedia(rowKey, async client => {
+      const groups = Object.values(campaign.media ?? {});
+      const ids = [...new Set(groups.flatMap(item => item.ids))];
+      if (ids.length) {
+        const { rows } = await client.query('SELECT id, type FROM socialforge_media WHERE workspace = $1 AND id::text = ANY($2::text[])', [rowKey, ids]);
+        const files = new Map(rows.map(file => [file.id, file.type]));
+        if (groups.some(item => item.ids.some(id => files.get(id) !== (item.format === 'reel' ? 'video/mp4' : 'image/jpeg')))) return null;
+      }
+      return version === 0
+      ? await client.query(`
           INSERT INTO socialforge_campaign_state (workspace, version, campaign)
           VALUES ($1, 1, $2::jsonb) ON CONFLICT DO NOTHING RETURNING version, campaign
         `, [rowKey, JSON.stringify(campaign)])
-      : await pool.query(`
+      : await client.query(`
           UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb
           WHERE workspace = $1 AND version = $3 RETURNING version, campaign
         `, [rowKey, JSON.stringify(campaign), version]);
+    });
+    if (!result) {
+      respond(response, 400, { error: 'One or more media files are unavailable or do not match the selected format.' });
+      return;
+    }
     if (result.rowCount === 0) {
       respond(response, 409, await read(rowKey));
       return;
@@ -208,6 +257,33 @@ export async function createCampaignStore(connectionString) {
   return {
     campaignState,
     sessionKey,
+    async listMedia(workspace) {
+      const result = await pool.query('SELECT id, name, type, size FROM socialforge_media WHERE workspace = $1 ORDER BY created_at DESC', [workspace]);
+      return result.rows;
+    },
+    async readMedia(workspace, id) {
+      const result = await pool.query('SELECT type, bytes FROM socialforge_media WHERE workspace = $1 AND id::text = $2', [workspace, id]);
+      return result.rows[0];
+    },
+    async addMedia(workspace, id, item) {
+      return await lockedMedia(workspace, async client => {
+        const { rows: [usage] } = await client.query('SELECT count(*)::integer AS count, coalesce(sum(size), 0)::integer AS size FROM socialforge_media WHERE workspace = $1', [workspace]);
+        if (usage.count >= 30 || usage.size + item.bytes.length > 96 * 1024 * 1024) return null;
+        const { rows } = await client.query(`INSERT INTO socialforge_media (workspace, id, name, type, bytes, size)
+          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, type, size`, [workspace, id, item.name, item.type, item.bytes, item.bytes.length]);
+        return rows[0];
+      });
+    },
+    async deleteMedia(workspace, id) {
+      return await lockedMedia(workspace, async client => {
+        const result = await client.query(`DELETE FROM socialforge_media WHERE workspace = $1 AND id::text = $2
+          AND NOT EXISTS (
+            SELECT 1 FROM socialforge_campaign_state c, jsonb_each(coalesce(c.campaign->'media', '{}'::jsonb)) attachment
+            WHERE c.workspace = $1 AND attachment.value->'ids' ? $2
+          )`, [workspace, id]);
+        return result.rowCount === 1;
+      });
+    },
     async readInstagram(workspace) {
       const result = await pool.query('SELECT username, expires_at FROM socialforge_instagram_connections WHERE workspace = $1', [workspace]);
       return result.rows[0];

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="SocialForge is a private campaign workspace for businesses.">
 <title>SocialForge · Marketing Studio</title>
-<link rel="stylesheet" href="styles.css?v=business-invites">
-<script src="app.js?v=business-invites" defer></script>
+<link rel="stylesheet" href="styles.css?v=media-planning">
+<script src="app.js?v=media-planning" defer></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -46,12 +46,28 @@
   <div class="content-panel">
     <div class="panel-header"><div><h3 id="panel-title">Campaign content</h3><p id="panel-description">Preview and schedule your generated assets.</p></div><div class="view-toggle" aria-label="Content display"><button data-display="list" aria-label="List view" title="List view"><span data-icon="list"></span></button><button data-display="calendar" aria-label="Calendar view" title="Calendar view"><span data-icon="calendar"></span></button></div></div>
     <div class="filters" id="filters" aria-label="Filter by channel"></div>
+    <div class="media-tools" id="media-tools" hidden><button class="secondary" id="open-library">Media library</button><button class="secondary" id="attach-selected" disabled>Attach to selected</button><span id="selection-count" role="status"></span></div>
     <div id="content"></div>
   </div>
 </section>
 </main>
 </div>
 <dialog id="preview"><div id="preview-content"></div></dialog>
+<dialog id="media-dialog" aria-labelledby="media-title"><div class="dialog-inner">
+  <div class="dialog-top"><h2 id="media-title">Media library</h2><button type="button" class="close" id="close-media" aria-label="Close media library">×</button></div>
+  <form id="upload-media" class="form-stack">
+    <label>Upload JPEG images or MP4 videos<input type="file" name="files" accept="image/jpeg,video/mp4" multiple required></label>
+    <button class="secondary" type="submit">Upload files</button>
+  </form>
+  <p class="date" id="media-help">JPEG up to 8 MB, MP4 up to 24 MB per file.</p>
+  <form id="attach-media" class="form-stack" hidden>
+    <label>Format<select name="format"><option value="photo">Photo</option><option value="reel">Reel</option><option value="carousel">Photo carousel</option></select></label>
+    <p class="date" id="media-selection"></p>
+    <button class="primary" type="submit">Save attachments</button>
+  </form>
+  <div id="media-items"></div>
+  <p id="media-status" class="account-status" role="status"></p>
+</div></dialog>
 <div class="toast" id="toast" role="status"></div>
 </body>
 </html>

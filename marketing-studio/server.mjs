@@ -5,6 +5,7 @@ import app from './dist/server/index.js';
 import { createCampaignStore } from './campaign-store.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
 import { createInstagram } from './instagram.mjs';
+import { handleMedia } from './media.mjs';
 
 const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_REDIRECT_URL, META_APP_ID, META_APP_SECRET, META_INSTAGRAM_CONFIG_ID } = process.env;
 const localSetup = SOCIALFORGE_LOCAL_SETUP === '1' && ['127.0.0.1', '::1'].includes(SOCIALFORGE_HOST) && Boolean(DATABASE_URL);
@@ -61,6 +62,10 @@ createServer(async (request, response) => {
     }
     if (['/api/instagram', '/api/instagram/start', '/api/instagram/callback'].includes(url.pathname)) {
       await instagram(request, response, url, workspace);
+      return;
+    }
+    if (/^\/api\/media(?:\/[^/]+)?$/.test(url.pathname)) {
+      await handleMedia(request, response, url, workspace, campaignStore);
       return;
     }
     if (url.pathname === '/api/campaign-state' && campaignStore) {

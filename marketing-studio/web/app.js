@@ -73,9 +73,18 @@ let display = 'list';
 let filter = 'all';
 let activeAsset;
 let toastTimer;
+let calendarDate = new Date(campaignMonth);
+const selectedItems = new Set();
 const titles = { overview:'Overview', calendar:'Content calendar', library:'Content library' };
 const safe = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character]);
-const formatDate = day => new Intl.DateTimeFormat('en-US', {month:'short',day:'numeric'}).format(new Date(2026, 11, day));
+const eventTime = (asset, index) => new Date(campaign.planDates?.[index] ?? Date.UTC(2026, 11, asset[0], 16));
+const formatDate = (asset, index) => new Intl.DateTimeFormat('en-US', {
+  month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short'
+}).format(eventTime(asset, index));
+function localInputValue(date) {
+  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return shifted.toISOString().slice(0, 16);
+}
 const business = () => profile?.name ?? defaultBusiness;
 const isScheduled = index => campaign.scheduled.includes(index);
 const isApproved = index => campaign.approved?.includes(index) ?? false;
@@ -84,6 +93,7 @@ const items = () => assets.map((asset, index) => ({asset, index})).filter(({asse
 function setCampaign(next) {
   campaign = next;
   assets = getAssets();
+  for (const index of selectedItems) if (!assets[index]) selectedItems.delete(index);
   if (!profile) {
     try { localStorage.setItem(storageKey, JSON.stringify(campaign)); }
     catch {}
@@ -102,10 +112,11 @@ function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
   document.querySelector('#generate-form button').disabled = blocked;
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft']) {
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'remove-attachments', 'save-date']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
+  updateMediaTools();
 }
 
 async function save(next) {
@@ -144,6 +155,7 @@ async function initializeStorage() {
     if (saved.campaign) setCampaign(saved.campaign);
     else if (campaign.source || campaign.drafts || campaign.scheduled.length || campaign.approved?.length || Object.keys(campaign.edits ?? {}).length) await save(campaign);
     setStorageMode('shared', 'Shared campaign');
+    render();
   } catch {
     setStorageMode('unavailable', 'Storage unavailable · refresh to retry');
   }
@@ -186,7 +198,7 @@ function render() {
   el('campaign-title').textContent = view === 'overview' ? monthName + ' campaign' : titles[view];
   el('campaign-subtitle').textContent = business() + (profile ? ' · ' + profile.cta : ' · Tattoos, piercings & education');
   el('campaign-kicker').textContent = view === 'overview' ? 'YOUR CAMPAIGN' : monthName.toUpperCase() + ' 2026';
-  el('panel-title').textContent = display === 'calendar' ? monthName + ' 2026' : 'Campaign content';
+  el('panel-title').textContent = display === 'calendar' ? new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric'}).format(calendarDate) : 'Campaign content';
   el('panel-description').textContent = display === 'calendar' ? 'Select a calendar item to preview it.' : 'Review campaign drafts and plan their dates.';
   const ready = assets.length - campaign.scheduled.length;
   const stats = [['layers',assets.length,'Content pieces'],['check',campaign.approved?.length ?? 0,'Approved'],['calendar',campaign.scheduled.length,'Planned'],['grid',new Set(assets.map(asset => asset[1])).size,'Content types']];
@@ -196,35 +208,95 @@ function render() {
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
   el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
-  el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : items().map(({asset:[day,channel,title],index}) =>
-    '<div class="row"><div class="row-title"><span class="channel-icon ' + channel + '">' + icon(channel) + '</span><div><strong>' + safe(title) + '</strong><small>' + channels[channel][1] + '</small></div></div><div class="date">' + formatDate(day) + ' · 9:00 AM</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>').join('');
+  el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : items().map(({asset,index}) => {
+    const [,channel,title] = asset;
+    const pick = storageMode === 'shared' ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
+    return '<div class="row"><div class="row-title">' + pick + '<span class="channel-icon ' + channel + '">' + icon(channel) +
+      '</span><div><strong>' + safe(title) + '</strong><small>' + channels[channel][1] + '</small></div></div><div class="date">' +
+      safe(formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
+      '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>';
+  }).join('');
 }
+
 function renderCalendar() {
-  const offset = campaignMonth.getDay();
+  const year = calendarDate.getFullYear();
+  const month = calendarDate.getMonth();
+  const offset = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
   const weekdays = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const days = Array.from({length:Math.ceil((offset + 31) / 7) * 7}, (_, slot) => {
+  const entries = items().map(item => ({ ...item, when: eventTime(item.asset,item.index) }))
+    .filter(({when}) => when.getFullYear() === year && when.getMonth() === month);
+  const days = Array.from({length:Math.ceil((offset + daysInMonth) / 7) * 7}, (_, slot) => {
     const day = slot - offset + 1;
-    if (day < 1 || day > 31) return '<div class="day" aria-hidden="true"></div>';
-    const posts = items().filter(({asset}) => asset[0] === day).map(({asset:[,channel,title],index}) =>
-      '<button class="' + channel + (isScheduled(index) ? ' scheduled' : '') + '" data-asset="' + index + '" title="' + safe(title + ' · ' + statusLabel(index)) + '">' + safe(title) + '</button>').join('');
+    if (day < 1 || day > daysInMonth) return '<div class="day" aria-hidden="true"></div>';
+    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,channel,title],index}) =>
+      '<button class="' + channel + '" data-asset="' + index + '" title="' + safe(title + ' · ' + statusLabel(index)) + '">' + safe(title) + '</button>').join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
-  return '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div>';
+  return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button></div>' +
+    '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div>';
 }
 function preview(index) {
   if (!assets[index]) return;
   activeAsset = index;
-  const [day,channel,title,copy,details,destination] = assets[index];
+  const [,channel,title,copy,details,destination] = assets[index];
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
-  el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + formatDate(day) + ' · 9:00 AM Mountain · ' + statusLabel(index) + '</div><div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove approval' : 'Approve draft') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button></div></div>';
+  el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div><div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div>' +
+    renderAttachment(index) + '</div>';
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
     previewDialog.showModal();
   }
 }
+function showReschedule() {
+  const index = activeAsset;
+  const current = localInputValue(eventTime(assets[index],index));
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  el('preview-content').innerHTML = '<div class="dialog-inner"><h2 id="preview-title">Set plan date</h2>' +
+    '<p class="date">Times are shown in ' + safe(timezone) + '.</p><form id="reschedule-form" class="form-stack">' +
+    '<label>Date and time<input name="when" type="datetime-local" value="' + current + '" required></label>' +
+    '<div class="draft-actions"><button class="primary" id="save-date" type="submit">Save plan date</button>' +
+    '<button type="button" class="secondary" id="cancel-edit">Cancel</button></div></form></div>';
+  const form = el('reschedule-form');
+  form.elements.when.focus();
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const date = new Date(form.elements.when.value);
+    if (!Number.isFinite(date.getTime()) || localInputValue(date) !== form.elements.when.value) {
+      announce('Choose a valid local date and time.');
+      return;
+    }
+    const saved = await updateCampaign({
+      scheduled: [...new Set([...campaign.scheduled,index])],
+      planDates: { ...campaign.planDates, [index]: date.toISOString() }
+    });
+    if (saved && el('preview').open) {
+      calendarDate = new Date(date.getFullYear(),date.getMonth(),1);
+      render();
+      preview(index);
+      announce('Plan date saved.');
+    }
+  });
+  updateControls();
+}
+
+function renderAttachment(index) {
+  if (storageMode !== 'shared') return '';
+  const attachment = campaign.media?.[index];
+  const embedded = attachment?.ids.map(id => attachment.format === 'reel'
+    ? '<video controls preload="metadata" src="/api/media/' + safe(id) + '"></video>'
+    : '<img src="/api/media/' + safe(id) + '" alt="Attached campaign image" loading="lazy">').join('') ?? '';
+  return '<section class="attachments"><h3>Media</h3>' +
+    (attachment ? '<p class="date">' + formatLabel[attachment.format] + ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval') + '</p><div class="attachments-preview">' + embedded + '</div>'
+      : '<p class="date">No media attached.</p>') +
+    '<div class="draft-actions"><button class="secondary" id="asset-media">' + (attachment ? 'Change media' : 'Attach media') + '</button>' +
+    (attachment ? '<button class="secondary" id="approve-media">' + (attachment.approved ? 'Remove media approval' : 'Approve media') + '</button>' +
+      '<button class="secondary" id="remove-attachments">Remove attachments</button>' : '') + '</div></section>';
+}
+
 function editDraft() {
   const index = activeAsset;
   const [, , title, copy, details] = assets[index];
@@ -233,7 +305,7 @@ function editDraft() {
     '<label>Copy<textarea name="copy" maxlength="8000" required>' + safe(copy) + '</textarea></label>' +
     '<label>Storyboard or creative details<textarea name="details" maxlength="8000">' + safe(details) + '</textarea></label>' +
     '<div class="draft-actions"><button class="primary" type="submit" id="save-draft">Save changes</button><button type="button" class="secondary" id="cancel-edit">Cancel</button></div>' +
-    '<p class="date">Changes clear the draft’s approval.</p></form></div>';
+    '<p class="date">Changes clear copy approval.</p></form></div>';
   const form = el('draft-form');
   form.elements.title.focus();
   form.addEventListener('submit', async event => {
@@ -270,10 +342,28 @@ document.addEventListener('click', async event => {
     filter = button.dataset.filter;
     render();
     document.querySelector('[data-filter="' + filter + '"]').focus();
+  } else if (button.dataset.month) {
+    calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() + Number(button.dataset.month), 1);
+    render();
+    document.querySelector('[data-month="' + button.dataset.month + '"]').focus();
   } else if (button.dataset.asset !== undefined) {
     preview(Number(button.dataset.asset));
   } else if (button.hasAttribute('data-close')) {
     el('preview').close();
+  } else if (button.id === 'reschedule-asset') {
+    showReschedule();
+  } else if (button.id === 'open-library') {
+    openMedia([]);
+  } else if (button.id === 'attach-selected') {
+    openMedia([...selectedItems]);
+  } else if (button.id === 'asset-media') {
+    openMedia([activeAsset]);
+  } else if (button.id === 'approve-media' || button.id === 'remove-attachments') {
+    const index = activeAsset;
+    const media = { ...campaign.media };
+    if (button.id === 'remove-attachments') delete media[index];
+    else media[index] = { ...media[index], approved: !media[index].approved };
+    if (await updateCampaign({ media }) && el('preview').open) preview(index);
   } else if (button.id === 'edit-asset') {
     editDraft();
   } else if (button.id === 'cancel-edit') {
@@ -315,11 +405,13 @@ function exportCalendar() {
   const escape = value => value.replaceAll('\\', '\\\\').replaceAll(';', '\\;').replaceAll(',', '\\,').replaceAll('\n', '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
   const events = campaign.scheduled.flatMap(index => {
-    const [day, channel, title, , , destination] = assets[index];
-    const date = '202612' + String(day).padStart(2, '0');
+    const asset = assets[index];
+    const [day, channel, title, , , destination] = asset;
+    const start = eventTime(asset,index);
+    const icsTime = date => date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
     const link = (campaign.source?.links ?? studioLinks)[destination];
-    return ['BEGIN:VEVENT', 'UID:' + workspace + '-' + date + '@socialforge', 'DTSTAMP:' + stamp,
-      'DTSTART:' + date + 'T160000Z', 'DTEND:' + date + 'T163000Z',
+    return ['BEGIN:VEVENT', 'UID:' + workspace + '-202612' + String(day).padStart(2, '0') + '@socialforge', 'DTSTAMP:' + stamp,
+      'DTSTART:' + icsTime(start), 'DTEND:' + icsTime(new Date(start.getTime() + 30 * 60000)),
       'SUMMARY:' + escape(channels[channel][1] + ' draft: ' + title),
       'DESCRIPTION:' + escape('Review this draft in SocialForge. Campaign link: ' + link), 'END:VEVENT'];
   });
@@ -375,7 +467,10 @@ el('generate-form').addEventListener('submit', async event => {
     const planned = campaign.scheduled.map(index => assets[index][0]);
     const scheduled = result.drafts.flatMap(([day], index) => planned.includes(day) ? [index] : []);
     errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
-    if (await save({ source: result.source, drafts: result.drafts, scheduled, approved: [], edits: {} })) {
+    const oldDates = new Map(assets.map(([day], index) => [day,campaign.planDates?.[index]]));
+    const planDates = Object.fromEntries(result.drafts.flatMap(([day], index) => oldDates.get(day) ? [[index,oldDates.get(day)]] : []));
+    if (await save({ source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} })) {
+      selectedItems.clear();
       filter = 'all';
       display = 'list';
       el('preview').close();
@@ -389,6 +484,167 @@ el('generate-form').addEventListener('submit', async event => {
     el('generate-label').textContent = 'Generate campaign';
   }
 });
+const formatLabel = { photo:'Photo', reel:'Reel', carousel:'Photo carousel' };
+const mediaDialog = el('media-dialog');
+const attachForm = el('attach-media');
+let library = [];
+let mediaTargets = [];
+let chosenMedia = [];
+let libraryBusy = false;
+
+function updateMediaTools() {
+  el('media-tools').hidden = storageMode !== 'shared';
+  el('open-library').disabled = busy;
+  el('attach-selected').disabled = busy || !selectedItems.size;
+  el('selection-count').textContent = selectedItems.size ? selectedItems.size + ' selected' : '';
+}
+
+async function mediaRequest(path, options = {}) {
+  const response = await fetch(path, { cache:'no-store', ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Could not update the media library.');
+  return data;
+}
+
+function updateLibraryControls() {
+  el('upload-media').querySelector('button').disabled = libraryBusy;
+  attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
+  el('media-items').querySelectorAll('input,button').forEach(control => { control.disabled = libraryBusy; });
+}
+
+function renderLibrary() {
+  const format = attachForm.elements.format.value;
+  const mime = format === 'reel' ? 'video/mp4' : 'image/jpeg';
+  const visible = mediaTargets.length ? library.filter(item => item.type === mime) : library;
+  el('media-selection').textContent = format === 'carousel'
+    ? 'Select 2 to 10 images in the order you want them to appear.'
+    : 'Choose one ' + (format === 'reel' ? 'video.' : 'image.');
+  el('media-items').innerHTML = visible.length ? visible.map(item => {
+    const index = chosenMedia.indexOf(item.id);
+    const name = safe(item.name);
+    return '<div class="library-item">' +
+      (mediaTargets.length ? '<label><input type="checkbox" data-media-pick="' + item.id + '"' + (index >= 0 ? ' checked' : '') + '>' +
+        name + (index >= 0 && format === 'carousel' ? ' · ' + (index + 1) : '') + '</label>' : '<span>' + name + '</span>') +
+      '<a href="/api/media/' + item.id + '" target="_blank" rel="noopener">Open</a>' +
+      (mediaTargets.length ? '' : '<button class="secondary" type="button" data-delete-media="' + item.id + '">Remove</button>') + '</div>';
+  }).join('') : '<p class="empty-state">No matching files yet. Upload a file to get started.</p>';
+  updateLibraryControls();
+}
+
+async function openMedia(targets) {
+  if (storageMode !== 'shared' || busy || mediaDialog.open) return;
+  mediaTargets = targets;
+  const attachment = targets.length === 1 ? campaign.media?.[targets[0]] : null;
+  chosenMedia = attachment?.ids.slice() ?? [];
+  attachForm.elements.format.value = attachment?.format ?? 'photo';
+  el('media-title').textContent = targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
+  attachForm.hidden = !targets.length;
+  el('upload-media').reset();
+  el('media-status').textContent = 'Loading media library…';
+  library = [];
+  libraryBusy = true;
+  renderLibrary();
+  mediaDialog.showModal();
+  try {
+    library = (await mediaRequest('/api/media')).items;
+    el('media-status').textContent = '';
+  } catch (error) {
+    el('media-status').textContent = error.message;
+  } finally {
+    libraryBusy = false;
+    renderLibrary();
+  }
+}
+
+el('close-media').addEventListener('click', () => { if (!libraryBusy) mediaDialog.close(); });
+mediaDialog.addEventListener('cancel', event => { if (libraryBusy) event.preventDefault(); });
+document.addEventListener('change', event => {
+  const target = event.target;
+  if (target.dataset.select !== undefined) {
+    const index = Number(target.dataset.select);
+    if (target.checked) selectedItems.add(index);
+    else selectedItems.delete(index);
+    updateMediaTools();
+  } else if (target.dataset.mediaPick) {
+    const id = target.dataset.mediaPick;
+    if (target.checked) {
+      chosenMedia = attachForm.elements.format.value === 'carousel' ? [...chosenMedia,id].slice(0,10) : [id];
+    } else chosenMedia = chosenMedia.filter(item => item !== id);
+    renderLibrary();
+    el('media-items').querySelector('[data-media-pick="' + id + '"]')?.focus();
+  }
+});
+attachForm.elements.format.addEventListener('change', () => { chosenMedia = []; renderLibrary(); });
+el('media-items').addEventListener('click', async event => {
+  const button = event.target.closest('[data-delete-media]');
+  if (!button || libraryBusy || !window.confirm('Remove this file from the workspace media library?')) return;
+  libraryBusy = true;
+  updateLibraryControls();
+  try {
+    await mediaRequest('/api/media/' + button.dataset.deleteMedia, { method:'DELETE' });
+    library = library.filter(item => item.id !== button.dataset.deleteMedia);
+    el('media-status').textContent = 'File removed.';
+  } catch (error) {
+    el('media-status').textContent = error.message;
+  } finally {
+    libraryBusy = false;
+    renderLibrary();
+  }
+});
+el('upload-media').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (libraryBusy) return;
+  const form = event.currentTarget;
+  const files = [...form.elements.files.files];
+  let uploaded = 0;
+  libraryBusy = true;
+  updateLibraryControls();
+  try {
+    for (const file of files.slice(0,10)) {
+      el('media-status').textContent = 'Uploading ' + (uploaded + 1) + ' of ' + Math.min(files.length,10) + '…';
+      const { item } = await mediaRequest('/api/media', {
+        method:'POST', headers: {'Content-Type':file.type, 'X-File-Name':encodeURIComponent(file.name)}, body:file
+      });
+      library.unshift(item);
+      uploaded++;
+    }
+    form.reset();
+    el('media-status').textContent = uploaded + ' uploaded.' + (files.length > 10 ? ' Upload the remaining files in another batch.' : '');
+  } catch (error) {
+    el('media-status').textContent = (uploaded ? uploaded + ' uploaded. ' : '') + error.message;
+  } finally {
+    libraryBusy = false;
+    renderLibrary();
+  }
+});
+attachForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (libraryBusy || busy) return;
+  const format = attachForm.elements.format.value;
+  if (!chosenMedia.length || (format === 'carousel' && chosenMedia.length < 2)) {
+    el('media-status').textContent = format === 'carousel' ? 'Select at least two images.' : 'Select one file.';
+    return;
+  }
+  const media = { ...campaign.media };
+  for (const index of mediaTargets) media[index] = { format, ids:chosenMedia, approved:false };
+  libraryBusy = true;
+  updateLibraryControls();
+  try {
+    if (await updateCampaign({ media })) {
+      selectedItems.clear();
+      mediaDialog.close();
+      if (el('preview').open) preview(activeAsset);
+      render();
+      announce('Attachments saved for media review.');
+    } else {
+      el('media-status').textContent = 'Attachments were not saved. Close the library and check the current campaign.';
+    }
+  } finally {
+    libraryBusy = false;
+    updateLibraryControls();
+  }
+});
+
 async function initializeWorkspace() {
   try {
     const response = await fetch('/api/session', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
