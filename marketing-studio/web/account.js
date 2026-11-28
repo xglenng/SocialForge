@@ -3,6 +3,10 @@ const status = el('account-status');
 const query = new URLSearchParams(location.search);
 const fragment = new URLSearchParams(location.hash.slice(1));
 const inviteToken = fragment.get('invite');
+const resetToken = fragment.get('reset');
+const isSignupInvite = fragment.get('signup') === '1';
+const isSignup = query.get('signup') === '1';
+const isForgot = query.get('forgot') === '1';
 const isMaiaInvite = fragment.get('workspace') === 'maia';
 const isProfile = query.get('setup') === 'maia' || query.get('profile') === '1';
 const isInvite = !inviteToken && query.get('invite') === '1';
@@ -53,7 +57,34 @@ el('setup-form').addEventListener('submit', event => {
   send(form, '/api/setup', 'POST', { email, password }, openWorkspace);
 });
 
-if (inviteToken) {
+el('account-link-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  send(form, isSignup ? '/api/account/signup' : '/api/account/password-reset', 'POST', userValues(form), () => {
+    form.hidden = true;
+    status.textContent = isSignup ? 'If this email can sign up, we’ll send a link to create your account.'
+      : 'If this email has an account, we’ll send a password reset link.';
+  });
+});
+
+el('reset-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const { password, confirmation } = userValues(form);
+  if (password !== confirmation) {
+    status.textContent = 'The passwords must match.';
+    form.elements.confirmation.focus();
+    return;
+  }
+  send(form, '/api/account/password-reset/complete', 'POST', { token: resetToken, password }, () => {
+    form.reset();
+    location.replace('/account?password=updated');
+  });
+});
+
+if (resetToken) {
+  el('reset-panel').hidden = false;
+} else if (inviteToken) {
   el('onboarding').hidden = false;
   el('profile-back').textContent = 'Sign in instead';
   el('profile-back').href = '/account';
@@ -65,14 +96,23 @@ if (inviteToken) {
     fields.querySelectorAll('input,textarea').forEach(field => { field.disabled = true; });
   }
   el('invite-email-field').hidden = false;
+  if (isSignupInvite) {
+    const emailField = el('invite-email-field');
+    emailField.firstChild.textContent = 'Email address';
+  }
   el('invite-confirmation-field').hidden = false;
   for (const name of ['email', 'confirmation', 'password']) {
     profileForm.elements[name].disabled = false;
     profileForm.elements[name].required = true;
   }
   const submit = profileForm.querySelector('button[type=submit]');
-  submit.textContent = 'Accept invite';
+  submit.textContent = isSignupInvite ? 'Create account' : 'Accept invite';
   submit.disabled = false;
+} else if (isSignup || isForgot) {
+  el('account-link-panel').hidden = false;
+  el('account-link-heading').textContent = isSignup ? 'Create a business account' : 'Reset your password';
+  el('account-link-instructions').textContent = isSignup ? 'Enter your email to get a link to set up your business workspace.'
+    : 'Enter the email you use to sign in.';
 } else if (isInvite) {
   request('/api/session').then(account => {
     if (!account.canInvite) throw new Error('Only the owner can invite a business.');
@@ -92,6 +132,7 @@ if (inviteToken) {
   }).catch(error => { status.textContent = error.message; });
 } else {
   el('sign-in').hidden = false;
+  if (query.get('password') === 'updated') status.textContent = 'Password updated. Sign in with your new password.';
   fetch('/api/setup', { cache: 'no-store' }).then(response => response.ok ? response.json() : null).then(setup => {
     if (setup && !setup.configured) {
       el('sign-in').hidden = true;

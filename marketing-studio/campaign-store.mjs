@@ -133,6 +133,19 @@ export async function createCampaignStore(connectionString) {
     `);
     await client.query("ALTER TABLE socialforge_business_invites ADD COLUMN IF NOT EXISTS target text NOT NULL DEFAULT 'new'");
     await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_password_resets (
+        email text PRIMARY KEY,
+        token_hash text NOT NULL UNIQUE,
+        expires_at timestamptz NOT NULL
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_revoked_sessions (
+        workspace text PRIMARY KEY,
+        revoked_at_ms bigint NOT NULL
+      )
+    `);
+    await client.query(`
       CREATE TABLE IF NOT EXISTS socialforge_maia_logins (
         email text PRIMARY KEY,
         salt text NOT NULL,
@@ -483,6 +496,46 @@ export async function createCampaignStore(connectionString) {
     async updateBusiness(workspace, profile) {
       await pool.query('UPDATE socialforge_business_accounts SET profile = $2 WHERE workspace = $1', [workspace, profile]);
     },
+    async sessionRevoked(workspace, issuedAt) {
+      const result = await pool.query('SELECT 1 FROM socialforge_revoked_sessions WHERE workspace = $1 AND revoked_at_ms >= $2', [workspace, issuedAt]);
+      return result.rowCount > 0;
+    },
+    async issueSignup(tokenHash, email) {
+      return lockedMedia('signup:' + email, async client => {
+        const recent = await client.query(`SELECT 1 FROM socialforge_business_invites WHERE email = $1 AND target = 'signup'
+          AND expires_at > now() + interval '58 minutes'`, [email]);
+        if (recent.rowCount) return false;
+        await client.query("DELETE FROM socialforge_business_invites WHERE email = $1 AND target = 'signup'", [email]);
+        await client.query(`INSERT INTO socialforge_business_invites (token_hash, email, expires_at, target)
+          VALUES ($1, $2, now() + interval '1 hour', 'signup')`, [tokenHash, email]);
+        return true;
+      });
+    },
+    async issuePasswordReset(tokenHash, email) {
+      const result = await pool.query(`INSERT INTO socialforge_password_resets (email, token_hash, expires_at)
+        VALUES ($1, $2, now() + interval '30 minutes')
+        ON CONFLICT (email) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
+        WHERE socialforge_password_resets.expires_at <= now() + interval '28 minutes'`, [email, tokenHash]);
+      return result.rowCount > 0;
+    },
+    async redeemPasswordReset(tokenHash, salt, hash) {
+      return lockedMedia('reset:' + tokenHash, async client => {
+        const claim = await client.query(`DELETE FROM socialforge_password_resets WHERE token_hash = $1 AND expires_at > now() RETURNING email`, [tokenHash]);
+        if (!claim.rowCount) return false;
+        const args = [claim.rows[0].email, salt, hash];
+        const updated = await client.query(`
+          WITH business AS (UPDATE socialforge_business_accounts SET salt = $2, password_hash = $3 WHERE email = $1 RETURNING workspace),
+          invited AS (UPDATE socialforge_maia_logins SET salt = $2, password_hash = $3 WHERE email = $1 RETURNING 'maia' AS workspace),
+          maia AS (UPDATE socialforge_maia_account SET salt = $2, password_hash = $3 WHERE username = $1 RETURNING workspace)
+          SELECT workspace FROM business UNION SELECT workspace FROM invited UNION SELECT workspace FROM maia`, args);
+        for (const { workspace } of updated.rows) {
+          await client.query(`INSERT INTO socialforge_revoked_sessions (workspace, revoked_at_ms) VALUES ($1, $2)
+            ON CONFLICT (workspace) DO UPDATE SET revoked_at_ms = greatest(socialforge_revoked_sessions.revoked_at_ms, EXCLUDED.revoked_at_ms)`,
+          [workspace, Date.now()]);
+        }
+        return updated.rowCount > 0;
+      });
+    },
     async issueInvite(tokenHash, email, target) {
       await pool.query(`INSERT INTO socialforge_business_invites (token_hash, email, expires_at, target)
         VALUES ($1, $2, now() + interval '7 days', $3)`, [tokenHash, email, target]);
@@ -504,7 +557,7 @@ export async function createCampaignStore(connectionString) {
           return false;
         }
         const claim = await client.query(`UPDATE socialforge_business_invites SET redeemed_at = now()
-          WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now() AND target = $3
+          WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now() AND (target = $3 OR ($3 = 'new' AND target = 'signup'))
           RETURNING email`, [tokenHash, email, maia ? 'maia' : 'new']);
         if (claim.rowCount) {
           if (maia) {

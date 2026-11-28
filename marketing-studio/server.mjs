@@ -8,18 +8,24 @@ import { createInstagram } from './instagram.mjs';
 import { handleMedia } from './media.mjs';
 import { handleImageGeneration, prepareCampaignMedia } from './image-generation.mjs';
 
-const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_REDIRECT_URL, META_APP_ID, META_APP_SECRET, META_INSTAGRAM_CONFIG_ID } = process.env;
+const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL, SOCIALFORGE_PUBLIC_URL, RENDER_EXTERNAL_URL, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_REDIRECT_URL, META_APP_ID, META_APP_SECRET, META_INSTAGRAM_CONFIG_ID } = process.env;
 const localSetup = SOCIALFORGE_LOCAL_SETUP === '1' && ['127.0.0.1', '::1'].includes(SOCIALFORGE_HOST) && Boolean(DATABASE_URL);
 if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSWORD or enable loopback account setup with a database.');
 
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
-const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL });
+const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
 
 const instagram = createInstagram(campaignStore, {
   appId: INSTAGRAM_APP_ID, appSecret: INSTAGRAM_APP_SECRET, callbackUrl: INSTAGRAM_REDIRECT_URL,
   metaAppId: META_APP_ID, metaAppSecret: META_APP_SECRET, metaConfigId: META_INSTAGRAM_CONFIG_ID
 });
+
+const accountActions = new Map([
+  ['/api/account/signup', 'signup'],
+  ['/api/account/password-reset', 'reset'],
+  ['/api/account/password-reset/complete', 'complete-reset']
+]);
 
 createServer(async (request, response) => {
   try {
@@ -38,7 +44,10 @@ createServer(async (request, response) => {
       return;
     }
 
-    const workspace = accounts.identify(request);
+    const accountAction = accountActions.get(url.pathname);
+    if (accountAction) return await accounts.accountLink(request, response, origin.origin, accountAction);
+
+    const workspace = await accounts.identify(request);
     if (url.pathname === '/api/session') return await accounts.session(request, response, origin.origin, workspace);
     if (url.pathname === '/api/setup') return await accounts.setup(request, response, origin.origin);
     if (url.pathname === '/api/business-invites' || url.pathname === '/api/business-invites/accept') {

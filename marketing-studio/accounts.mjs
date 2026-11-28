@@ -51,18 +51,26 @@ export function createAccounts(store, username, password, localSetup = false, em
   const secret = createHmac('sha256', store?.sessionKey ?? randomBytes(32)).update(password ?? '').digest();
   const signature = data => createHmac('sha256', secret).update(data).digest('base64url');
   const attempts = new Map();
-  function identify(request) {
+  let publicOrigin;
+  try {
+    const url = new URL(emailConfig.publicUrl);
+    if (url.protocol === 'https:' && !url.username && !url.password) publicOrigin = url.origin;
+  } catch { /* Account email requires a configured HTTPS URL. */ }
+  async function identify(request) {
     const token = request.headers.cookie?.split(';').map(part => part.trim())
       .find(part => part.startsWith(cookieName + '='))?.split('=')[1];
     const [workspace, expiry, proof] = token?.split('.') ?? [];
     if (([ownerWorkspace, maiaWorkspace].includes(workspace) || isBusiness(workspace)) && Number(expiry) > Date.now() &&
-        proof && equal(proof, signature(workspace + '.' + expiry))) return workspace;
+        proof && equal(proof, signature(workspace + '.' + expiry))) {
+      const issuedAt = Number(expiry) - sessionSeconds * 1000;
+      if (workspace === ownerWorkspace || !await store?.sessionRevoked(workspace, issuedAt)) return workspace;
+    }
 
     return null;
   }
 
-  function cookie(response, workspace, secure) {
-    const data = workspace + '.' + (Date.now() + sessionSeconds * 1000);
+  function cookie(response, workspace, secure, issuedAt = Date.now()) {
+    const data = workspace + '.' + (issuedAt + sessionSeconds * 1000);
     const value = workspace ? data + '.' + signature(data) : '';
     response.setHeader('Set-Cookie', cookieName + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
       (workspace ? sessionSeconds : 0) + (secure ? '; Secure' : ''));
@@ -119,7 +127,7 @@ export function createAccounts(store, username, password, localSetup = false, em
     }
     if (!signedIn) return respond(response, 401, { error: 'Incorrect username or password.' });
     attempts.delete(address);
-    cookie(response, signedIn, origin.startsWith('https:'));
+    cookie(response, signedIn, origin.startsWith('https:'), now);
     return respond(response, 200, { workspace: signedIn });
   }
 
@@ -192,6 +200,77 @@ export function createAccounts(store, username, password, localSetup = false, em
     let input;
     try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid account details.' }); }
     return await registerMaia(response, origin, maiaDefaults, input?.email, input?.password, true);
+  }
+
+  const emailAttempts = new Map();
+  function emailAllowed(request, action) {
+    const now = Date.now();
+    const address = request.headers['x-forwarded-for']?.split(',').at(-1).trim() ?? request.socket.remoteAddress;
+    const key = action + ':' + address;
+    for (const [id, record] of emailAttempts) if (record.expiry <= now) emailAttempts.delete(id);
+    const record = emailAttempts.get(key) ?? { count: 0, expiry: now + 900000 };
+    if (record.count >= 8 || (!emailAttempts.has(key) && emailAttempts.size >= 5000)) return false;
+    record.count++;
+    emailAttempts.set(key, record);
+    return true;
+  }
+
+  async function sendAccountEmail(email, subject, text) {
+    try {
+      const result = await fetch('https://api.resend.com/emails', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + emailConfig.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: emailConfig.from, to: [email], subject, text }),
+        redirect: 'error', signal: AbortSignal.timeout(12000)
+      });
+      if (!result.ok) console.warn('Account email rejected by Resend (HTTP ' + result.status + ').');
+    } catch {
+      console.warn('Account email delivery could not be confirmed.');
+    }
+  }
+
+  async function accountLink(request, response, origin, action) {
+    if (!store) return respond(response, 503, { error: 'Account setup needs shared storage.' });
+    if (request.method !== 'POST' || request.headers.origin !== origin) {
+      return respond(response, 403, { error: 'Open SocialForge to manage your account.' });
+    }
+    if (!emailAllowed(request, action)) return respond(response, 429, { error: 'Too many requests. Try again in 15 minutes.' });
+    let input;
+    try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid account request.' }); }
+
+    if (action === 'complete-reset') {
+      if (typeof input?.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(input.token) || !validPassword(input.password)) {
+        return respond(response, 400, { error: 'Use the reset link and choose a password of at least 12 characters.' });
+      }
+      const salt = randomBytes(24).toString('base64url');
+      const hash = await derive(input.password, salt, 64);
+      if (!await store.redeemPasswordReset(inviteHash(input.token), salt, hash)) {
+        return respond(response, 400, { error: 'This reset link has expired or already been used. Request a new one.' });
+      }
+      cookie(response, null, origin.startsWith('https:'));
+      return respond(response, 200, { reset: true });
+    }
+
+    if (!emailConfig.key || !emailConfig.from || !publicOrigin) {
+      return respond(response, 503, { error: 'Account email is temporarily unavailable.' });
+    }
+    const email = emailInput(input?.email);
+    if (!validEmail(email)) return respond(response, 400, { error: 'Enter a valid email address.' });
+
+    const signup = action === 'signup';
+    const token = randomBytes(32).toString('base64url');
+    const owner = email === username.toLowerCase();
+    const exists = owner || Boolean(email === (await store.readMaia())?.username || await store.readBusinessLogin(email));
+    if (!owner && (signup ? !exists : exists)) {
+      const issued = signup ? await store.issueSignup(inviteHash(token), email) : await store.issuePasswordReset(inviteHash(token), email);
+      if (issued) {
+        const link = new URL('/account', publicOrigin);
+        link.hash = new URLSearchParams(signup ? { invite: token, signup: '1' } : { reset: token }).toString();
+        void sendAccountEmail(email, signup ? 'Create your SocialForge account' : 'Reset your SocialForge password',
+          (signup ? 'Use this link and your email address to set up your business in SocialForge.' : 'Use this link to choose a new SocialForge password.') +
+          '\n\n' + link.href + (signup ? '\n\nThe link expires in one hour.' : '\n\nThe link expires in 30 minutes. If you did not request it, you can ignore this email.'));
+      }
+    }
+    return respond(response, 202, { accepted: true });
   }
 
   async function invite(request, response, origin, workspace, redeem) {
@@ -273,5 +352,5 @@ export function createAccounts(store, username, password, localSetup = false, em
     return respond(response, 201, { workspace: nextWorkspace });
   }
 
-  return { identify, session, business, setup, readProfile, invite };
+  return { identify, session, business, setup, readProfile, invite, accountLink };
 }
