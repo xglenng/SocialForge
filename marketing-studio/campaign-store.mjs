@@ -169,6 +169,20 @@ export async function createCampaignStore(connectionString) {
       )
     `);
     await client.query('CREATE INDEX IF NOT EXISTS socialforge_media_workspace_idx ON socialforge_media (workspace)');
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_image_jobs (
+        workspace text NOT NULL,
+        id uuid NOT NULL,
+        total integer NOT NULL CHECK (total BETWEEN 1 AND 4),
+        output_ids uuid[] NOT NULL DEFAULT '{}',
+        status text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'completed', 'failed')),
+        error text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (workspace, id)
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS socialforge_image_jobs_latest_idx ON socialforge_image_jobs (workspace, created_at DESC)');
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -196,6 +210,25 @@ export async function createCampaignStore(connectionString) {
     } finally {
       client.release();
     }
+  }
+
+  const imageJobFields = 'id, total, output_ids AS "outputIds", status, error';
+  async function expireImageJobs(client, workspace) {
+    await client.query(`UPDATE socialforge_image_jobs SET status = 'failed', error = 'Generation was interrupted. Saved images are still in the library.'
+      WHERE workspace = $1 AND status = 'running' AND updated_at < now() - interval '3 minutes'`, [workspace]);
+  }
+
+  async function mediaUsage(client, workspace) {
+    const { rows } = await client.query('SELECT count(*)::integer AS count, coalesce(sum(size), 0)::integer AS size FROM socialforge_media WHERE workspace = $1', [workspace]);
+    return rows[0];
+  }
+
+  async function insertMedia(client, workspace, id, item) {
+    const usage = await mediaUsage(client, workspace);
+    if (usage.count >= 30 || usage.size + item.bytes.length > 96 * 1024 * 1024) return null;
+    const { rows } = await client.query(`INSERT INTO socialforge_media (workspace, id, name, type, bytes, size)
+      VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, type, size`, [workspace, id, item.name, item.type, item.bytes, item.bytes.length]);
+    return rows[0];
   }
 
   async function campaignState(request, response, origin, rowKey, profile) {
@@ -266,12 +299,45 @@ export async function createCampaignStore(connectionString) {
       return result.rows[0];
     },
     async addMedia(workspace, id, item) {
+      return await lockedMedia(workspace, client => insertMedia(client, workspace, id, item));
+    },
+    async readImageJob(workspace, id) {
       return await lockedMedia(workspace, async client => {
-        const { rows: [usage] } = await client.query('SELECT count(*)::integer AS count, coalesce(sum(size), 0)::integer AS size FROM socialforge_media WHERE workspace = $1', [workspace]);
-        if (usage.count >= 30 || usage.size + item.bytes.length > 96 * 1024 * 1024) return null;
-        const { rows } = await client.query(`INSERT INTO socialforge_media (workspace, id, name, type, bytes, size)
-          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, type, size`, [workspace, id, item.name, item.type, item.bytes, item.bytes.length]);
-        return rows[0];
+        await expireImageJobs(client, workspace);
+        const result = id
+          ? await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 AND id::text = $2`, [workspace, id])
+          : await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 ORDER BY created_at DESC LIMIT 1`, [workspace]);
+        return result.rows[0] ?? null;
+      });
+    },
+    async startImageJob(workspace, id, count) {
+      return await lockedMedia(workspace, async client => {
+        await expireImageJobs(client, workspace);
+        const existing = await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs
+          WHERE workspace = $1 AND (id = $2 OR status = 'running')
+          ORDER BY (id = $2) DESC, created_at DESC LIMIT 1`, [workspace, id]);
+        if (existing.rowCount) return { job: existing.rows[0], started: false };
+        const usage = await mediaUsage(client, workspace);
+        if (usage.count + count > 30 || usage.size >= 96 * 1024 * 1024) return { job: null };
+        const created = await client.query(`INSERT INTO socialforge_image_jobs (workspace, id, total)
+          VALUES ($1, $2, $3) RETURNING ${imageJobFields}`, [workspace, id, count]);
+        return { job: created.rows[0], started: true };
+      });
+    },
+    async saveGeneratedImage(workspace, jobId, id, item) {
+      return await lockedMedia(workspace, async client => {
+        const job = await client.query(`SELECT 1 FROM socialforge_image_jobs
+          WHERE workspace = $1 AND id = $2 AND status = 'running' AND cardinality(output_ids) < total FOR UPDATE`, [workspace, jobId]);
+        if (!job.rowCount || !await insertMedia(client, workspace, id, item)) return false;
+        await client.query(`UPDATE socialforge_image_jobs SET output_ids = array_append(output_ids, $3::uuid),
+          updated_at = now() WHERE workspace = $1 AND id = $2`, [workspace, jobId, id]);
+        return true;
+      });
+    },
+    async finishImageJob(workspace, jobId, error) {
+      await lockedMedia(workspace, async client => {
+        await client.query(`UPDATE socialforge_image_jobs SET status = $3, error = $4, updated_at = now()
+          WHERE workspace = $1 AND id = $2 AND status = 'running'`, [workspace, jobId, error ? 'failed' : 'completed', error]);
       });
     },
     async deleteMedia(workspace, id) {

@@ -112,7 +112,7 @@ function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
   document.querySelector('#generate-form button').disabled = blocked;
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'remove-attachments', 'save-date']) {
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'remove-attachments', 'save-date']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -293,6 +293,7 @@ function renderAttachment(index) {
     (attachment ? '<p class="date">' + formatLabel[attachment.format] + ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval') + '</p><div class="attachments-preview">' + embedded + '</div>'
       : '<p class="date">No media attached.</p>') +
     '<div class="draft-actions"><button class="secondary" id="asset-media">' + (attachment ? 'Change media' : 'Attach media') + '</button>' +
+    '<button class="secondary" id="generate-media">Generate media</button>' +
     (attachment ? '<button class="secondary" id="approve-media">' + (attachment.approved ? 'Remove media approval' : 'Approve media') + '</button>' +
       '<button class="secondary" id="remove-attachments">Remove attachments</button>' : '') + '</div></section>';
 }
@@ -356,8 +357,8 @@ document.addEventListener('click', async event => {
     openMedia([]);
   } else if (button.id === 'attach-selected') {
     openMedia([...selectedItems]);
-  } else if (button.id === 'asset-media') {
-    openMedia([activeAsset]);
+  } else if (button.id === 'asset-media' || button.id === 'generate-media') {
+    openMedia([activeAsset], button.id === 'generate-media');
   } else if (button.id === 'approve-media' || button.id === 'remove-attachments') {
     const index = activeAsset;
     const media = { ...campaign.media };
@@ -531,13 +532,25 @@ function renderLibrary() {
   updateLibraryControls();
 }
 
-async function openMedia(targets) {
+async function openMedia(targets, showGenerator = false) {
   if (storageMode !== 'shared' || busy || mediaDialog.open) return;
+  const panel = ++imagePanel;
   mediaTargets = targets;
+  el('image-generator').hidden = !showGenerator;
+  el('generate-images').reset();
+  el('generation-job-status').textContent = '';
+  el('use-generated').hidden = true;
+  imageJob = null;
+  generationEnabled = false;
+  generationStarting = false;
+  if (showGenerator) {
+    el('media-title').textContent = 'Generate media';
+    el('generate-images').querySelector('button').disabled = true;
+  }
   const attachment = targets.length === 1 ? campaign.media?.[targets[0]] : null;
   chosenMedia = attachment?.ids.slice() ?? [];
   attachForm.elements.format.value = attachment?.format ?? 'photo';
-  el('media-title').textContent = targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
+  el('media-title').textContent = showGenerator ? 'Generate media' : targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
   attachForm.hidden = !targets.length;
   el('upload-media').reset();
   el('media-status').textContent = 'Loading media library…';
@@ -545,6 +558,7 @@ async function openMedia(targets) {
   libraryBusy = true;
   renderLibrary();
   mediaDialog.showModal();
+  if (showGenerator) void loadImageJob(panel);
   try {
     library = (await mediaRequest('/api/media')).items;
     el('media-status').textContent = '';
@@ -553,8 +567,110 @@ async function openMedia(targets) {
   } finally {
     libraryBusy = false;
     renderLibrary();
+    if (showGenerator) showImageJob();
   }
 }
+
+const imageForm = el('generate-images');
+let imageJob;
+let generationEnabled = false;
+let generationStarting = false;
+let imagePoll;
+let imagePanel = 0;
+
+function showImageJob() {
+  const job = imageJob;
+  imageForm.querySelector('button').disabled = generationStarting || !generationEnabled || job?.status === 'running';
+  const message = el('generation-job-status');
+  const files = new Set(library.map(item => item.id));
+  const outputs = job?.outputIds.filter(id => files.has(id)) ?? [];
+  el('use-generated').hidden = !outputs.length || job.status === 'running';
+  if (!job) {
+    message.textContent = generationEnabled ? '' : 'Image generation needs the workspace’s OpenAI setup.';
+    return;
+  }
+  if (job.status === 'running') {
+    message.textContent = job.outputIds.length + ' of ' + job.total + ' images saved. You can close this window and return.';
+  } else if (job.status === 'completed') {
+    message.textContent = job.outputIds.length + ' images saved to Media Library.';
+  } else {
+    message.textContent = job.error;
+  }
+}
+
+async function pollImageJob(id, panel) {
+  if (panel !== imagePanel || !mediaDialog.open || el('image-generator').hidden) return;
+  try {
+    const { job } = await mediaRequest('/api/image-generation/' + id);
+    if (panel !== imagePanel || !mediaDialog.open || el('image-generator').hidden) return;
+    const added = job.outputIds.length !== imageJob?.outputIds.length;
+    imageJob = job;
+    if (added) {
+      const { items } = await mediaRequest('/api/media');
+      if (panel !== imagePanel) return;
+      library = items;
+      renderLibrary();
+    }
+    showImageJob();
+    if (job.status === 'running') imagePoll = setTimeout(() => pollImageJob(id, panel), 3000);
+  } catch {
+    if (panel !== imagePanel) return;
+    el('generation-job-status').textContent = 'Could not refresh status. Close and reopen Generate media to check.';
+  }
+}
+
+async function loadImageJob(panel) {
+  try {
+    const data = await mediaRequest('/api/image-generation');
+    if (panel !== imagePanel) return;
+    generationEnabled = data.enabled;
+    imageJob = data.job;
+    showImageJob();
+    if (imageJob?.status === 'running') imagePoll = setTimeout(() => pollImageJob(imageJob.id, panel), 3000);
+  } catch (error) {
+    if (panel === imagePanel) el('generation-job-status').textContent = error.message;
+  }
+}
+
+mediaDialog.addEventListener('close', () => { imagePanel++; clearTimeout(imagePoll); });
+imageForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!generationEnabled || generationStarting || imageJob?.status === 'running') return;
+  const asset = assets[mediaTargets[0]];
+  if (!asset) return;
+  const panel = imagePanel;
+  generationStarting = true;
+  imageForm.querySelector('button').disabled = true;
+  el('generation-job-status').textContent = 'Starting image generation…';
+  try {
+    const { job } = await mediaRequest('/api/image-generation', {
+      method:'POST', headers:{ 'Content-Type':'application/json' },
+      body:JSON.stringify({
+        requestId:crypto.randomUUID(), title:asset[2].slice(0,150), copy:asset[3].slice(0,1500),
+        count:Number(imageForm.elements.count.value), brief:imageForm.elements.brief.value
+      })
+    });
+    if (panel !== imagePanel) return;
+    imageJob = job;
+    showImageJob();
+    imagePoll = setTimeout(() => pollImageJob(job.id, panel), 3000);
+  } catch (error) {
+    if (panel === imagePanel) el('generation-job-status').textContent = error.message;
+  } finally {
+    if (panel === imagePanel) {
+      generationStarting = false;
+      imageForm.querySelector('button').disabled = !generationEnabled || imageJob?.status === 'running';
+    }
+  }
+});
+
+el('use-generated').addEventListener('click', () => {
+  const available = new Set(library.map(item => item.id));
+  chosenMedia = imageJob.outputIds.filter(id => available.has(id));
+  attachForm.elements.format.value = chosenMedia.length > 1 ? 'carousel' : 'photo';
+  renderLibrary();
+  attachForm.querySelector('button').focus();
+});
 
 el('close-media').addEventListener('click', () => { if (!libraryBusy) mediaDialog.close(); });
 mediaDialog.addEventListener('cancel', event => { if (libraryBusy) event.preventDefault(); });
