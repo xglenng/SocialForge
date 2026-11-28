@@ -245,7 +245,7 @@ function preview(index) {
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
-  el('preview-content').innerHTML = '<div class="dialog-inner draft-preview"><div class="dialog-top draft-preview-header"><span class="eyebrow">' + channels[channel][1] + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
+  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + channels[channel][1] + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
@@ -507,6 +507,7 @@ let library = [];
 let mediaTargets = [];
 let chosenMedia = [];
 let libraryBusy = false;
+let libraryLoading = false;
 
 function updateMediaTools() {
   el('media-tools').hidden = storageMode !== 'shared';
@@ -523,6 +524,7 @@ async function mediaRequest(path, options = {}) {
 }
 
 function updateLibraryControls() {
+  el('close-media').disabled = libraryBusy && !libraryLoading;
   el('upload-media').querySelector('button').disabled = libraryBusy;
   attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
   el('media-items').querySelectorAll('input,button').forEach(control => { control.disabled = libraryBusy; });
@@ -578,6 +580,7 @@ async function openMedia(targets, showGenerator = false) {
   el('media-status').textContent = 'Loading media library…';
   library = [];
   libraryBusy = true;
+  libraryLoading = true;
   renderLibrary();
   mediaDialog.showModal();
   if (showGenerator) void loadImageJob(panel);
@@ -592,6 +595,7 @@ async function openMedia(targets, showGenerator = false) {
   } finally {
     if (panel === imagePanel) {
       libraryBusy = false;
+      libraryLoading = false;
       renderLibrary();
       if (showGenerator) showImageJob();
     }
@@ -724,8 +728,8 @@ el('use-generated').addEventListener('click', () => {
   attachForm.querySelector('button').focus();
 });
 
-el('close-media').addEventListener('click', () => { if (!libraryBusy) mediaDialog.close(); });
-mediaDialog.addEventListener('cancel', event => { if (libraryBusy) event.preventDefault(); });
+el('close-media').addEventListener('click', () => { if (!libraryBusy || libraryLoading) mediaDialog.close(); });
+mediaDialog.addEventListener('cancel', event => { if (libraryBusy && !libraryLoading) event.preventDefault(); });
 document.addEventListener('change', event => {
   const target = event.target;
   if (target.dataset.select !== undefined) {

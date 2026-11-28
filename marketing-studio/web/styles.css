@@ -31,6 +31,8 @@
 .image-advanced p{margin:5px 0 8px}
 .image-advanced textarea{display:block;margin-bottom:12px}
 
-.draft-preview{padding-top:0}
-.draft-preview-header{position:sticky;top:0;z-index:1;margin-inline:-22px;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line)}
-.draft-preview-header [data-close]{min-width:44px;min-height:44px;padding:8px}
+.scrollable-dialog{padding-top:0}
+.scrollable-dialog-header{position:sticky;top:0;z-index:1;margin-inline:-22px;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line)}
+.scrollable-dialog-header button{min-width:44px;min-height:44px;padding:8px}
+#media-dialog .scrollable-dialog-header{gap:10px}
+#close-media{flex:none;font-size:23px;line-height:1}
