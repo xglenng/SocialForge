@@ -7,8 +7,8 @@
 <title>SocialForge · Marketing Studio</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="styles.css?v=media-preview">
-<script src="app.js?v=media-preview" defer></script>
+<link rel="stylesheet" href="styles.css?v=creative-prompt">
+<script src="app.js?v=creative-prompt" defer></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -66,7 +66,12 @@
     <p class="date">SocialForge uses your draft and business profile. Review the images before attaching them.</p>
     <form id="generate-images" class="form-stack">
       <label>Images<select name="count"><option value="1">One photo</option><option value="2">Two carousel slides</option><option value="3">Three carousel slides</option><option value="4">Four carousel slides</option></select></label>
-      <label>Creative brief <span class="date">Optional</span><textarea name="brief" maxlength="1200" placeholder="Describe the subject, style, or colors you want."></textarea></label>
+      <details id="image-advanced" class="image-advanced">
+        <summary>Advanced options</summary>
+        <label for="image-brief">Creative prompt <span class="date">Optional</span></label>
+        <p class="date" id="image-brief-help">Describe the subject, style, colors, and anything to avoid. For a carousel, you can give directions for each slide.</p>
+        <textarea id="image-brief" name="brief" rows="4" maxlength="1200" aria-describedby="image-brief-help" placeholder="Example: Use a clean editorial style with cream and emerald. Show a welcoming front desk, with no people or text."></textarea>
+      </details>
       <button class="primary" type="submit" disabled>Generate images</button>
     </form>
     <p id="generation-job-status" class="account-status" role="status"></p>

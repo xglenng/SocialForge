@@ -554,6 +554,7 @@ async function openMedia(targets, showGenerator = false) {
   mediaTargets = targets;
   el('image-generator').hidden = !showGenerator;
   el('generate-images').reset();
+  el('image-advanced').open = false;
   el('generation-job-status').textContent = '';
   el('use-generated').hidden = true;
   el('generated-previews').hidden = true;
