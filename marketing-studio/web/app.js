@@ -557,12 +557,13 @@ async function openMedia(targets, showGenerator = false) {
   el('image-generator').hidden = !showGenerator;
   el('generate-images').reset();
   el('image-advanced').open = false;
+  generationLoadError = '';
   el('generation-job-status').textContent = '';
   el('use-generated').hidden = true;
   el('generated-previews').hidden = true;
   el('generated-previews').replaceChildren();
   imageJob = null;
-  generationEnabled = false;
+  generationEnabled = null;
   generationStarting = false;
   if (showGenerator) {
     el('media-title').textContent = 'Generate media';
@@ -581,20 +582,26 @@ async function openMedia(targets, showGenerator = false) {
   mediaDialog.showModal();
   if (showGenerator) void loadImageJob(panel);
   try {
-    library = (await mediaRequest('/api/media')).items;
-    el('media-status').textContent = '';
+    const { items } = await mediaRequest('/api/media');
+    if (panel === imagePanel) {
+      library = items;
+      el('media-status').textContent = '';
+    }
   } catch (error) {
-    el('media-status').textContent = error.message;
+    if (panel === imagePanel) el('media-status').textContent = error.message;
   } finally {
-    libraryBusy = false;
-    renderLibrary();
-    if (showGenerator) showImageJob();
+    if (panel === imagePanel) {
+      libraryBusy = false;
+      renderLibrary();
+      if (showGenerator) showImageJob();
+    }
   }
 }
 
 const imageForm = el('generate-images');
 let imageJob;
-let generationEnabled = false;
+let generationEnabled = null;
+let generationLoadError = '';
 let generationStarting = false;
 let imagePoll;
 let imagePanel = 0;
@@ -611,7 +618,9 @@ function showImageJob() {
   previews.hidden = !outputs.length;
   el('use-generated').hidden = !outputs.length || job.status === 'running';
   if (!job) {
-    message.textContent = generationEnabled ? '' : 'Image generation needs the workspace’s OpenAI setup.';
+    message.textContent = generationLoadError ||
+      (generationEnabled === null ? 'Checking image generation…' :
+        generationEnabled ? '' : 'Image generation needs the workspace’s OpenAI setup.');
     return;
   }
   if (job.status === 'running') {
@@ -624,6 +633,9 @@ function showImageJob() {
 }
 
 async function imageDraftKey(index) {
+  if (!window.isSecureContext || !globalThis.crypto?.subtle || !globalThis.crypto?.randomUUID) {
+    throw new Error('Open SocialForge in an up-to-date browser over HTTPS to generate images.');
+  }
   const identity = JSON.stringify([index, originalDrafts()[index]]);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -661,7 +673,12 @@ async function loadImageJob(panel) {
     showImageJob();
     if (imageJob?.status === 'running') imagePoll = setTimeout(() => pollImageJob(imageJob.id, panel, draftKey), 3000);
   } catch (error) {
-    if (panel === imagePanel) el('generation-job-status').textContent = error.message;
+    if (panel === imagePanel) {
+      generationLoadError = error instanceof TypeError
+        ? 'Could not connect to image generation. Close and reopen Generate media to try again.'
+        : error.message;
+      showImageJob();
+    }
   }
 }
 
