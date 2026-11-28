@@ -17,7 +17,7 @@ function studioProfile(links, checkedAt) {
   };
 }
 
-const types = { '/': 'text/html', '/app.js': 'text/javascript', '/styles.css': 'text/css', '/account': 'text/html', '/account.js': 'text/javascript' };
+const types = { '/': 'text/html', '/app.js': 'text/javascript', '/styles.css': 'text/css', '/account': 'text/html', '/account.js': 'text/javascript', '/connections': 'text/html', '/connections.js': 'text/javascript' };
 
 async function readStudio() {
   const response = await fetch(studio, {

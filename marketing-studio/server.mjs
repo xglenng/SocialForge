@@ -4,14 +4,19 @@ import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
 import { createCampaignStore } from './campaign-store.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
+import { createInstagram } from './instagram.mjs';
 
-const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL } = process.env;
+const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_REDIRECT_URL } = process.env;
 const localSetup = SOCIALFORGE_LOCAL_SETUP === '1' && ['127.0.0.1', '::1'].includes(SOCIALFORGE_HOST) && Boolean(DATABASE_URL);
 if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSWORD or enable loopback account setup with a database.');
 
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
 const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL });
+
+const instagram = createInstagram(campaignStore, {
+  appId: INSTAGRAM_APP_ID, appSecret: INSTAGRAM_APP_SECRET, callbackUrl: INSTAGRAM_REDIRECT_URL
+});
 
 createServer(async (request, response) => {
   try {
@@ -40,7 +45,7 @@ createServer(async (request, response) => {
 
     const publicAsset = ['/account', '/account.js', '/styles.css'].includes(url.pathname);
     if (!workspace && !publicAsset) {
-      if (url.pathname === '/') {
+      if (['/', '/connections'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
       } else {
         response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');
@@ -51,6 +56,10 @@ createServer(async (request, response) => {
     const profile = !publicAsset && workspace ? await accounts.readProfile(workspace) : null;
     if (workspace !== ownerWorkspace && !profile && !publicAsset) {
       response.writeHead(401, { 'Cache-Control': 'no-store' }).end('This workspace is unavailable.');
+      return;
+    }
+    if (['/api/instagram', '/api/instagram/start', '/api/instagram/callback'].includes(url.pathname)) {
+      await instagram(request, response, url, workspace);
       return;
     }
     if (url.pathname === '/api/campaign-state' && campaignStore) {

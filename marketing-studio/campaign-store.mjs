@@ -130,6 +130,23 @@ export async function createCampaignStore(connectionString) {
         password_hash bytea NOT NULL
       )
     `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_instagram_states (
+        workspace text PRIMARY KEY,
+        state_hash text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        claimed boolean NOT NULL DEFAULT false
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_instagram_connections (
+        workspace text PRIMARY KEY,
+        user_id text NOT NULL,
+        username text NOT NULL,
+        credential bytea NOT NULL,
+        expires_at timestamptz NOT NULL
+      )
+    `);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -189,6 +206,55 @@ export async function createCampaignStore(connectionString) {
   return {
     campaignState,
     sessionKey,
+    async readInstagram(workspace) {
+      const result = await pool.query('SELECT username, expires_at FROM socialforge_instagram_connections WHERE workspace = $1', [workspace]);
+      return result.rows[0];
+    },
+    async startInstagramState(workspace, hash) {
+      await pool.query(`
+        INSERT INTO socialforge_instagram_states (workspace, state_hash, expires_at)
+        VALUES ($1, $2, now() + interval '10 minutes')
+        ON CONFLICT (workspace) DO UPDATE SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false
+      `, [workspace, hash]);
+    },
+    async claimInstagramState(workspace, hash) {
+      const result = await pool.query(`
+        UPDATE socialforge_instagram_states SET claimed = true
+        WHERE workspace = $1 AND state_hash = $2 AND expires_at > now() AND NOT claimed
+      `, [workspace, hash]);
+      return result.rowCount === 1;
+    },
+    async clearInstagramState(workspace, hash) {
+      await pool.query('DELETE FROM socialforge_instagram_states WHERE workspace = $1 AND state_hash = $2', [workspace, hash]);
+    },
+    async connectInstagram(workspace, hash, account) {
+      const result = await pool.query(`
+        WITH pending AS (
+          DELETE FROM socialforge_instagram_states WHERE workspace = $1 AND state_hash = $2 AND claimed AND expires_at > now()
+          RETURNING workspace
+        )
+        INSERT INTO socialforge_instagram_connections (workspace, user_id, username, credential, expires_at)
+        SELECT workspace, $3, $4, $5, $6 FROM pending
+        ON CONFLICT (workspace) DO UPDATE SET user_id = EXCLUDED.user_id, username = EXCLUDED.username,
+          credential = EXCLUDED.credential, expires_at = EXCLUDED.expires_at
+        RETURNING workspace
+      `, [workspace, hash, account.userId, account.username, account.encrypted, account.expiresAt]);
+      return result.rowCount === 1;
+    },
+    async disconnectInstagram(workspace) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('DELETE FROM socialforge_instagram_states WHERE workspace = $1', [workspace]);
+        await client.query('DELETE FROM socialforge_instagram_connections WHERE workspace = $1', [workspace]);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
     async readBusiness(workspace) {
       const result = await pool.query('SELECT profile FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
       return result.rows[0];

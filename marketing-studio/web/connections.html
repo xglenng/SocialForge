@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SocialForge · Connections</title>
+<link rel="stylesheet" href="/styles.css?v=connections">
+<script src="/connections.js" defer></script>
+</head>
+<body class="account-page">
+<main class="account-shell">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
+  <section class="account-card">
+    <a href="/">Back to workspace</a>
+    <h1>Social connections</h1>
+    <p id="workspace-name">Manage the social accounts linked to this workspace.</p>
+    <div class="connection-card">
+      <div class="connection-heading"><h2>Instagram</h2><span class="badge" id="connection-state">Checking</span></div>
+      <p id="connection-description">Connect a professional Instagram account through Meta.</p>
+      <div class="draft-actions">
+        <button class="primary" type="button" id="connect-instagram" disabled>Connect Instagram</button>
+        <button class="secondary" type="button" id="disconnect-instagram" hidden>Disconnect</button>
+      </div>
+      <div id="confirm-disconnect" class="disconnect-confirm" hidden>
+        <p>Remove Instagram from this workspace?</p>
+        <div class="draft-actions">
+          <button class="primary" type="button" id="confirm-remove">Remove connection</button>
+          <button class="secondary" type="button" id="cancel-remove">Cancel</button>
+        </div>
+      </div>
+    </div>
+    <p class="account-status" id="connection-message" role="status"></p>
+  </section>
+</main>
+</body>
+</html>
