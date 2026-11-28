@@ -7,7 +7,8 @@ const notices = {
   cancelled: 'Instagram authorization was cancelled.',
   failed: 'Instagram could not authorize this account. Check the Meta app and try again.',
   expired: 'That authorization request expired. Start the connection again.',
-  unavailable: 'Instagram setup is unavailable at this address.'
+  unavailable: 'Instagram setup is unavailable at this address.',
+  'select-one': 'Choose exactly one Instagram account when Meta asks which accounts to share.'
 };
 let current;
 const result = new URL(location.href).searchParams.get('instagram');
@@ -33,11 +34,13 @@ function render() {
   el('connection-state').classList.toggle('scheduled', Boolean(connection && !connection.expired));
   const details = el('connection-description');
   if (connection) {
-    const expiry = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(connection.expiresAt));
-    details.textContent = '@' + connection.username + ' · ' + (connection.expired ? 'Authorization expired' : 'Authorization expires ' + expiry);
+    const expiry = connection.expiresAt
+      ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(connection.expiresAt)) : null;
+    const label = connection.expired ? 'Authorization expired' : expiry ? 'Authorization expires ' + expiry : 'Connected through Meta';
+    details.textContent = '@' + connection.username + ' · ' + label;
   } else {
     details.textContent = configured
-      ? 'Link a professional Instagram account to this workspace.'
+      ? 'Choose one professional Instagram account to link. Meta requests profile and messaging permissions for this connection. SocialForge uses the profile to identify your account.'
       : 'Add the Instagram app credentials in Render to enable this connection.';
   }
   connect.textContent = connection ? 'Reconnect Instagram' : 'Connect Instagram';

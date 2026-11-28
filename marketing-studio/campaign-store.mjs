@@ -147,6 +147,8 @@ export async function createCampaignStore(connectionString) {
         expires_at timestamptz NOT NULL
       )
     `);
+    await client.query(`ALTER TABLE socialforge_instagram_connections
+      ALTER COLUMN expires_at DROP NOT NULL, ADD COLUMN IF NOT EXISTS business_id text`);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -233,12 +235,12 @@ export async function createCampaignStore(connectionString) {
           DELETE FROM socialforge_instagram_states WHERE workspace = $1 AND state_hash = $2 AND claimed AND expires_at > now()
           RETURNING workspace
         )
-        INSERT INTO socialforge_instagram_connections (workspace, user_id, username, credential, expires_at)
-        SELECT workspace, $3, $4, $5, $6 FROM pending
+        INSERT INTO socialforge_instagram_connections (workspace, user_id, username, credential, expires_at, business_id)
+        SELECT workspace, $3, $4, $5, $6, $7 FROM pending
         ON CONFLICT (workspace) DO UPDATE SET user_id = EXCLUDED.user_id, username = EXCLUDED.username,
-          credential = EXCLUDED.credential, expires_at = EXCLUDED.expires_at
+          credential = EXCLUDED.credential, expires_at = EXCLUDED.expires_at, business_id = EXCLUDED.business_id
         RETURNING workspace
-      `, [workspace, hash, account.userId, account.username, account.encrypted, account.expiresAt]);
+      `, [workspace, hash, account.userId, account.username, account.encrypted, account.expiresAt, account.businessId]);
       return result.rowCount === 1;
     },
     async disconnectInstagram(workspace) {
