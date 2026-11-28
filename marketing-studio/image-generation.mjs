@@ -4,6 +4,8 @@ import { readJson, respond } from './campaign-store.mjs';
 const validJobId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const validDraftKey = /^[a-f0-9]{64}$/;
 const maxJpegBytes = 8 * 1024 * 1024;
+const directions = ['a close-up with a strong focal point', 'a wide scene with a clear visual story',
+  'a layered editorial composition', 'a minimal composition with intentional negative space'];
 const slideIdeas = [
   'Introduce the subject with a clear hook and a strong focal point.',
   'Illustrate the central idea with a distinct close-up or example.',
@@ -11,11 +13,11 @@ const slideIdeas = [
   'Finish with an uncluttered visual that can accompany the call to action.'
 ];
 
-function promptFor({ brief, title, copy, details, profile, count, index, direction }) {
+function promptFor({ brief, title, copy, details, profile, count, index, direction, channel = 'instagram' }) {
   const brand = profile ? [profile.name, profile.offer, profile.audience, profile.voice].filter(Boolean).join(' | ')
     : 'Embellished Studios, a tattoo and piercing studio in St. George, Utah.';
   return [
-    'Create one original portrait-oriented marketing illustration for an Instagram campaign.',
+    'Create one original portrait-oriented marketing image for the ' + channel + ' draft.',
     'Use the creative brief and business context below. Avoid fake product screenshots, customer likenesses, testimonials, pricing, and fabricated logos.',
     'Keep the composition legible at phone size. Avoid text and watermarks unless the creative brief explicitly asks for short display text.',
     'Business, offer, audience, and voice: ' + brand,
@@ -65,8 +67,6 @@ async function generateImage(apiKey, workspace, prompt) {
 async function runJob(store, apiKey, workspace, job, input) {
   try {
     for (let index = 0; index < job.total; index++) {
-      const directions = ['a close-up with a strong focal point', 'a wide scene with a clear visual story',
-        'a layered editorial composition', 'a minimal composition with intentional negative space'];
       const directionIndex = (parseInt(job.id.slice(0, 4), 16) + index) % directions.length;
       const prompt = promptFor({ ...input, count: job.total, index, direction: directions[directionIndex] });
       const name = 'AI · ' + input.title.slice(0, 70) + (job.total > 1 ? ' · Slide ' + (index + 1) : '') + '.jpg';
@@ -90,6 +90,41 @@ async function runJob(store, apiKey, workspace, job, input) {
       : error instanceof Error && /^(Image generation|OpenAI|The generated|The workspace)/.test(error.message)
         ? error.message : 'Could not finish image generation. Images already saved are still in the library.';
     await store.finishImageJob(workspace, job.id, message);
+  }
+}
+
+export async function prepareCampaignMedia(store, apiKey, workspace, campaign, profile) {
+  const { id } = campaign.mediaPreparation;
+  for (const [index, draft] of campaign.drafts.entries()) {
+    const { campaign: current } = await store.readCampaign(workspace);
+    if (current?.mediaPreparation?.id !== id || current.mediaPreparation.status !== 'running') return;
+    if (current.media?.[index]) {
+      await store.commitSuggestedMedia(workspace, id, index, null);
+      continue;
+    }
+    const [, channel, originalTitle, originalCopy, originalDetails] = draft;
+    const [title, copy, details] = current.edits?.[index] ?? [originalTitle, originalCopy, originalDetails];
+    const prompt = promptFor({
+      title: title.slice(0, 150), copy: copy.slice(0, 1500), details: details.slice(0, 1500),
+      brief: ['video', 'instagram'].includes(channel) ? 'Create a still concept image that can be used as a cover or replaced with final media.' : '',
+      profile, count: 1, index: 0, direction: directions[index % directions.length], channel
+    });
+    const save = async instruction => {
+      const bytes = await generateImage(apiKey, workspace, instruction);
+      return store.commitSuggestedMedia(workspace, id, index, {
+        bytes, name: 'AI · ' + title.slice(0, 70) + '.jpg', type: 'image/jpeg'
+      });
+    };
+    let result;
+    try {
+      result = await save(prompt);
+      if (result === 'duplicate') result = await save(prompt + '\nChange the subject framing and layout to make this image distinct.');
+    } catch (error) {
+      const stop = /unavailable for the configured OpenAI project|Check the project limits/.test(error.message);
+      result = await store.commitSuggestedMedia(workspace, id, index, null, stop);
+    }
+    if (result === 'duplicate') result = await store.commitSuggestedMedia(workspace, id, index, null);
+    if (result === 'stopped') return;
   }
 }
 

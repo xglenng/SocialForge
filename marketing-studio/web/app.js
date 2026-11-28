@@ -121,7 +121,7 @@ function updateControls() {
   updateMediaTools();
 }
 
-async function save(next) {
+async function save(next, prepareMedia = false) {
   if (storageMode === 'browser') {
     setCampaign(next);
     return true;
@@ -129,7 +129,7 @@ async function save(next) {
   const response = await fetch('/api/campaign-state', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version, campaign: next }),
+    body: JSON.stringify({ version, campaign: next, prepareMedia }),
     signal: AbortSignal.timeout(15000)
   });
   if (!response.ok && response.status !== 409) throw new Error('Could not save the campaign.');
@@ -158,6 +158,7 @@ async function initializeStorage() {
     else if (campaign.source || campaign.drafts || campaign.scheduled.length || campaign.approved?.length || Object.keys(campaign.edits ?? {}).length) await save(campaign);
     setStorageMode('shared', 'Shared campaign');
     render();
+    watchCampaignMedia();
   } catch {
     setStorageMode('unavailable', 'Storage unavailable · refresh to retry');
   }
@@ -439,6 +440,38 @@ function exportCalendar() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+let campaignMediaTimer;
+function watchCampaignMedia() {
+  clearTimeout(campaignMediaTimer);
+  if (storageMode !== 'shared' || campaign.mediaPreparation?.status !== 'running') return;
+  campaignMediaTimer = setTimeout(async () => {
+    if (!busy) {
+      try {
+        const response = await fetch('/api/campaign-state', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+        if (response.ok) {
+          const saved = await response.json();
+          const interrupted = saved.version === version && saved.campaign?.mediaPreparation?.status === 'interrupted';
+          if (!busy && (saved.version > version || interrupted)) {
+            const previous = campaign;
+            version = saved.version;
+            setCampaign(saved.campaign);
+            render();
+            const dialog = el('preview');
+            if (dialog.open && !mediaDialog.open && dialog.querySelector('.scrollable-dialog-header') &&
+                previous.mediaPreparation?.id === campaign.mediaPreparation?.id &&
+                JSON.stringify(previous.media?.[activeAsset]) !== JSON.stringify(campaign.media?.[activeAsset])) {
+              const scrollTop = dialog.scrollTop;
+              preview(activeAsset);
+              dialog.scrollTop = scrollTop;
+            }
+          }
+        }
+      } catch { /* Poll again while preparation is in progress. */ }
+    }
+    watchCampaignMedia();
+  }, 5000);
+}
+
 function showSource() {
   const status = el('generation-status');
   if (!campaign.source) {
@@ -453,6 +486,11 @@ function showSource() {
   source.textContent = business() + ' website';
   const sourceStatus = profile ? 'Based on your business profile' : checked ? 'Website checked ' + checked + ' MT' : 'Used saved studio details because the live website check was unavailable';
   status.replaceChildren(assets.length + (campaign.drafts ? ' AI drafts · ' : ' template drafts · ') + sourceStatus + ' · ', source);
+  const media = campaign.mediaPreparation;
+  if (media?.status === 'running') status.append(' · Preparing suggested images (' + media.processed + ' of ' + media.total + ' drafts checked).');
+  else if (media?.status === 'completed') status.append(' · Suggested images attached for review.');
+  else if (media?.status === 'partial' || media?.status === 'interrupted') status.append(' · Attached ' + media.attached + ' suggested images. Use Generate media on any drafts still missing an image.');
+  else if (media?.status === 'unavailable') status.append(' · Suggested images unavailable. You can attach files from the Media Library.');
 }
 
 el('generate-form').addEventListener('submit', async event => {
@@ -484,12 +522,13 @@ el('generate-form').addEventListener('submit', async event => {
     errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
     const oldDates = new Map(assets.map(([day], index) => [day,campaign.planDates?.[index]]));
     const planDates = Object.fromEntries(result.drafts.flatMap(([day], index) => oldDates.get(day) ? [[index,oldDates.get(day)]] : []));
-    if (await save({ source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} })) {
+    if (await save({ source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} }, true)) {
       selectedItems.clear();
       filter = 'all';
       display = 'list';
       el('preview').close();
       render();
+      watchCampaignMedia();
     }
   } catch {
     status.textContent = errorMessage;

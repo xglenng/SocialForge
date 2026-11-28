@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 const studio = 'https://www.embellishedstudios.com';
 const paths = {
@@ -194,7 +194,12 @@ export async function createCampaignStore(connectionString) {
 
   async function read(rowKey) {
     const result = await pool.query('SELECT version, campaign FROM socialforge_campaign_state WHERE workspace = $1', [rowKey]);
-    return result.rows[0] ?? empty;
+    const saved = result.rows[0] ?? empty;
+    const preparation = saved.campaign?.mediaPreparation;
+    if (preparation?.status === 'running' && Date.now() - preparation.updatedAt > 360000) {
+      preparation.status = 'interrupted';
+    }
+    return saved;
   }
 
   async function lockedMedia(workspace, action) {
@@ -224,6 +229,12 @@ export async function createCampaignStore(connectionString) {
     return rows[0];
   }
 
+  async function duplicateMedia(client, workspace, bytes) {
+    const result = await client.query('SELECT 1 FROM socialforge_media WHERE workspace = $1 AND size = $2 AND bytes = $3 LIMIT 1',
+      [workspace, bytes.length, bytes]);
+    return result.rowCount > 0;
+  }
+
   async function insertMedia(client, workspace, id, item) {
     const usage = await mediaUsage(client, workspace);
     if (usage.count >= 30 || usage.size + item.bytes.length > 96 * 1024 * 1024) return null;
@@ -232,7 +243,7 @@ export async function createCampaignStore(connectionString) {
     return rows[0];
   }
 
-  async function campaignState(request, response, origin, rowKey, profile) {
+  async function campaignState(request, response, origin, rowKey, profile, prepareMedia) {
     if (request.method === 'GET') {
       respond(response, 200, await read(rowKey));
       return;
@@ -260,7 +271,20 @@ export async function createCampaignStore(connectionString) {
       return;
     }
 
+    const shouldPrepare = payload.prepareMedia === true && campaign.drafts?.length;
     const result = await lockedMedia(rowKey, async client => {
+      const { rows: [current] } = await client.query('SELECT version, campaign FROM socialforge_campaign_state WHERE workspace = $1', [rowKey]);
+      if ((current?.version ?? 0) !== version) return { rowCount: 0 };
+      const previous = current?.campaign.mediaPreparation;
+      delete campaign.mediaPreparation;
+      if (shouldPrepare) {
+        campaign.mediaPreparation = {
+          id: randomUUID(), total: campaign.drafts.length, processed: 0, attached: 0,
+          status: prepareMedia ? 'running' : 'unavailable', updatedAt: Date.now()
+        };
+      } else if (previous && JSON.stringify(current.campaign.drafts) === JSON.stringify(campaign.drafts)) {
+        campaign.mediaPreparation = previous;
+      }
       const groups = Object.values(campaign.media ?? {});
       const ids = [...new Set(groups.flatMap(item => item.ids))];
       if (ids.length) {
@@ -286,9 +310,47 @@ export async function createCampaignStore(connectionString) {
       respond(response, 409, await read(rowKey));
       return;
     }
-    respond(response, 200, result.rows[0]);
+    const saved = result.rows[0];
+    respond(response, 200, saved);
+    if (shouldPrepare && prepareMedia) {
+      void prepareMedia(saved.campaign).catch(error => console.error('Campaign media preparation interrupted:', error.code ?? error.name));
+    }
   }
+
+  async function commitSuggestedMedia(workspace, batchId, index, item, stop = false) {
+    return lockedMedia(workspace, async client => {
+      const { rows: [row] } = await client.query('SELECT campaign FROM socialforge_campaign_state WHERE workspace = $1', [workspace]);
+      const campaign = row?.campaign;
+      const progress = campaign?.mediaPreparation;
+      if (progress?.id !== batchId || progress.status !== 'running' || progress.processed !== index) return 'stopped';
+      let result = 'skipped';
+      if (item && !campaign.media?.[index]) {
+        if (await duplicateMedia(client, workspace, item.bytes)) return 'duplicate';
+        const id = randomUUID();
+        if (await insertMedia(client, workspace, id, item)) {
+          campaign.media ??= {};
+          campaign.media[index] = { format: 'photo', ids: [id], approved: false };
+          progress.attached++;
+          result = 'saved';
+        } else {
+          stop = true;
+        }
+      }
+
+      progress.processed++;
+      progress.updatedAt = Date.now();
+      if (stop || progress.processed === progress.total) {
+        progress.status = progress.attached === progress.total ? 'completed' : 'partial';
+      }
+      await client.query('UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb WHERE workspace = $1',
+        [workspace, JSON.stringify(campaign)]);
+      return stop ? 'stopped' : result;
+    });
+  }
+
   return {
+    readCampaign: read,
+    commitSuggestedMedia,
     campaignState,
     sessionKey,
     async listMedia(workspace) {
@@ -333,9 +395,7 @@ export async function createCampaignStore(connectionString) {
         const job = await client.query(`SELECT 1 FROM socialforge_image_jobs
           WHERE workspace = $1 AND id = $2 AND status = 'running' AND cardinality(output_ids) < total FOR UPDATE`, [workspace, jobId]);
         if (!job.rowCount) return 'unavailable';
-        const duplicate = await client.query('SELECT 1 FROM socialforge_media WHERE workspace = $1 AND size = $2 AND bytes = $3 LIMIT 1',
-          [workspace, item.bytes.length, item.bytes]);
-        if (duplicate.rowCount) return 'duplicate';
+        if (await duplicateMedia(client, workspace, item.bytes)) return 'duplicate';
         if (!await insertMedia(client, workspace, id, item)) return 'unavailable';
         await client.query(`UPDATE socialforge_image_jobs SET output_ids = array_append(output_ids, $3::uuid),
           updated_at = now() WHERE workspace = $1 AND id = $2`, [workspace, jobId, id]);
