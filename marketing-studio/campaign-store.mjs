@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { preserveApprovedPosts } from './web/campaign-refresh.js';
+import { draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
 
 const studio = 'https://www.embellishedstudios.com';
 const paths = {
@@ -8,7 +8,7 @@ const paths = {
   training: '/piercing-trainings/',
   contact: '/contact/'
 };
-const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social']);
+const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
 const empty = { version: 0, campaign: null };
 
 function validSource(source) {
@@ -36,12 +36,12 @@ function validCampaign(campaign, workspace, profile) {
       (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
   const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {} } = campaign;
-  if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > 12 ||
-      !drafts.every(row => Array.isArray(row) && row.length === 6 &&
+  if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > maxCampaignDrafts ||
+      !drafts.every(row => Array.isArray(row) && (row.length === 6 || (row.length === 8 && ['reel','carousel','graphic','story'].includes(row[6]) && typeof row[7] === 'string' && row[7].length <= 40)) &&
         Number.isInteger(row[0]) && row[0] >= 1 && row[0] <= 31 &&
         channels.has(row[1]) && row.slice(2, 5).every(text => typeof text === 'string' && text.length <= 8000) &&
         Object.hasOwn(source.links, row[5])) ||
-      new Set(drafts.map(row => row[0])).size !== drafts.length)) return false;
+      new Set(drafts.map(draftSlot)).size !== drafts.length)) return false;
 
   const length = drafts?.length ?? (workspace !== 'embellished-studios' ? 0 : source ? 9 + (source.links.contact ? 2 : 0) + (source.links.training ? 1 : 0) : 12);
   const validIndex = index => Number.isInteger(index) && index >= 0 && index < length;
@@ -176,6 +176,17 @@ export async function createCampaignStore(connectionString) {
     `);
     await client.query(`
       CREATE TABLE IF NOT EXISTS socialforge_facebook_states (
+        workspace text PRIMARY KEY, state_hash text NOT NULL, expires_at timestamptz NOT NULL,
+        claimed boolean NOT NULL DEFAULT false
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_tiktok_connections (
+        workspace text PRIMARY KEY, open_id text NOT NULL, name text NOT NULL, credential bytea NOT NULL
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_tiktok_states (
         workspace text PRIMARY KEY, state_hash text NOT NULL, expires_at timestamptz NOT NULL,
         claimed boolean NOT NULL DEFAULT false
       )
@@ -368,7 +379,7 @@ export async function createCampaignStore(connectionString) {
       progress.processed++;
       progress.updatedAt = Date.now();
       if (stop || progress.processed === progress.total) {
-        const missing = campaign.drafts.some((_, draftIndex) => !campaign.media?.[draftIndex] && !campaign.approved?.includes(draftIndex));
+        const missing = campaign.drafts.some((_, draftIndex) => !campaign.media?.[draftIndex] && !campaign.approved?.includes(draftIndex) && campaign.drafts[draftIndex][6] !== 'story' && campaign.drafts[draftIndex][7] !== 'testimonial');
         progress.status = missing ? 'partial' : 'completed';
       }
       await client.query('UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb WHERE workspace = $1',
@@ -483,6 +494,44 @@ export async function createCampaignStore(connectionString) {
       await lockedMedia(workspace, async client => {
         await client.query('DELETE FROM socialforge_facebook_states WHERE workspace = $1', [workspace]);
         await client.query('DELETE FROM socialforge_facebook_connections WHERE workspace = $1', [workspace]);
+      });
+    },
+    async readTikTok(workspace) {
+      const { rows } = await pool.query('SELECT name FROM socialforge_tiktok_connections WHERE workspace = $1', [workspace]);
+      return rows[0];
+    },
+    async startTikTokState(workspace, hash) {
+      await lockedMedia(workspace, client => client.query(`
+        INSERT INTO socialforge_tiktok_states (workspace, state_hash, expires_at)
+        VALUES ($1, $2, now() + interval '10 minutes')
+        ON CONFLICT (workspace) DO UPDATE SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false
+      `, [workspace, hash]));
+    },
+    async claimTikTokState(workspace, hash) {
+      const result = await pool.query(`
+        UPDATE socialforge_tiktok_states SET claimed = true
+        WHERE workspace = $1 AND state_hash = $2 AND expires_at > now() AND NOT claimed
+      `, [workspace, hash]);
+      return result.rowCount === 1;
+    },
+    async connectTikTok(workspace, hash, account) {
+      return lockedMedia(workspace, async client => {
+        const result = await client.query(`
+          WITH pending AS (
+            DELETE FROM socialforge_tiktok_states WHERE workspace = $1 AND state_hash = $2
+              AND claimed AND expires_at > now() RETURNING workspace
+          )
+          INSERT INTO socialforge_tiktok_connections (workspace, open_id, name, credential)
+            SELECT workspace, $3, $4, $5 FROM pending
+          ON CONFLICT (workspace) DO UPDATE SET open_id = EXCLUDED.open_id, name = EXCLUDED.name, credential = EXCLUDED.credential
+        `, [workspace, hash, account.id, account.name, account.credential]);
+        return result.rowCount === 1;
+      });
+    },
+    async disconnectTikTok(workspace) {
+      await lockedMedia(workspace, async client => {
+        await client.query('DELETE FROM socialforge_tiktok_states WHERE workspace = $1', [workspace]);
+        await client.query('DELETE FROM socialforge_tiktok_connections WHERE workspace = $1', [workspace]);
       });
     },
     async readInstagram(workspace) {

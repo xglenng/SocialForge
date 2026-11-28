@@ -1,3 +1,6 @@
+export const maxCampaignDrafts = 96;
+export const draftSlot = ([day, channel, , , , , format]) => [day, channel, format ?? (channel === 'instagram' ? 'reel' : '')].join(':');
+
 export function preserveApprovedPosts(previous, previousDrafts, next) {
   if (!previous || !previousDrafts?.length) return next;
 
@@ -5,18 +8,20 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
     .filter(({ index }) => previous.approved?.includes(index) || previous.media?.[index]?.approved);
   if (!protectedDrafts.length) return next;
 
-  const byDay = new Map(protectedDrafts.map(entry => [entry.draft[0], entry]));
-  const refreshed = next.drafts.filter(draft => !byDay.has(draft[0])).slice(0, 12 - byDay.size);
+  const bySlot = new Map(protectedDrafts.map(entry => [draftSlot(entry.draft), entry]));
+  const refreshed = next.drafts.filter(draft => !bySlot.has(draftSlot(draft))).slice(0, maxCampaignDrafts - bySlot.size);
   const drafts = [...refreshed, ...protectedDrafts.map(({ draft }) => draft)].sort((a, b) => a[0] - b[0]);
   const scheduled = new Set();
-  const scheduledDays = new Set(previous.scheduled.map(index => previousDrafts[index]?.[0]));
-  const dates = new Map(previousDrafts.map(([day], index) => [day, previous.planDates?.[index]]));
+  const scheduledSlots = new Set(previous.scheduled.map(index => previousDrafts[index] && draftSlot(previousDrafts[index])));
+  const dates = new Map(previousDrafts.map((draft, index) => [draftSlot(draft), previous.planDates?.[index]]));
   const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {} };
   const links = { ...next.source.links };
-  drafts.forEach(([day, , , , , destination], index) => {
-    if (scheduledDays.has(day)) scheduled.add(index);
-    if (dates.get(day)) result.planDates[index] = dates.get(day);
-    const entry = byDay.get(day);
+  drafts.forEach((draft, index) => {
+    const destination = draft[5];
+    const slot = draftSlot(draft);
+    if (scheduledSlots.has(slot)) scheduled.add(index);
+    if (dates.get(slot)) result.planDates[index] = dates.get(slot);
+    const entry = bySlot.get(slot);
     if (!entry) return;
     const oldIndex = entry.index;
     if (previous.approved?.includes(oldIndex)) result.approved.push(index);

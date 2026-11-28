@@ -15,7 +15,8 @@ const connectionQuery = new URL(location.href).searchParams;
 const result = connectionQuery.get('instagram');
 const facebookResult = connectionQuery.get('facebook');
 if (Object.hasOwn(notices, result)) message.textContent = notices[result];
-if (result || facebookResult) history.replaceState(null, '', '/connections');
+const tiktokResult = connectionQuery.get('tiktok');
+if (result || facebookResult || tiktokResult) history.replaceState(null, '', '/connections');
 
 async function request(path, method = 'GET') {
   const response = await fetch(path, { method, cache: 'no-store' });
@@ -98,72 +99,82 @@ Promise.all([request('/api/session'), request('/api/instagram')]).then(([session
   message.textContent = error.message;
 });
 
-const facebookMessage = el('facebook-message');
-const facebookConnect = el('connect-facebook');
-const facebookDisconnect = el('disconnect-facebook');
-const facebookRemove = el('remove-facebook');
-const facebookConfirm = el('facebook-confirm');
-const facebookNotices = {
-  connected: 'Facebook Page connected.',
-  cancelled: 'Facebook authorization was cancelled.',
-  expired: 'This authorization expired. Start the connection again.',
-  unavailable: 'Facebook Page setup is unavailable at this address.',
-  failed: 'Meta could not complete Facebook authorization. Check the app settings and try again.',
-  'no-pages': 'Meta did not return a Page. Sign in with a Facebook profile that manages the Page and grant access.',
-  'select-one': 'Choose one Facebook Page when Meta asks which Pages to share.'
-};
-if (Object.hasOwn(facebookNotices, facebookResult)) facebookMessage.textContent = facebookNotices[facebookResult];
+function setupSocialConnection(provider, label, result, notices, setupText) {
+  const status = el(provider + '-state');
+  const message = el(provider + '-message');
+  const connect = el('connect-' + provider);
+  const disconnect = el('disconnect-' + provider);
+  const remove = el('remove-' + provider);
+  const confirm = el(provider + '-confirm');
+  const endpoint = '/api/' + provider;
+  if (Object.hasOwn(notices, result)) message.textContent = notices[result];
 
-async function refreshFacebook() {
-  const { configured, connection } = await request('/api/facebook');
-  el('facebook-state').textContent = connection ? 'Connected' : configured ? 'Not connected' : 'Setup needed';
-  el('facebook-state').classList.toggle('scheduled', Boolean(connection));
-  el('facebook-description').textContent = connection ? connection.name : configured
-    ? 'Choose a Facebook Page you manage in Meta.'
-    : 'Add the Facebook Pages login configuration to enable this connection.';
-  facebookConnect.textContent = connection ? 'Reconnect Facebook Page' : 'Connect Facebook Page';
-  facebookConnect.disabled = !configured;
-  facebookDisconnect.hidden = !connection;
+  async function refresh() {
+    const { configured, connection } = await request(endpoint);
+    status.textContent = connection ? 'Connected' : configured ? 'Not connected' : 'Setup needed';
+    status.classList.toggle('scheduled', Boolean(connection));
+    el(provider + '-description').textContent = connection ? connection.name : configured
+      ? 'Choose the ' + label + ' you manage.' : setupText;
+    connect.textContent = (connection ? 'Reconnect ' : 'Connect ') + label;
+    connect.disabled = !configured;
+    disconnect.hidden = !connection;
+  }
+
+  connect.addEventListener('click', async () => {
+    connect.disabled = true;
+    disconnect.disabled = true;
+    message.textContent = 'Opening authorization…';
+    try {
+      const { authorize } = await request(endpoint + '/start', 'POST');
+      location.assign(authorize);
+    } catch (error) {
+      message.textContent = error.message;
+      connect.disabled = false;
+      disconnect.disabled = false;
+    }
+  });
+  disconnect.addEventListener('click', () => {
+    confirm.hidden = false;
+    remove.focus();
+  });
+  el('cancel-' + provider).addEventListener('click', () => {
+    confirm.hidden = true;
+    disconnect.focus();
+  });
+  remove.addEventListener('click', async () => {
+    remove.disabled = true;
+    try {
+      await request(endpoint, 'DELETE');
+      confirm.hidden = true;
+      message.textContent = label + ' removed from this workspace.';
+      await refresh();
+      connect.focus();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      remove.disabled = false;
+    }
+  });
+  refresh().catch(error => {
+    status.textContent = 'Unavailable';
+    message.textContent = error.message;
+  });
 }
 
-facebookConnect.addEventListener('click', async () => {
-  facebookConnect.disabled = true;
-  facebookDisconnect.disabled = true;
-  facebookMessage.textContent = 'Opening Facebook authorization…';
-  try {
-    const { authorize } = await request('/api/facebook/start', 'POST');
-    location.assign(authorize);
-  } catch (error) {
-    facebookMessage.textContent = error.message;
-    facebookConnect.disabled = false;
-    facebookDisconnect.disabled = false;
-  }
-});
+function connectionNotices(label) {
+  return {
+    connected: label + ' connected.',
+    cancelled: 'Authorization was cancelled.',
+    expired: 'This authorization expired. Start the connection again.',
+    unavailable: 'Setup is unavailable at this address.',
+    failed: 'Authorization could not be completed. Check the app settings and try again.'
+  };
+}
 
-facebookDisconnect.addEventListener('click', () => {
-  facebookConfirm.hidden = false;
-  facebookRemove.focus();
-});
-el('cancel-facebook').addEventListener('click', () => {
-  facebookConfirm.hidden = true;
-  facebookDisconnect.focus();
-});
-facebookRemove.addEventListener('click', async () => {
-  facebookRemove.disabled = true;
-  try {
-    await request('/api/facebook', 'DELETE');
-    facebookConfirm.hidden = true;
-    facebookMessage.textContent = 'Facebook Page removed from this workspace.';
-    await refreshFacebook();
-    facebookConnect.focus();
-  } catch (error) {
-    facebookMessage.textContent = error.message;
-  } finally {
-    facebookRemove.disabled = false;
-  }
-});
-
-refreshFacebook().catch(error => {
-  el('facebook-state').textContent = 'Unavailable';
-  facebookMessage.textContent = error.message;
-});
+setupSocialConnection('facebook', 'Facebook Page', facebookResult, {
+  ...connectionNotices('Facebook Page'),
+  'no-pages': 'Meta did not return a Page. Sign in with a Facebook profile that manages the Page and grant access.',
+  'select-one': 'Choose one Facebook Page when Meta asks which Pages to share.'
+}, 'Add the Facebook Pages login configuration to enable this connection.');
+setupSocialConnection('tiktok', 'TikTok account', tiktokResult, connectionNotices('TikTok account'),
+  'Configure TikTok Login Kit to enable this connection.');

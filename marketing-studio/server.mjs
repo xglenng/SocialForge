@@ -4,12 +4,13 @@ import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
 import { createCampaignStore } from './campaign-store.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
+import { createTikTok } from './tiktok.mjs';
 import { createFacebook } from './facebook.mjs';
 import { createInstagram } from './instagram.mjs';
 import { handleMedia } from './media.mjs';
 import { handleImageGeneration, prepareCampaignMedia } from './image-generation.mjs';
 
-const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL, SOCIALFORGE_PUBLIC_URL, RENDER_EXTERNAL_URL, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_REDIRECT_URL, META_APP_ID, META_APP_SECRET, META_FACEBOOK_CONFIG_ID, META_INSTAGRAM_CONFIG_ID } = process.env;
+const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL, SOCIALFORGE_PUBLIC_URL, RENDER_EXTERNAL_URL, INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_REDIRECT_URL, META_APP_ID, META_APP_SECRET, META_FACEBOOK_CONFIG_ID, TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, META_INSTAGRAM_CONFIG_ID } = process.env;
 const localSetup = SOCIALFORGE_LOCAL_SETUP === '1' && ['127.0.0.1', '::1'].includes(SOCIALFORGE_HOST) && Boolean(DATABASE_URL);
 if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSWORD or enable loopback account setup with a database.');
 
@@ -24,6 +25,11 @@ const instagram = createInstagram(campaignStore, {
 
 const facebook = createFacebook(campaignStore, {
   appId: META_APP_ID, appSecret: META_APP_SECRET, configId: META_FACEBOOK_CONFIG_ID,
+  publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL
+});
+
+const tiktok = createTikTok(campaignStore, {
+  clientKey: TIKTOK_CLIENT_KEY, clientSecret: TIKTOK_CLIENT_SECRET,
   publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL
 });
 
@@ -76,6 +82,10 @@ createServer(async (request, response) => {
       response.writeHead(401, { 'Cache-Control': 'no-store' }).end('This workspace is unavailable.');
       return;
     }
+    if (['/api/tiktok', '/api/tiktok/start', '/api/tiktok/callback'].includes(url.pathname)) {
+      await tiktok(request, response, url, workspace);
+      return;
+    }
     if (['/api/facebook', '/api/facebook/start', '/api/facebook/callback'].includes(url.pathname)) {
       await facebook(request, response, url, workspace);
       return;
@@ -102,7 +112,7 @@ createServer(async (request, response) => {
     headers.delete('Authorization');
     headers.delete('Cookie');
     const result = await app.fetch(new Request(url, { method: request.method, headers }), {
-      OPENAI_API_KEY, BUSINESS_PROFILE: profile
+      OPENAI_API_KEY, BUSINESS_PROFILE: profile, WORKSPACE: workspace
     });
     const responseHeaders = Object.fromEntries(result.headers);
     responseHeaders['cache-control'] = 'private, no-store';

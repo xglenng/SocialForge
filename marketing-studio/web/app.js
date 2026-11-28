@@ -1,4 +1,4 @@
-import { preserveApprovedPosts } from './campaign-refresh.js';
+import { draftSlot, preserveApprovedPosts } from './campaign-refresh.js';
 
 const icons = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -12,6 +12,7 @@ const icons = {
   facebook: '<path d="M14 21v-8h3l1-4h-4V7a2 2 0 0 1 2-2h2V2h-3a5 5 0 0 0-5 5v2H7v4h3v8"/>',
   video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
   email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  tiktok: '<path d="M12 4v12a4 4 0 1 1-4-4m4-8c0 4 3 6 7 6"/>',
   social: '<path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 6-11h3a7 7 0 0 1 7 7Z"/><path d="M8 11h8"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>'
 };
@@ -20,20 +21,22 @@ document.querySelectorAll('[data-icon]').forEach(node => node.innerHTML = icon(n
 const el = id => document.getElementById(id);
 const channels = {
   instagram: ['Instagram', 'Instagram Reel'], facebook: ['Facebook', 'Facebook ad'],
-  video: ['Video', 'Promotional video'], email: ['Email', 'Email campaign'], social: ['Social', 'Social post']
+  video: ['Video', 'Promotional video'], email: ['Email', 'Email campaign'], tiktok: ['TikTok', 'TikTok video'], social: ['Social', 'Legacy post']
 };
+const labels = { reel:'Instagram Reel', carousel:'Instagram carousel', graphic:'Instagram graphic', story:'Instagram Story' };
+const draftLabel = asset => asset[1] === 'instagram' && labels[asset[6]] ? labels[asset[6]] : channels[asset[1]][1];
 const studioAssets = [
   [2, 'instagram', 'From reference to fine-line tattoo', 'A few images, a placement idea, and a note about what draws you to the design are enough to start the conversation.', 'Show approved references, a sketch, and a finished piece with permission. End on the tattoo request link.', 'tattoo'],
   [4, 'facebook', 'Custom tattoos in St. George', 'Have an idea for a piece? Share your references, preferred placement, and timing with Embellished Studios.', 'Headline: Start your custom tattoo request. CTA: Learn more.', 'tattoo'],
   [6, 'video', 'Inside Embellished Studios', 'Get to know our appointment-only tattoo and piercing studio in St. George, Utah.', 'Film the studio entrance, the design desk, and jewelry displays. Close on the studio website.', 'contact'],
   [8, 'email', 'Let’s talk about your next tattoo', 'Hi there, if you’ve been saving ideas for a custom tattoo, we’d love to see what inspires you. Send a request with placement, size, and reference photos so we can talk through the next step.', 'Subject: Let’s talk about your next tattoo\nPreview text: A short checklist for your request.', 'tattoo'],
-  [10, 'social', 'Thinking about a curated ear?', 'Tell us which placements you’re considering and what jewelry styles you like. We can talk through options together.', '', 'piercing'],
+  [10, 'tiktok', 'Thinking about a curated ear?', 'Tell us which placements you’re considering and what jewelry styles you like. We can talk through options together.', '', 'piercing'],
   [12, 'instagram', 'What to include in a piercing request', 'Share the piercing you have in mind and your preferred timing to get the conversation started.', 'Film jewelry close-ups and a screen recording of the public request page without entering personal information.', 'piercing'],
   [15, 'facebook', 'Plan your next piercing', 'Explore ear and body piercing at Embellished Studios in St. George. Start with a request so we can discuss placement and suitability.', 'Headline: Explore a new piercing. CTA: Learn more.', 'piercing'],
-  [17, 'social', 'From idea to appointment', 'Sending a request starts a conversation about your design, placement, and timing. The studio follows up with next steps.', '', 'tattoo'],
+  [17, 'tiktok', 'From idea to appointment', 'Sending a request starts a conversation about your design, placement, and timing. The studio follows up with next steps.', '', 'tattoo'],
   [19, 'video', 'A closer look at studio education', 'Curious about tattoo and piercing apprenticeships? Explore how Embellished Studios approaches learning in a working studio.', 'Film approved classroom materials, a setup demonstration, and a short introduction. Link to the training page.', 'training'],
   [22, 'email', 'Planning your first piercing?', 'Hi there, if a new piercing is on your list, tell us which placement you’re considering and when you’d like to visit. We’ll follow up to talk through your options and next steps.', 'Subject: Planning your first piercing?\nPreview text: What to include in your appointment request.', 'piercing'],
-  [26, 'social', 'Thank you, St. George', 'Thank you to everyone who trusted us with a tattoo or piercing this year. We appreciate you sharing your ideas and stories with us.', '', 'contact'],
+  [26, 'tiktok', 'Thank you, St. George', 'Thank you to everyone who trusted us with a tattoo or piercing this year. We appreciate you sharing your ideas and stories with us.', '', 'contact'],
   [29, 'instagram', 'Start a tattoo inspiration board', 'Save references that show line style, placement, and the scale you like. Bring them together in your tattoo request when you’re ready.', 'Show three mood-board categories on screen. End on the tattoo request link.', 'tattoo']
 ];
 const defaultHost = 'embellishedstudios.com';
@@ -68,7 +71,7 @@ function originalDrafts() {
 function getAssets() {
   return originalDrafts().map((asset, index) => {
     const edit = campaign.edits?.[index];
-    return edit ? [asset[0], asset[1], ...edit, asset[5]] : asset;
+    return edit ? [asset[0], asset[1], ...edit, ...asset.slice(5)] : asset;
   });
 }
 let assets = getAssets();
@@ -212,12 +215,12 @@ function render() {
   el('export').disabled = !campaign.scheduled.length;
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
-  el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
+  el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).filter(([key]) => key !== 'social').map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
   el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : items().map(({asset,index}) => {
     const [,channel,title] = asset;
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
     return '<div class="row"><div class="row-title">' + pick + '<span class="channel-icon ' + channel + '">' + icon(channel) +
-      '</span><div><strong>' + safe(title) + '</strong><small>' + channels[channel][1] + '</small></div></div><div class="date">' +
+      '</span><div><strong>' + safe(title) + '</strong><small>' + draftLabel(assets[index]) + '</small></div></div><div class="date">' +
       safe(formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
       '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>';
   }).join('');
@@ -248,7 +251,7 @@ function preview(index) {
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
-  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + channels[channel][1] + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
+  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + draftLabel(assets[index]) + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
@@ -437,9 +440,9 @@ function exportCalendar() {
     const start = eventTime(asset,index);
     const icsTime = date => date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
     const link = (campaign.source?.links ?? studioLinks)[destination];
-    return ['BEGIN:VEVENT', 'UID:' + workspace + '-202612' + String(day).padStart(2, '0') + '@socialforge', 'DTSTAMP:' + stamp,
+    return ['BEGIN:VEVENT', 'UID:' + workspace + '-202612' + draftSlot(asset).replaceAll(':','-') + '@socialforge', 'DTSTAMP:' + stamp,
       'DTSTART:' + icsTime(start), 'DTEND:' + icsTime(new Date(start.getTime() + 30 * 60000)),
-      'SUMMARY:' + escape(channels[channel][1] + ' draft: ' + title),
+      'SUMMARY:' + escape(draftLabel(assets[index]) + ' draft: ' + title),
       'DESCRIPTION:' + escape('Review this draft in SocialForge. Campaign link: ' + link), 'END:VEVENT'];
   });
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SocialForge//Campaign Calendar//EN', ...events, 'END:VCALENDAR'];
@@ -528,11 +531,11 @@ el('generate-form').addEventListener('submit', async event => {
       errorMessage = result.error || errorMessage;
       throw new Error('Campaign request failed');
     }
-    const planned = campaign.scheduled.map(index => assets[index][0]);
-    const scheduled = result.drafts.flatMap(([day], index) => planned.includes(day) ? [index] : []);
+    const planned = campaign.scheduled.map(index => draftSlot(assets[index]));
+    const scheduled = result.drafts.flatMap((draft, index) => planned.includes(draftSlot(draft)) ? [index] : []);
     errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
-    const oldDates = new Map(assets.map(([day], index) => [day,campaign.planDates?.[index]]));
-    const planDates = Object.fromEntries(result.drafts.flatMap(([day], index) => oldDates.get(day) ? [[index,oldDates.get(day)]] : []));
+    const oldDates = new Map(assets.map((draft, index) => [draftSlot(draft),campaign.planDates?.[index]]));
+    const planDates = Object.fromEntries(result.drafts.flatMap((draft, index) => oldDates.get(draftSlot(draft)) ? [[index,oldDates.get(draftSlot(draft))]] : []));
     const next = { source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} };
     const refreshed = preserveApprovedPosts(campaign, originalDrafts(), next);
     if (await save(refreshed, true)) {
@@ -768,7 +771,7 @@ imageForm.addEventListener('submit', async event => {
     const { job } = await mediaRequest('/api/image-generation?draft=' + draftKey, {
       method:'POST', headers:{ 'Content-Type':'application/json' },
       body:JSON.stringify({
-        requestId:crypto.randomUUID(), title:asset[2].slice(0,150), copy:asset[3].slice(0,1500), details:asset[4]?.slice(0,1500) ?? '',
+        requestId:crypto.randomUUID(), channel:asset[1], title:asset[2].slice(0,150), copy:asset[3].slice(0,1500), details:asset[4]?.slice(0,1500) ?? '',
         count:Number(imageForm.elements.count.value), brief:imageForm.elements.brief.value
       })
     });

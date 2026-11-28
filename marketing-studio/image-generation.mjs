@@ -98,7 +98,7 @@ export async function prepareCampaignMedia(store, apiKey, workspace, campaign, p
   for (const [index, draft] of campaign.drafts.entries()) {
     const { campaign: current } = await store.readCampaign(workspace);
     if (current?.mediaPreparation?.id !== id || current.mediaPreparation.status !== 'running') return;
-    if (current.media?.[index] || current.approved?.includes(index)) {
+    if (current.media?.[index] || current.approved?.includes(index) || draft[6] === 'story' || draft[7] === 'testimonial') {
       await store.commitSuggestedMedia(workspace, id, index, null);
       continue;
     }
@@ -106,7 +106,7 @@ export async function prepareCampaignMedia(store, apiKey, workspace, campaign, p
     const [title, copy, details] = current.edits?.[index] ?? [originalTitle, originalCopy, originalDetails];
     const prompt = promptFor({
       title: title.slice(0, 150), copy: copy.slice(0, 1500), details: details.slice(0, 1500),
-      brief: ['video', 'instagram'].includes(channel) ? 'Create a still concept image that can be used as a cover or replaced with final media.' : '',
+      brief: (channel === 'video' || channel === 'tiktok' || (channel === 'instagram' && (!draft[6] || draft[6] === 'reel'))) ? 'Create a still concept image that can be used as a cover or replaced with final media.' : '',
       profile, count: 1, index: 0, direction: directions[index % directions.length], channel
     });
     const save = async instruction => {
@@ -145,7 +145,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
 
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid image request.' }); }
-  const { requestId, count, brief, title, copy, details = '' } = input ?? {};
+  const { requestId, count, brief, title, copy, details = '', channel = 'instagram' } = input ?? {};
   if (typeof requestId !== 'string' || !validJobId.test(requestId) || ![1, 2, 3, 4].includes(count) ||
       typeof title !== 'string' || !title.trim() || title.length > 150 ||
       typeof brief !== 'string' || brief.length > 1200 || typeof copy !== 'string' || copy.length > 1500 || typeof details !== 'string' || details.length > 1500) {
@@ -156,7 +156,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, job, { title, brief: brief.trim(), copy, details, profile }).catch(() => {
+    void runJob(store, apiKey, workspace, job, { title, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }

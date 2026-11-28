@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <link rel="stylesheet" href="/styles.css?v=connections">
-<script src="/connections.js?v=facebook-pages" defer></script>
+<script src="/connections.js?v=tiktok" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -46,6 +46,22 @@
         </div>
       </div>
       <p id="facebook-message" class="account-status" role="status"></p>
+    </div>
+    <div class="connection-card">
+      <div class="connection-heading"><h2>TikTok</h2><span class="badge" id="tiktok-state">Checking</span></div>
+      <p id="tiktok-description">Link your business’s TikTok account.</p>
+      <div class="draft-actions">
+        <button class="primary" type="button" id="connect-tiktok" disabled>Connect TikTok account</button>
+        <button class="secondary" type="button" id="disconnect-tiktok" hidden>Disconnect TikTok account</button>
+      </div>
+      <div id="tiktok-confirm" class="disconnect-confirm" hidden>
+        <p>Remove this TikTok account from the workspace?</p>
+        <div class="draft-actions">
+          <button class="primary" type="button" id="remove-tiktok">Remove connection</button>
+          <button class="secondary" type="button" id="cancel-tiktok">Cancel</button>
+        </div>
+      </div>
+      <p id="tiktok-message" class="account-status" role="status"></p>
     </div>
     <p class="account-status" id="connection-message" role="status"></p>
   </section>
