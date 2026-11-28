@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
 
 const validJobId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const validDraftKey = /^[a-f0-9]{64}$/;
 const maxJpegBytes = 8 * 1024 * 1024;
 const slideIdeas = [
   'Introduce the subject with a clear hook and a strong focal point.',
@@ -10,7 +11,7 @@ const slideIdeas = [
   'Finish with an uncluttered visual that can accompany the call to action.'
 ];
 
-function promptFor({ brief, title, copy, profile, count, index }) {
+function promptFor({ brief, title, copy, details, profile, count, index, direction }) {
   const brand = profile ? [profile.name, profile.offer, profile.audience, profile.voice].filter(Boolean).join(' | ')
     : 'Embellished Studios, a tattoo and piercing studio in St. George, Utah.';
   return [
@@ -20,6 +21,9 @@ function promptFor({ brief, title, copy, profile, count, index }) {
     'Business, offer, audience, and voice: ' + brand,
     'Draft headline: ' + title,
     'Draft caption for context (do not print it): ' + copy,
+    details ? 'Storyboard for context (do not print it): ' + details : '',
+    'Make the main subject, setting, and composition specific to this draft. Keep recurring brand elements and avoid generic brand imagery that could fit any post.',
+    'When consistent with the brief, compose this image as ' + direction + '.',
     'Creative brief: ' + (brief || 'Create an editorial illustration that supports the caption.'),
     count > 1 ? 'This is slide ' + (index + 1) + ' of ' + count +
       ' in a set. Use a consistent editorial illustration style, charcoal ink, warm cream, and restrained emerald accents unless the brief specifies another palette. ' +
@@ -61,9 +65,21 @@ async function generateImage(apiKey, workspace, prompt) {
 async function runJob(store, apiKey, workspace, job, input) {
   try {
     for (let index = 0; index < job.total; index++) {
-      const bytes = await generateImage(apiKey, workspace, promptFor({ ...input, count: job.total, index }));
+      const directions = ['a close-up with a strong focal point', 'a wide scene with a clear visual story',
+        'a layered editorial composition', 'a minimal composition with intentional negative space'];
+      const directionIndex = (parseInt(job.id.slice(0, 4), 16) + index) % directions.length;
+      const prompt = promptFor({ ...input, count: job.total, index, direction: directions[directionIndex] });
       const name = 'AI · ' + input.title.slice(0, 70) + (job.total > 1 ? ' · Slide ' + (index + 1) : '') + '.jpg';
-      if (!await store.saveGeneratedImage(workspace, job.id, randomUUID(), { name, type: 'image/jpeg', bytes })) {
+      const save = async instruction => {
+        const bytes = await generateImage(apiKey, workspace, instruction);
+        return store.saveGeneratedImage(workspace, job.id, randomUUID(), { name, type: 'image/jpeg', bytes });
+      };
+      let result = await save(prompt);
+      if (result === 'duplicate') {
+        result = await save(prompt + '\nUse a different camera angle, focal point, and arrangement. The previous output duplicated an existing image.');
+      }
+      if (result === 'duplicate') throw new Error('The generated image duplicated an existing image. Try a more specific creative prompt.');
+      if (result !== 'saved') {
         throw new Error('The workspace media limit was reached or this job expired. Images already saved are still in the library.');
       }
     }
@@ -81,8 +97,10 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (!store) return respond(response, 503, { error: 'Image generation requires shared workspace storage.' });
   const id = url.pathname.split('/')[3];
   if (id && !validJobId.test(id)) return respond(response, 404, { error: 'Generation job not found.' });
+  const draftKey = url.searchParams.get('draft');
+  if (!validDraftKey.test(draftKey ?? '')) return respond(response, 400, { error: 'Open a draft to generate or view its images.' });
   if (request.method === 'GET') {
-    const job = await store.readImageJob(workspace, id);
+    const job = await store.readImageJob(workspace, draftKey, id);
     if (id && !job) return respond(response, 404, { error: 'Generation job not found.' });
     return respond(response, 200, { enabled: Boolean(apiKey), job });
   }
@@ -92,17 +110,18 @@ export async function handleImageGeneration(request, response, url, workspace, s
 
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid image request.' }); }
-  const { requestId, count, brief, title, copy } = input ?? {};
+  const { requestId, count, brief, title, copy, details = '' } = input ?? {};
   if (typeof requestId !== 'string' || !validJobId.test(requestId) || ![1, 2, 3, 4].includes(count) ||
       typeof title !== 'string' || !title.trim() || title.length > 150 ||
-      typeof brief !== 'string' || brief.length > 1200 || typeof copy !== 'string' || copy.length > 1500) {
+      typeof brief !== 'string' || brief.length > 1200 || typeof copy !== 'string' || copy.length > 1500 || typeof details !== 'string' || details.length > 1500) {
     return respond(response, 400, { error: 'Choose one image or up to four carousel slides and enter a short brief.' });
   }
 
-  const { job, started } = await store.startImageJob(workspace, requestId, count);
+  const { job, started, blocked } = await store.startImageJob(workspace, draftKey, requestId, count);
+  if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, job, { title, brief: brief.trim(), copy, profile }).catch(() => {
+    void runJob(store, apiKey, workspace, job, { title, brief: brief.trim(), copy, details, profile }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }

@@ -60,9 +60,11 @@ let campaign = loadCampaign();
 let storageMode = 'checking';
 let version = 0;
 let busy = false;
+function originalDrafts() {
+  return campaign.drafts ?? (profile ? [] : studioAssets.filter(asset => !campaign.source || campaign.source.links[asset[5]]));
+}
 function getAssets() {
-  const drafts = campaign.drafts ?? (profile ? [] : studioAssets.filter(asset => !campaign.source || campaign.source.links[asset[5]]));
-  return drafts.map((asset, index) => {
+  return originalDrafts().map((asset, index) => {
     const edit = campaign.edits?.[index];
     return edit ? [asset[0], asset[1], ...edit, asset[5]] : asset;
   });
@@ -621,10 +623,16 @@ function showImageJob() {
   }
 }
 
-async function pollImageJob(id, panel) {
+async function imageDraftKey(index) {
+  const identity = JSON.stringify([index, originalDrafts()[index]]);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function pollImageJob(id, panel, draftKey) {
   if (panel !== imagePanel || !mediaDialog.open || el('image-generator').hidden) return;
   try {
-    const { job } = await mediaRequest('/api/image-generation/' + id);
+    const { job } = await mediaRequest('/api/image-generation/' + id + '?draft=' + draftKey);
     if (panel !== imagePanel || !mediaDialog.open || el('image-generator').hidden) return;
     const added = job.outputIds.length !== imageJob?.outputIds.length;
     imageJob = job;
@@ -635,7 +643,7 @@ async function pollImageJob(id, panel) {
       renderLibrary();
     }
     showImageJob();
-    if (job.status === 'running') imagePoll = setTimeout(() => pollImageJob(id, panel), 3000);
+    if (job.status === 'running') imagePoll = setTimeout(() => pollImageJob(id, panel, draftKey), 3000);
   } catch {
     if (panel !== imagePanel) return;
     el('generation-job-status').textContent = 'Could not refresh status. Close and reopen Generate media to check.';
@@ -644,12 +652,14 @@ async function pollImageJob(id, panel) {
 
 async function loadImageJob(panel) {
   try {
-    const data = await mediaRequest('/api/image-generation');
+    const draftKey = await imageDraftKey(mediaTargets[0]);
+    if (panel !== imagePanel) return;
+    const data = await mediaRequest('/api/image-generation?draft=' + draftKey);
     if (panel !== imagePanel) return;
     generationEnabled = data.enabled;
     imageJob = data.job;
     showImageJob();
-    if (imageJob?.status === 'running') imagePoll = setTimeout(() => pollImageJob(imageJob.id, panel), 3000);
+    if (imageJob?.status === 'running') imagePoll = setTimeout(() => pollImageJob(imageJob.id, panel, draftKey), 3000);
   } catch (error) {
     if (panel === imagePanel) el('generation-job-status').textContent = error.message;
   }
@@ -666,17 +676,19 @@ imageForm.addEventListener('submit', async event => {
   imageForm.querySelector('button').disabled = true;
   el('generation-job-status').textContent = 'Starting image generation…';
   try {
-    const { job } = await mediaRequest('/api/image-generation', {
+    const draftKey = await imageDraftKey(mediaTargets[0]);
+    if (panel !== imagePanel) return;
+    const { job } = await mediaRequest('/api/image-generation?draft=' + draftKey, {
       method:'POST', headers:{ 'Content-Type':'application/json' },
       body:JSON.stringify({
-        requestId:crypto.randomUUID(), title:asset[2].slice(0,150), copy:asset[3].slice(0,1500),
+        requestId:crypto.randomUUID(), title:asset[2].slice(0,150), copy:asset[3].slice(0,1500), details:asset[4]?.slice(0,1500) ?? '',
         count:Number(imageForm.elements.count.value), brief:imageForm.elements.brief.value
       })
     });
     if (panel !== imagePanel) return;
     imageJob = job;
     showImageJob();
-    imagePoll = setTimeout(() => pollImageJob(job.id, panel), 3000);
+    imagePoll = setTimeout(() => pollImageJob(job.id, panel, draftKey), 3000);
   } catch (error) {
     if (panel === imagePanel) el('generation-job-status').textContent = error.message;
   } finally {

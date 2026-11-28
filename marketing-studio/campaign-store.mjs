@@ -182,7 +182,8 @@ export async function createCampaignStore(connectionString) {
         PRIMARY KEY (workspace, id)
       )
     `);
-    await client.query('CREATE INDEX IF NOT EXISTS socialforge_image_jobs_latest_idx ON socialforge_image_jobs (workspace, created_at DESC)');
+    await client.query('ALTER TABLE socialforge_image_jobs ADD COLUMN IF NOT EXISTS draft_key text');
+    await client.query('CREATE INDEX IF NOT EXISTS socialforge_image_jobs_draft_idx ON socialforge_image_jobs (workspace, draft_key, created_at DESC)');
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -301,26 +302,29 @@ export async function createCampaignStore(connectionString) {
     async addMedia(workspace, id, item) {
       return await lockedMedia(workspace, client => insertMedia(client, workspace, id, item));
     },
-    async readImageJob(workspace, id) {
+    async readImageJob(workspace, draftKey, id) {
       return await lockedMedia(workspace, async client => {
         await expireImageJobs(client, workspace);
         const result = id
-          ? await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 AND id::text = $2`, [workspace, id])
-          : await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 ORDER BY created_at DESC LIMIT 1`, [workspace]);
+          ? await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 AND draft_key = $2 AND id = $3`, [workspace, draftKey, id])
+          : await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 AND draft_key = $2 ORDER BY created_at DESC LIMIT 1`, [workspace, draftKey]);
         return result.rows[0] ?? null;
       });
     },
-    async startImageJob(workspace, id, count) {
+    async startImageJob(workspace, draftKey, id, count) {
       return await lockedMedia(workspace, async client => {
         await expireImageJobs(client, workspace);
-        const existing = await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs
+        const existing = await client.query(`SELECT ${imageJobFields}, draft_key FROM socialforge_image_jobs
           WHERE workspace = $1 AND (id = $2 OR status = 'running')
           ORDER BY (id = $2) DESC, created_at DESC LIMIT 1`, [workspace, id]);
-        if (existing.rowCount) return { job: existing.rows[0], started: false };
+        if (existing.rowCount) {
+          const { draft_key: existingDraft, ...job } = existing.rows[0];
+          return existingDraft === draftKey ? { job, started: false } : { blocked: true };
+        }
         const usage = await mediaUsage(client, workspace);
         if (usage.count + count > 30 || usage.size >= 96 * 1024 * 1024) return { job: null };
-        const created = await client.query(`INSERT INTO socialforge_image_jobs (workspace, id, total)
-          VALUES ($1, $2, $3) RETURNING ${imageJobFields}`, [workspace, id, count]);
+        const created = await client.query(`INSERT INTO socialforge_image_jobs (workspace, draft_key, id, total)
+          VALUES ($1, $2, $3, $4) RETURNING ${imageJobFields}`, [workspace, draftKey, id, count]);
         return { job: created.rows[0], started: true };
       });
     },
@@ -328,10 +332,14 @@ export async function createCampaignStore(connectionString) {
       return await lockedMedia(workspace, async client => {
         const job = await client.query(`SELECT 1 FROM socialforge_image_jobs
           WHERE workspace = $1 AND id = $2 AND status = 'running' AND cardinality(output_ids) < total FOR UPDATE`, [workspace, jobId]);
-        if (!job.rowCount || !await insertMedia(client, workspace, id, item)) return false;
+        if (!job.rowCount) return 'unavailable';
+        const duplicate = await client.query('SELECT 1 FROM socialforge_media WHERE workspace = $1 AND size = $2 AND bytes = $3 LIMIT 1',
+          [workspace, item.bytes.length, item.bytes]);
+        if (duplicate.rowCount) return 'duplicate';
+        if (!await insertMedia(client, workspace, id, item)) return 'unavailable';
         await client.query(`UPDATE socialforge_image_jobs SET output_ids = array_append(output_ids, $3::uuid),
           updated_at = now() WHERE workspace = $1 AND id = $2`, [workspace, jobId, id]);
-        return true;
+        return 'saved';
       });
     },
     async finishImageJob(workspace, jobId, error) {
