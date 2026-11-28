@@ -7,8 +7,8 @@
 <title>SocialForge · Marketing Studio</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="styles.css?v=image-generation">
-<script src="app.js?v=image-generation" defer></script>
+<link rel="stylesheet" href="styles.css?v=media-preview">
+<script src="app.js?v=media-preview" defer></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -70,6 +70,7 @@
       <button class="primary" type="submit" disabled>Generate images</button>
     </form>
     <p id="generation-job-status" class="account-status" role="status"></p>
+    <div class="image-review-grid" id="generated-previews" hidden></div>
     <button class="secondary" id="use-generated" type="button" hidden>Select generated images</button>
   </section>
   <p class="date" id="media-help">JPEG up to 8 MB, MP4 up to 24 MB per file.</p>
@@ -80,6 +81,11 @@
   </form>
   <div id="media-items"></div>
   <p id="media-status" class="account-status" role="status"></p>
+</div></dialog>
+<dialog id="image-preview" aria-labelledby="image-preview-title"><div class="dialog-inner">
+  <div class="dialog-top"><h2 id="image-preview-title">Image preview</h2><form method="dialog"><button class="secondary" autofocus>Close</button></form></div>
+  <img id="review-image" alt="">
+  <p id="image-preview-error" role="status" hidden>Could not load this image. Close the preview and try again.</p>
 </div></dialog>
 <div class="toast" id="toast" role="status"></div>
 </body>

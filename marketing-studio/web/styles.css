@@ -11,3 +11,15 @@
 .connection-card{margin-top:20px;border:1px solid var(--line);border-radius:12px;padding:16px}.connection-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}.connection-heading h2{font:1.8rem/1 var(--serif)}.connection-card p{margin-top:8px}.disconnect-confirm{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
 .media-tools,.calendar-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 17px 10px}.media-tools span{color:var(--muted);font-size:13px}.row-selection{accent-color:var(--accent);width:16px;height:16px;flex:none}.attachments{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}.attachments-preview{display:flex;overflow:auto;gap:7px;margin:9px 0}.attachments-preview img,.attachments-preview video{height:96px;width:112px;object-fit:cover;border-radius:7px;background:#edf5ef}.library-item{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}.library-item:first-child{margin-top:14px}.library-item label{min-width:0;flex:1;overflow-wrap:anywhere}.library-item a{color:var(--accent);font-weight:700}.library-item button{margin-left:auto}.library-item input{accent-color:var(--accent);margin-right:7px}
 #image-generator>p{margin-top:6px}#image-generator .form-stack{margin-top:10px}#use-generated{margin-top:8px}
+
+.image-review-grid,.attachments-preview{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.image-preview-button{display:grid;gap:4px;width:min(124px,45%);padding:4px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--accent);text-align:center;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.image-preview-button:hover{background:#edf5ef}
+.image-preview-button img,.attachments-preview .image-preview-button img{width:100%;height:auto;aspect-ratio:4/5;object-fit:contain;background:#edf5ef;border-radius:5px}
+.library-item .image-preview-button{width:64px;flex:none;margin:0}
+.library-item .image-preview-button span{display:none}
+#image-preview{width:min(680px,calc(100% - 26px))}
+#image-preview h2{font-size:1.6rem;overflow-wrap:anywhere;min-width:0}
+#image-preview .dialog-top{gap:10px;margin-bottom:12px}
+#image-preview form{margin:0;flex:none}
+#review-image{display:block;width:100%;max-height:70dvh;object-fit:contain}

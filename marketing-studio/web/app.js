@@ -243,8 +243,7 @@ function preview(index) {
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
-  el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div><div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div>' +
-    renderAttachment(index) + '</div>';
+  el('preview-content').innerHTML = '<div class="dialog-inner"><div class="dialog-top"><span class="eyebrow">' + channels[channel][1] + '</span><button class="close" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
@@ -283,18 +282,24 @@ function showReschedule() {
   updateControls();
 }
 
+function imagePreviewButton(id, label) {
+  return '<button type="button" class="image-preview-button" data-preview-image="' + safe(id) +
+    '" data-image-label="' + safe(label) + '" aria-label="Preview ' + safe(label) + '"><img src="/api/media/' +
+    safe(id) + '" alt="" loading="lazy"><span>' + safe(label) + '</span></button>';
+}
+
 function renderAttachment(index) {
   if (storageMode !== 'shared') return '';
   const attachment = campaign.media?.[index];
-  const embedded = attachment?.ids.map(id => attachment.format === 'reel'
+  const embedded = attachment?.ids.map((id, position) => attachment.format === 'reel'
     ? '<video controls preload="metadata" src="/api/media/' + safe(id) + '"></video>'
-    : '<img src="/api/media/' + safe(id) + '" alt="Attached campaign image" loading="lazy">').join('') ?? '';
+    : imagePreviewButton(id, attachment.format === 'carousel' ? 'Slide ' + (position + 1) : 'Attached photo')).join('') ?? '';
   return '<section class="attachments"><h3>Media</h3>' +
     (attachment ? '<p class="date">' + formatLabel[attachment.format] + ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval') + '</p><div class="attachments-preview">' + embedded + '</div>'
       : '<p class="date">No media attached.</p>') +
     '<div class="draft-actions"><button class="secondary" id="asset-media">' + (attachment ? 'Change media' : 'Attach media') + '</button>' +
     '<button class="secondary" id="generate-media">Generate media</button>' +
-    (attachment ? '<button class="secondary" id="approve-media">' + (attachment.approved ? 'Remove media approval' : 'Approve media') + '</button>' +
+    (attachment ? '<button class="' + (attachment.approved ? 'secondary' : 'primary') + '" id="approve-media">' + (attachment.approved ? 'Remove media approval' : 'Approve media') + '</button>' +
       '<button class="secondary" id="remove-attachments">Remove attachments</button>' : '') + '</div></section>';
 }
 
@@ -330,7 +335,14 @@ el('website').value = defaultHost;
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.view) {
+  if (button.dataset.previewImage) {
+    el('image-preview-title').textContent = button.dataset.imageLabel;
+    el('image-preview-error').hidden = true;
+    const image = el('review-image');
+    image.alt = button.dataset.imageLabel;
+    image.src = '/api/media/' + encodeURIComponent(button.dataset.previewImage);
+    el('image-preview').showModal();
+  } else if (button.dataset.view) {
     view = button.dataset.view;
     display = view === 'calendar' ? 'calendar' : 'list';
     filter = 'all';
@@ -488,6 +500,7 @@ el('generate-form').addEventListener('submit', async event => {
 const formatLabel = { photo:'Photo', reel:'Reel', carousel:'Photo carousel' };
 const mediaDialog = el('media-dialog');
 const attachForm = el('attach-media');
+el('review-image').addEventListener('error', () => { el('image-preview-error').hidden = false; });
 let library = [];
 let mediaTargets = [];
 let chosenMedia = [];
@@ -524,9 +537,12 @@ function renderLibrary() {
     const index = chosenMedia.indexOf(item.id);
     const name = safe(item.name);
     return '<div class="library-item">' +
+      (item.type === 'image/jpeg' && el('image-generator').hidden ? imagePreviewButton(item.id, item.name) : '') +
       (mediaTargets.length ? '<label><input type="checkbox" data-media-pick="' + item.id + '"' + (index >= 0 ? ' checked' : '') + '>' +
         name + (index >= 0 && format === 'carousel' ? ' · ' + (index + 1) : '') + '</label>' : '<span>' + name + '</span>') +
-      '<a href="/api/media/' + item.id + '" target="_blank" rel="noopener">Open</a>' +
+      (item.type === 'video/mp4' ? '<a href="/api/media/' + item.id + '" target="_blank" rel="noopener">Open</a>'
+        : el('image-generator').hidden ? '' : '<button class="secondary" type="button" data-preview-image="' + safe(item.id) +
+          '" data-image-label="' + name + '">Preview</button>') +
       (mediaTargets.length ? '' : '<button class="secondary" type="button" data-delete-media="' + item.id + '">Remove</button>') + '</div>';
   }).join('') : '<p class="empty-state">No matching files yet. Upload a file to get started.</p>';
   updateLibraryControls();
@@ -540,6 +556,8 @@ async function openMedia(targets, showGenerator = false) {
   el('generate-images').reset();
   el('generation-job-status').textContent = '';
   el('use-generated').hidden = true;
+  el('generated-previews').hidden = true;
+  el('generated-previews').replaceChildren();
   imageJob = null;
   generationEnabled = false;
   generationStarting = false;
@@ -584,6 +602,10 @@ function showImageJob() {
   const message = el('generation-job-status');
   const files = new Set(library.map(item => item.id));
   const outputs = job?.outputIds.filter(id => files.has(id)) ?? [];
+  const previews = el('generated-previews');
+  const thumbnails = outputs.map((id, position) => imagePreviewButton(id, job.total > 1 ? 'Slide ' + (position + 1) : 'Generated photo')).join('');
+  if (previews.innerHTML !== thumbnails) previews.innerHTML = thumbnails;
+  previews.hidden = !outputs.length;
   el('use-generated').hidden = !outputs.length || job.status === 'running';
   if (!job) {
     message.textContent = generationEnabled ? '' : 'Image generation needs the workspace’s OpenAI setup.';
