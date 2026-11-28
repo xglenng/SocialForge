@@ -7,8 +7,8 @@
 <title>SocialForge · Marketing Studio</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="styles.css?v=preserve-approved">
-<script type="module" src="app.js?v=preserve-approved"></script>
+<link rel="stylesheet" href="styles.css?v=bulk-approve">
+<script type="module" src="app.js?v=bulk-approve"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -48,7 +48,13 @@
   <div class="content-panel">
     <div class="panel-header"><div><h3 id="panel-title">Campaign content</h3><p id="panel-description">Preview and schedule your generated assets.</p></div><div class="view-toggle" aria-label="Content display"><button data-display="list" aria-label="List view" title="List view"><span data-icon="list"></span></button><button data-display="calendar" aria-label="Calendar view" title="Calendar view"><span data-icon="calendar"></span></button></div></div>
     <div class="filters" id="filters" aria-label="Filter by channel"></div>
-    <div class="media-tools" id="media-tools" hidden><button class="secondary" id="open-library">Media library</button><button class="secondary" id="attach-selected" disabled>Attach to selected</button><span id="selection-count" role="status"></span></div>
+    <div class="media-tools" id="media-tools" hidden>
+      <label id="select-all-label" class="select-all"><input type="checkbox" id="select-all" class="row-selection"> <span id="select-all-text">Select all posts</span></label>
+      <button class="secondary" id="approve-selected" type="button" disabled>Approve selected copy</button>
+      <button class="secondary" id="open-library" type="button">Media library</button>
+      <button class="secondary" id="attach-selected" type="button" disabled>Attach to selected</button>
+      <span id="selection-count" role="status"></span>
+    </div>
     <div id="content"></div>
   </div>
 </section>

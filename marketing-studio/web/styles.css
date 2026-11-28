@@ -36,3 +36,7 @@
 .scrollable-dialog-header button{min-width:44px;min-height:44px;padding:8px}
 #media-dialog .scrollable-dialog-header{gap:10px}
 #close-media{flex:none;font-size:23px;line-height:1}
+
+.select-all{display:inline-flex;align-items:center;gap:7px;min-height:42px;cursor:pointer}
+.select-all span{color:var(--ink);font-weight:700}
+.select-all input{margin:0}

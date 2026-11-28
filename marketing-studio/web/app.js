@@ -215,7 +215,7 @@ function render() {
   el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
   el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : items().map(({asset,index}) => {
     const [,channel,title] = asset;
-    const pick = storageMode === 'shared' ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
+    const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
     return '<div class="row"><div class="row-title">' + pick + '<span class="channel-icon ' + channel + '">' + icon(channel) +
       '</span><div><strong>' + safe(title) + '</strong><small>' + channels[channel][1] + '</small></div></div><div class="date">' +
       safe(formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
@@ -351,12 +351,15 @@ document.addEventListener('click', async event => {
     view = button.dataset.view;
     display = view === 'calendar' ? 'calendar' : 'list';
     filter = 'all';
+    selectedItems.clear();
     render();
     window.scrollTo(0, 0);
   } else if (button.dataset.display) {
     display = button.dataset.display;
+    selectedItems.clear();
     render();
   } else if (button.dataset.filter) {
+    if (filter !== button.dataset.filter) selectedItems.clear();
     filter = button.dataset.filter;
     render();
     document.querySelector('[data-filter="' + filter + '"]').focus();
@@ -372,6 +375,12 @@ document.addEventListener('click', async event => {
     showReschedule();
   } else if (button.id === 'open-library') {
     openMedia([]);
+  } else if (button.id === 'approve-selected') {
+    const newlyApproved = [...selectedItems].filter(index => !isApproved(index));
+    if (!newlyApproved.length) return;
+    if (await updateCampaign({ approved: [...(campaign.approved ?? []), ...newlyApproved] })) {
+      announce(newlyApproved.length === 1 ? 'Copy approved for 1 post.' : 'Copy approved for ' + newlyApproved.length + ' posts.');
+    }
   } else if (button.id === 'attach-selected') {
     openMedia([...selectedItems]);
   } else if (button.id === 'asset-media' || button.id === 'generate-media') {
@@ -553,10 +562,24 @@ let libraryBusy = false;
 let libraryLoading = false;
 
 function updateMediaTools() {
-  el('media-tools').hidden = storageMode !== 'shared';
+  const shared = storageMode === 'shared';
+  const canSelect = display === 'list' && ['shared', 'browser'].includes(storageMode);
+  const visible = canSelect ? items() : [];
+  const selectedCount = visible.filter(({ index }) => selectedItems.has(index)).length;
+  const selectAll = el('select-all');
+  el('media-tools').hidden = !shared && !canSelect;
+  el('open-library').hidden = !shared;
   el('open-library').disabled = busy;
-  el('attach-selected').disabled = busy || !selectedItems.size;
-  el('selection-count').textContent = selectedItems.size ? selectedItems.size + ' selected' : '';
+  el('select-all-label').hidden = !canSelect;
+  el('select-all-text').textContent = filter === 'all' ? 'Select all posts' : 'Select all shown posts';
+  selectAll.disabled = busy || !visible.length;
+  selectAll.checked = visible.length > 0 && selectedCount === visible.length;
+  selectAll.indeterminate = selectedCount > 0 && selectedCount < visible.length;
+  el('approve-selected').hidden = !canSelect;
+  el('approve-selected').disabled = busy || !visible.some(({ index }) => selectedItems.has(index) && !isApproved(index));
+  el('attach-selected').hidden = !shared || !canSelect;
+  el('attach-selected').disabled = busy || !selectedCount;
+  el('selection-count').textContent = selectedCount ? selectedCount + ' selected' : '';
 }
 
 async function mediaRequest(path, options = {}) {
@@ -775,7 +798,16 @@ el('close-media').addEventListener('click', () => { if (!libraryBusy || libraryL
 mediaDialog.addEventListener('cancel', event => { if (libraryBusy && !libraryLoading) event.preventDefault(); });
 document.addEventListener('change', event => {
   const target = event.target;
-  if (target.dataset.select !== undefined) {
+  if (target.id === 'select-all') {
+    for (const { index } of items()) {
+      if (target.checked) selectedItems.add(index);
+      else selectedItems.delete(index);
+    }
+    for (const checkbox of el('content').querySelectorAll('[data-select]')) {
+      checkbox.checked = selectedItems.has(Number(checkbox.dataset.select));
+    }
+    updateMediaTools();
+  } else if (target.dataset.select !== undefined) {
     const index = Number(target.dataset.select);
     if (target.checked) selectedItems.add(index);
     else selectedItems.delete(index);
