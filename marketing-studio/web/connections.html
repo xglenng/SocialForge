@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <link rel="stylesheet" href="/styles.css?v=connections">
-<script src="/connections.js?v=unified" defer></script>
+<script src="/connections.js?v=facebook-pages" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -30,6 +30,22 @@
           <button class="secondary" type="button" id="cancel-remove">Cancel</button>
         </div>
       </div>
+    </div>
+    <div class="connection-card">
+      <div class="connection-heading"><h2>Facebook Page</h2><span class="badge" id="facebook-state">Checking</span></div>
+      <p id="facebook-description">Link a Facebook Page you manage.</p>
+      <div class="draft-actions">
+        <button class="primary" type="button" id="connect-facebook" disabled>Connect Facebook Page</button>
+        <button class="secondary" type="button" id="disconnect-facebook" hidden>Disconnect Facebook Page</button>
+      </div>
+      <div id="facebook-confirm" class="disconnect-confirm" hidden>
+        <p>Remove this Facebook Page from the workspace?</p>
+        <div class="draft-actions">
+          <button class="primary" type="button" id="remove-facebook">Remove connection</button>
+          <button class="secondary" type="button" id="cancel-facebook">Cancel</button>
+        </div>
+      </div>
+      <p id="facebook-message" class="account-status" role="status"></p>
     </div>
     <p class="account-status" id="connection-message" role="status"></p>
   </section>

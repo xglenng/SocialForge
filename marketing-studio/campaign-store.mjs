@@ -169,6 +169,17 @@ export async function createCampaignStore(connectionString) {
         expires_at timestamptz NOT NULL
       )
     `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_facebook_connections (
+        workspace text PRIMARY KEY, page_id text NOT NULL, name text NOT NULL, credential bytea NOT NULL
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_facebook_states (
+        workspace text PRIMARY KEY, state_hash text NOT NULL, expires_at timestamptz NOT NULL,
+        claimed boolean NOT NULL DEFAULT false
+      )
+    `);
     await client.query(`ALTER TABLE socialforge_instagram_connections
       ALTER COLUMN expires_at DROP NOT NULL, ADD COLUMN IF NOT EXISTS business_id text`);
     await client.query(`
@@ -434,6 +445,44 @@ export async function createCampaignStore(connectionString) {
             WHERE c.workspace = $1 AND attachment.value->'ids' ? $2
           )`, [workspace, id]);
         return result.rowCount === 1;
+      });
+    },
+    async readFacebook(workspace) {
+      const { rows } = await pool.query('SELECT name FROM socialforge_facebook_connections WHERE workspace = $1', [workspace]);
+      return rows[0];
+    },
+    async startFacebookState(workspace, hash) {
+      await lockedMedia(workspace, client => client.query(`
+        INSERT INTO socialforge_facebook_states (workspace, state_hash, expires_at)
+        VALUES ($1, $2, now() + interval '10 minutes')
+        ON CONFLICT (workspace) DO UPDATE SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false
+      `, [workspace, hash]));
+    },
+    async claimFacebookState(workspace, hash) {
+      const result = await pool.query(`
+        UPDATE socialforge_facebook_states SET claimed = true
+        WHERE workspace = $1 AND state_hash = $2 AND expires_at > now() AND NOT claimed
+      `, [workspace, hash]);
+      return result.rowCount === 1;
+    },
+    async connectFacebook(workspace, hash, page) {
+      return lockedMedia(workspace, async client => {
+        const result = await client.query(`
+          WITH pending AS (
+            DELETE FROM socialforge_facebook_states WHERE workspace = $1 AND state_hash = $2
+              AND claimed AND expires_at > now() RETURNING workspace
+          )
+          INSERT INTO socialforge_facebook_connections (workspace, page_id, name, credential)
+            SELECT workspace, $3, $4, $5 FROM pending
+          ON CONFLICT (workspace) DO UPDATE SET page_id = EXCLUDED.page_id, name = EXCLUDED.name, credential = EXCLUDED.credential
+        `, [workspace, hash, page.id, page.name, page.credential]);
+        return result.rowCount === 1;
+      });
+    },
+    async disconnectFacebook(workspace) {
+      await lockedMedia(workspace, async client => {
+        await client.query('DELETE FROM socialforge_facebook_states WHERE workspace = $1', [workspace]);
+        await client.query('DELETE FROM socialforge_facebook_connections WHERE workspace = $1', [workspace]);
       });
     },
     async readInstagram(workspace) {

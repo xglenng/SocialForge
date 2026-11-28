@@ -11,9 +11,11 @@ const notices = {
   'select-one': 'Choose exactly one Instagram account when Meta asks which accounts to share.'
 };
 let current;
-const result = new URL(location.href).searchParams.get('instagram');
+const connectionQuery = new URL(location.href).searchParams;
+const result = connectionQuery.get('instagram');
+const facebookResult = connectionQuery.get('facebook');
 if (Object.hasOwn(notices, result)) message.textContent = notices[result];
-if (result) history.replaceState(null, '', '/connections');
+if (result || facebookResult) history.replaceState(null, '', '/connections');
 
 async function request(path, method = 'GET') {
   const response = await fetch(path, { method, cache: 'no-store' });
@@ -94,4 +96,74 @@ Promise.all([request('/api/session'), request('/api/instagram')]).then(([session
 }).catch(error => {
   el('connection-state').textContent = 'Unavailable';
   message.textContent = error.message;
+});
+
+const facebookMessage = el('facebook-message');
+const facebookConnect = el('connect-facebook');
+const facebookDisconnect = el('disconnect-facebook');
+const facebookRemove = el('remove-facebook');
+const facebookConfirm = el('facebook-confirm');
+const facebookNotices = {
+  connected: 'Facebook Page connected.',
+  cancelled: 'Facebook authorization was cancelled.',
+  expired: 'This authorization expired. Start the connection again.',
+  unavailable: 'Facebook Page setup is unavailable at this address.',
+  failed: 'Meta could not complete Facebook authorization. Check the app settings and try again.',
+  'no-pages': 'Meta did not return a Page. Sign in with a Facebook profile that manages the Page and grant access.',
+  'select-one': 'Choose one Facebook Page when Meta asks which Pages to share.'
+};
+if (Object.hasOwn(facebookNotices, facebookResult)) facebookMessage.textContent = facebookNotices[facebookResult];
+
+async function refreshFacebook() {
+  const { configured, connection } = await request('/api/facebook');
+  el('facebook-state').textContent = connection ? 'Connected' : configured ? 'Not connected' : 'Setup needed';
+  el('facebook-state').classList.toggle('scheduled', Boolean(connection));
+  el('facebook-description').textContent = connection ? connection.name : configured
+    ? 'Choose a Facebook Page you manage in Meta.'
+    : 'Add the Facebook Pages login configuration to enable this connection.';
+  facebookConnect.textContent = connection ? 'Reconnect Facebook Page' : 'Connect Facebook Page';
+  facebookConnect.disabled = !configured;
+  facebookDisconnect.hidden = !connection;
+}
+
+facebookConnect.addEventListener('click', async () => {
+  facebookConnect.disabled = true;
+  facebookDisconnect.disabled = true;
+  facebookMessage.textContent = 'Opening Facebook authorization…';
+  try {
+    const { authorize } = await request('/api/facebook/start', 'POST');
+    location.assign(authorize);
+  } catch (error) {
+    facebookMessage.textContent = error.message;
+    facebookConnect.disabled = false;
+    facebookDisconnect.disabled = false;
+  }
+});
+
+facebookDisconnect.addEventListener('click', () => {
+  facebookConfirm.hidden = false;
+  facebookRemove.focus();
+});
+el('cancel-facebook').addEventListener('click', () => {
+  facebookConfirm.hidden = true;
+  facebookDisconnect.focus();
+});
+facebookRemove.addEventListener('click', async () => {
+  facebookRemove.disabled = true;
+  try {
+    await request('/api/facebook', 'DELETE');
+    facebookConfirm.hidden = true;
+    facebookMessage.textContent = 'Facebook Page removed from this workspace.';
+    await refreshFacebook();
+    facebookConnect.focus();
+  } catch (error) {
+    facebookMessage.textContent = error.message;
+  } finally {
+    facebookRemove.disabled = false;
+  }
+});
+
+refreshFacebook().catch(error => {
+  el('facebook-state').textContent = 'Unavailable';
+  facebookMessage.textContent = error.message;
 });
