@@ -7,8 +7,8 @@
 <title>SocialForge · Marketing Studio</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="styles.css?v=tiktok-cadence">
-<script type="module" src="app.js?v=tiktok-cadence"></script>
+<link rel="stylesheet" href="styles.css?v=monthly-usage">
+<script type="module" src="app.js?v=monthly-usage"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -39,6 +39,8 @@
       <label class="website-input"><span data-icon="globe"></span><input id="website" aria-label="Business website" value="embellishedstudios.com" placeholder="yourbusiness.com" required></label>
       <button class="primary" type="submit"><span>✦</span> <span id="generate-label">Generate campaign</span></button>
     </form>
+    <p id="generation-usage" class="form-status" role="status"></p>
+    <button class="secondary" id="retry-campaign-media" type="button" hidden>Retry missing suggested images</button>
     <div class="form-status" id="generation-status" role="status"></div>
   </div>
 </section>
@@ -80,6 +82,7 @@
       </details>
       <button class="primary" type="submit" disabled>Generate images</button>
     </form>
+    <p id="image-usage" class="date"></p>
     <p id="generation-job-status" class="account-status" role="status"></p>
     <div class="image-review-grid" id="generated-previews" hidden></div>
     <button class="secondary" id="use-generated" type="button" hidden>Select generated images</button>

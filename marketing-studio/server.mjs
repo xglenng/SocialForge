@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
-import { createCampaignStore } from './campaign-store.mjs';
+import { createCampaignStore, respond } from './campaign-store.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
 import { createTikTok } from './tiktok.mjs';
 import { createFacebook } from './facebook.mjs';
@@ -102,6 +102,43 @@ createServer(async (request, response) => {
       await handleMedia(request, response, url, workspace, campaignStore);
       return;
     }
+    if (url.pathname === '/api/generation-usage' && request.method === 'GET') {
+      return campaignStore ? respond(response, 200, await campaignStore.currentUsage(workspace))
+        : respond(response, 503, { error: 'Generation requires shared workspace storage.' });
+    }
+    if (url.pathname === '/api/campaign/retry-media' && request.method === 'POST') {
+      if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to retry media.' });
+      if (!campaignStore || !OPENAI_API_KEY) return respond(response, 503, { error: 'Image generation is unavailable.' });
+      const saved = await campaignStore.retryCampaignMedia(workspace);
+      if (!saved) return respond(response, 409, { error: 'This campaign has no automatic media retry available.' });
+      void prepareCampaignMedia(campaignStore, OPENAI_API_KEY, workspace, saved.campaign, profile)
+        .catch(error => console.error('Campaign media retry interrupted:', error.code ?? error.name));
+      return respond(response, 202, saved);
+    }
+    if (url.pathname === '/api/campaign' && request.method === 'POST') {
+      if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to generate a campaign.' });
+      if (!campaignStore || !OPENAI_API_KEY) return respond(response, 503, { error: 'Campaign generation is unavailable.' });
+      const token = await campaignStore.reserveCampaign(workspace);
+      if (!token) {
+        const usage = await campaignStore.currentUsage(workspace);
+        return respond(response, 429, { error: usage.campaignPending
+          ? 'A campaign is already being generated. Try again in a few minutes.'
+          : 'Your workspace has used its campaign generation for this month.', ...usage });
+      }
+      let keepReservation = false;
+      try {
+        const result = await app.fetch(new Request(url, { method: 'POST', headers: { Origin: origin.origin } }), {
+          OPENAI_API_KEY, BUSINESS_PROFILE: profile, WORKSPACE: workspace
+        });
+        const data = await result.json();
+        respond(response, result.status, result.ok ? { ...data, generationToken: token } : data);
+        keepReservation = result.ok;
+      } finally {
+        if (!keepReservation) await campaignStore.releaseCampaign(workspace, token);
+      }
+      return;
+    }
+
     if (url.pathname === '/api/campaign-state' && campaignStore) {
       await campaignStore.campaignState(request, response, origin.origin, workspace, profile,
         OPENAI_API_KEY ? campaign => prepareCampaignMedia(campaignStore, OPENAI_API_KEY, workspace, campaign, profile) : null);

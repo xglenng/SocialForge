@@ -98,7 +98,7 @@ export async function prepareCampaignMedia(store, apiKey, workspace, campaign, p
   for (const [index, draft] of campaign.drafts.entries()) {
     const { campaign: current } = await store.readCampaign(workspace);
     if (current?.mediaPreparation?.id !== id || current.mediaPreparation.status !== 'running') return;
-    if (current.media?.[index] || current.approved?.includes(index) || draft[6] === 'story' || draft[7] === 'testimonial') {
+    if (current.mediaPreparation.fulfilled?.includes(index) || current.media?.[index] || current.approved?.includes(index) || draft[6] === 'story' || draft[7] === 'testimonial') {
       await store.commitSuggestedMedia(workspace, id, index, null);
       continue;
     }
@@ -152,7 +152,8 @@ export async function handleImageGeneration(request, response, url, workspace, s
     return respond(response, 400, { error: 'Choose one image or up to four carousel slides and enter a short brief.' });
   }
 
-  const { job, started, blocked } = await store.startImageJob(workspace, draftKey, requestId, count);
+  const { job, started, blocked, quotaReached } = await store.startImageJob(workspace, draftKey, requestId, count);
+  if (quotaReached) return respond(response, 429, { error: 'This request exceeds your remaining extra images for the month.' });
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {

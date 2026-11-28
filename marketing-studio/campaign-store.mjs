@@ -9,6 +9,9 @@ const paths = {
   contact: '/contact/'
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
+const monthlyImageLimit = 10;
+const currentMonth = "date_trunc('month', now() AT TIME ZONE 'America/Denver')::date";
+const jobIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const empty = { version: 0, campaign: null };
 
 function validSource(source) {
@@ -220,6 +223,15 @@ export async function createCampaignStore(connectionString) {
     `);
     await client.query('ALTER TABLE socialforge_image_jobs ADD COLUMN IF NOT EXISTS draft_key text');
     await client.query('CREATE INDEX IF NOT EXISTS socialforge_image_jobs_draft_idx ON socialforge_image_jobs (workspace, draft_key, created_at DESC)');
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_monthly_usage (
+        workspace text NOT NULL, month date NOT NULL,
+        campaign_used boolean NOT NULL DEFAULT false,
+        campaign_token uuid, expires_at timestamptz,
+        images integer NOT NULL DEFAULT 0,
+        PRIMARY KEY (workspace, month)
+      )
+    `);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -279,6 +291,22 @@ export async function createCampaignStore(connectionString) {
     return rows[0];
   }
 
+  async function currentUsage(workspace) {
+    const { rows: [usage] } = await pool.query(`
+      SELECT COALESCE(u.campaign_used, false) AS used, COALESCE(u.images, 0) AS images,
+        COALESCE(u.expires_at > now(), false) AS pending,
+        ((${currentMonth} + interval '1 month') AT TIME ZONE 'America/Denver') AS "resetAt"
+      FROM (SELECT 1) scope LEFT JOIN socialforge_monthly_usage u ON u.workspace = $1 AND u.month = ${currentMonth}
+    `, [workspace]);
+    return { campaignsRemaining: usage.used ? 0 : 1, imagesRemaining: monthlyImageLimit - usage.images,
+      campaignPending: !usage.used && usage.pending, resetAt: usage.resetAt };
+  }
+
+  async function ensureUsage(client, workspace) {
+    await client.query(`INSERT INTO socialforge_monthly_usage (workspace, month)
+      VALUES ($1, ${currentMonth}) ON CONFLICT DO NOTHING`, [workspace]);
+  }
+
   async function campaignState(request, response, origin, rowKey, profile, prepareMedia) {
     if (request.method === 'GET') {
       respond(response, 200, await read(rowKey));
@@ -309,16 +337,28 @@ export async function createCampaignStore(connectionString) {
     }
 
     const shouldPrepare = payload.prepareMedia === true && campaign.drafts?.length;
+    const token = payload.generationToken;
+    if (shouldPrepare && (typeof token !== 'string' || !jobIdPattern.test(token))) {
+      return respond(response, 400, { error: 'Refresh SocialForge before generating a campaign.' });
+    }
     const result = await lockedMedia(rowKey, async client => {
       const { rows: [current] } = await client.query('SELECT version, campaign FROM socialforge_campaign_state WHERE workspace = $1', [rowKey]);
-      if ((current?.version ?? 0) !== version) return { rowCount: 0 };
+      if ((current?.version ?? 0) !== version) {
+        if (shouldPrepare) await client.query('UPDATE socialforge_monthly_usage SET campaign_token = NULL, expires_at = NULL WHERE workspace = $1 AND campaign_token = $2', [rowKey, token]);
+        return { rowCount: 0 };
+      }
+      if (shouldPrepare) {
+        const allowed = await client.query(`SELECT 1 FROM socialforge_monthly_usage
+          WHERE workspace = $1 AND campaign_token = $2 AND NOT campaign_used AND expires_at > now()`, [rowKey, token]);
+        if (!allowed.rowCount) return { expired: true };
+      }
       const previous = current?.campaign.mediaPreparation;
       delete campaign.mediaPreparation;
       if (shouldPrepare) {
         campaign = preserveApprovedPosts(current?.campaign, current?.campaign.drafts, campaign);
         if (!validCampaign(campaign, rowKey, profile)) return null;
         campaign.mediaPreparation = {
-          id: randomUUID(), total: campaign.drafts.length, processed: 0, attached: 0,
+          id: randomUUID(), total: campaign.drafts.length, processed: 0, attached: 0, fulfilled: [], retries: 0,
           status: prepareMedia ? 'running' : 'unavailable', updatedAt: Date.now()
         };
       } else if (previous && JSON.stringify(current.campaign.drafts) === JSON.stringify(campaign.drafts)) {
@@ -331,7 +371,7 @@ export async function createCampaignStore(connectionString) {
         const files = new Map(rows.map(file => [file.id, file.type]));
         if (groups.some(item => item.ids.some(id => files.get(id) !== (item.format === 'reel' ? 'video/mp4' : 'image/jpeg')))) return null;
       }
-      return version === 0
+      const saved = version === 0
       ? await client.query(`
           INSERT INTO socialforge_campaign_state (workspace, version, campaign)
           VALUES ($1, 1, $2::jsonb) ON CONFLICT DO NOTHING RETURNING version, campaign
@@ -340,7 +380,14 @@ export async function createCampaignStore(connectionString) {
           UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb
           WHERE workspace = $1 AND version = $3 RETURNING version, campaign
         `, [rowKey, JSON.stringify(campaign), version]);
+      if (shouldPrepare && saved.rowCount) {
+        await client.query(`UPDATE socialforge_monthly_usage
+          SET campaign_used = true, campaign_token = NULL, expires_at = NULL
+          WHERE workspace = $1 AND campaign_token = $2`, [rowKey, token]);
+      }
+      return saved;
     });
+    if (result?.expired) return respond(response, 429, { error: 'The campaign generation reservation expired. Try again.' });
     if (!result) {
       respond(response, 400, { error: 'One or more media files are unavailable or do not match the selected format.' });
       return;
@@ -376,10 +423,15 @@ export async function createCampaignStore(connectionString) {
         }
       }
 
+      if (result === 'saved' || campaign.media?.[index] || campaign.approved?.includes(index) ||
+          campaign.drafts[index][6] === 'story' || campaign.drafts[index][7] === 'testimonial') {
+        progress.fulfilled ??= [];
+        if (!progress.fulfilled.includes(index)) progress.fulfilled.push(index);
+      }
       progress.processed++;
       progress.updatedAt = Date.now();
       if (stop || progress.processed === progress.total) {
-        const missing = campaign.drafts.some((_, draftIndex) => !campaign.media?.[draftIndex] && !campaign.approved?.includes(draftIndex) && campaign.drafts[draftIndex][6] !== 'story' && campaign.drafts[draftIndex][7] !== 'testimonial');
+        const missing = campaign.drafts.some((_, draftIndex) => !progress.fulfilled?.includes(draftIndex) && !campaign.media?.[draftIndex] && !campaign.approved?.includes(draftIndex) && campaign.drafts[draftIndex][6] !== 'story' && campaign.drafts[draftIndex][7] !== 'testimonial');
         progress.status = missing ? 'partial' : 'completed';
       }
       await client.query('UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb WHERE workspace = $1',
@@ -389,6 +441,36 @@ export async function createCampaignStore(connectionString) {
   }
 
   return {
+    currentUsage,
+    async reserveCampaign(workspace) {
+      return lockedMedia(workspace, async client => {
+        await ensureUsage(client, workspace);
+        const token = randomUUID();
+        const result = await client.query(`UPDATE socialforge_monthly_usage
+          SET campaign_token = $2, expires_at = now() + interval '3 minutes'
+          WHERE workspace = $1 AND month = ${currentMonth} AND NOT campaign_used
+            AND (expires_at IS NULL OR expires_at <= now())`, [workspace, token]);
+        return result.rowCount ? token : null;
+      });
+    },
+    async releaseCampaign(workspace, token) {
+      await lockedMedia(workspace, client => client.query(`UPDATE socialforge_monthly_usage
+        SET campaign_token = NULL, expires_at = NULL WHERE workspace = $1 AND campaign_token = $2`, [workspace, token]));
+    },
+    async retryCampaignMedia(workspace) {
+      return lockedMedia(workspace, async client => {
+        const { rows: [row] } = await client.query('SELECT campaign FROM socialforge_campaign_state WHERE workspace = $1', [workspace]);
+        const campaign = row?.campaign;
+        const progress = campaign?.mediaPreparation;
+        const retryable = progress && (progress.status === 'partial' ||
+          (progress.status === 'running' && Date.now() - progress.updatedAt > 360000));
+        if (!retryable || (progress.retries ?? 0) >= 1) return null;
+        Object.assign(progress, { id: randomUUID(), processed: 0, status: 'running', updatedAt: Date.now(), retries: 1 });
+        const { rows: [saved] } = await client.query(`UPDATE socialforge_campaign_state SET campaign = $2::jsonb, version = version + 1
+          WHERE workspace = $1 RETURNING campaign, version`, [workspace, JSON.stringify(campaign)]);
+        return saved;
+      });
+    },
     readCampaign: read,
     commitSuggestedMedia,
     campaignState,
@@ -425,6 +507,10 @@ export async function createCampaignStore(connectionString) {
         }
         const usage = await mediaUsage(client, workspace);
         if (usage.count + count > 30 || usage.size >= 96 * 1024 * 1024) return { job: null };
+        await ensureUsage(client, workspace);
+        const allowance = await client.query(`UPDATE socialforge_monthly_usage SET images = images + $2
+          WHERE workspace = $1 AND month = ${currentMonth} AND images + $2 <= ${monthlyImageLimit}`, [workspace, count]);
+        if (!allowance.rowCount) return { quotaReached: true };
         const created = await client.query(`INSERT INTO socialforge_image_jobs (workspace, draft_key, id, total)
           VALUES ($1, $2, $3, $4) RETURNING ${imageJobFields}`, [workspace, draftKey, id, count]);
         return { job: created.rows[0], started: true };

@@ -64,6 +64,8 @@ let profile = null;
 let campaign = loadCampaign();
 let storageMode = 'checking';
 let version = 0;
+let generationUsage;
+let usageRefreshTimer;
 let busy = false;
 function originalDrafts() {
   return campaign.drafts ?? (profile ? [] : studioAssets.filter(asset => !campaign.source || campaign.source.links[asset[5]]));
@@ -117,7 +119,9 @@ function setStorageMode(mode, message) {
 
 function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
-  document.querySelector('#generate-form button').disabled = blocked;
+  document.querySelector('#generate-form button').disabled = blocked || storageMode !== 'shared' ||
+    generationUsage?.campaignsRemaining === 0 || Boolean(generationUsage?.campaignPending);
+  el('retry-campaign-media').disabled = blocked;
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
   for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'remove-attachments', 'save-date']) {
     const button = el(id);
@@ -126,7 +130,7 @@ function updateControls() {
   updateMediaTools();
 }
 
-async function save(next, prepareMedia = false) {
+async function save(next, prepareMedia = false, generationToken) {
   if (storageMode === 'browser') {
     setCampaign(next);
     return true;
@@ -134,10 +138,13 @@ async function save(next, prepareMedia = false) {
   const response = await fetch('/api/campaign-state', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version, campaign: next, prepareMedia }),
+    body: JSON.stringify({ version, campaign: next, prepareMedia, generationToken }),
     signal: AbortSignal.timeout(15000)
   });
-  if (!response.ok && response.status !== 409) throw new Error('Could not save the campaign.');
+  if (!response.ok && response.status !== 409) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error ?? 'Could not save the campaign.');
+  }
   const saved = await response.json();
   version = saved.version;
   setCampaign(saved.campaign);
@@ -162,6 +169,7 @@ async function initializeStorage() {
     if (saved.campaign) setCampaign(saved.campaign);
     else if (campaign.source || campaign.drafts || campaign.scheduled.length || campaign.approved?.length || Object.keys(campaign.edits ?? {}).length) await save(campaign);
     setStorageMode('shared', 'Shared campaign');
+    void loadGenerationUsage();
     render();
     watchCampaignMedia();
   } catch {
@@ -454,6 +462,41 @@ function exportCalendar() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function loadGenerationUsage() {
+  try {
+    generationUsage = await mediaRequest('/api/generation-usage');
+    clearTimeout(usageRefreshTimer);
+    if (generationUsage.campaignPending) usageRefreshTimer = setTimeout(loadGenerationUsage, 15000);
+    const reset = new Intl.DateTimeFormat('en-US', { dateStyle:'medium', timeZone:'America/Denver' }).format(new Date(generationUsage.resetAt));
+    el('generation-usage').textContent = generationUsage.campaignsRemaining + ' of 1 campaign and ' +
+      generationUsage.imagesRemaining + ' of 10 extra images available. Resets ' + reset + ' (Mountain Time).';
+    el('image-usage').textContent = generationUsage.imagesRemaining + ' extra images left this month. Each slide uses one.';
+    updateControls();
+    if (mediaDialog.open && !el('image-generator').hidden) updateImageGenerationControls();
+  } catch { /* Existing server limits still apply if the allowance cannot be displayed. */ }
+}
+
+window.addEventListener('focus', () => {
+  if (storageMode === 'shared') void loadGenerationUsage();
+});
+
+el('retry-campaign-media').addEventListener('click', async () => {
+  if (busy) return;
+  busy = true;
+  updateControls();
+  try {
+    const saved = await mediaRequest('/api/campaign/retry-media', { method:'POST' });
+    version = saved.version;
+    setCampaign(saved.campaign);
+    watchCampaignMedia();
+  } catch (error) {
+    announce(error.message);
+  } finally {
+    busy = false;
+    updateControls();
+  }
+});
+
 let campaignMediaTimer;
 function watchCampaignMedia() {
   clearTimeout(campaignMediaTimer);
@@ -488,6 +531,7 @@ function watchCampaignMedia() {
 
 function showSource() {
   const status = el('generation-status');
+  el('retry-campaign-media').hidden = true;
   if (!campaign.source) {
     status.textContent = profile ? 'Your business profile is ready to use.' : 'Preview starter drafts or generate a new campaign with AI.';
     return;
@@ -501,6 +545,7 @@ function showSource() {
   const sourceStatus = profile ? 'Based on your business profile' : checked ? 'Website checked ' + checked + ' MT' : 'Used saved studio details because the live website check was unavailable';
   status.replaceChildren(assets.length + (campaign.drafts ? ' AI drafts · ' : ' template drafts · ') + sourceStatus + ' · ', source);
   const media = campaign.mediaPreparation;
+  el('retry-campaign-media').hidden = !(media && ['partial','interrupted'].includes(media.status) && (media.retries ?? 0) < 1);
   if (media?.status === 'running') status.append(' · Preparing suggested images (' + media.processed + ' of ' + media.total + ' drafts checked).');
   else if (media?.status === 'completed') status.append(' · Suggested images attached for review.');
   else if (media?.status === 'partial' || media?.status === 'interrupted') status.append(' · Attached ' + media.attached + ' suggested images. Use Generate media on any drafts still missing an image.');
@@ -538,7 +583,7 @@ el('generate-form').addEventListener('submit', async event => {
     const planDates = Object.fromEntries(result.drafts.flatMap((draft, index) => oldDates.get(draftSlot(draft)) ? [[index,oldDates.get(draftSlot(draft))]] : []));
     const next = { source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} };
     const refreshed = preserveApprovedPosts(campaign, originalDrafts(), next);
-    if (await save(refreshed, true)) {
+    if (await save(refreshed, true, result.generationToken)) {
       selectedItems.clear();
       filter = 'all';
       display = 'list';
@@ -552,6 +597,7 @@ el('generate-form').addEventListener('submit', async event => {
     busy = false;
     updateControls();
     el('generate-label').textContent = 'Generate campaign';
+    void loadGenerationUsage();
   }
 });
 const formatLabel = { photo:'Photo', reel:'Reel', carousel:'Photo carousel' };
@@ -652,7 +698,10 @@ async function openMedia(targets, showGenerator = false) {
   libraryLoading = true;
   renderLibrary();
   mediaDialog.showModal();
-  if (showGenerator) void loadImageJob(panel);
+  if (showGenerator) {
+    void loadImageJob(panel);
+    void loadGenerationUsage();
+  }
   try {
     const { items } = await mediaRequest('/api/media');
     if (panel === imagePanel) {
@@ -679,9 +728,16 @@ let generationStarting = false;
 let imagePoll;
 let imagePanel = 0;
 
+function updateImageGenerationControls() {
+  imageForm.querySelector('button').disabled = generationStarting || !generationEnabled ||
+    imageJob?.status === 'running' || Number(imageForm.elements.count.value) > (generationUsage?.imagesRemaining ?? Infinity);
+}
+
+imageForm.elements.count.addEventListener('change', updateImageGenerationControls);
+
 function showImageJob() {
   const job = imageJob;
-  imageForm.querySelector('button').disabled = generationStarting || !generationEnabled || job?.status === 'running';
+  updateImageGenerationControls();
   const message = el('generation-job-status');
   const files = new Set(library.map(item => item.id));
   const outputs = job?.outputIds.filter(id => files.has(id)) ?? [];
@@ -784,7 +840,8 @@ imageForm.addEventListener('submit', async event => {
   } finally {
     if (panel === imagePanel) {
       generationStarting = false;
-      imageForm.querySelector('button').disabled = !generationEnabled || imageJob?.status === 'running';
+      updateImageGenerationControls();
+      void loadGenerationUsage();
     }
   }
 });
