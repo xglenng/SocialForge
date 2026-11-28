@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SocialForge · Account</title>
 <link rel="stylesheet" href="/styles.css?v=business-invites">
-<script src="/account.js?v=business-invites" defer></script>
+<script src="/account.js?v=maia-invites" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -35,7 +35,9 @@
     <p>Create a one-time link for their email address. Share it directly. The link expires after seven days.</p>
     <form id="invite-form" class="form-stack">
       <label>Business email<input name="email" type="email" maxlength="254" required></label>
-      <button class="primary" type="submit">Create invite link</button>
+      <label>Workspace<select name="target"><option value="new">New business</option><option value="maia">Maia Front Desk</option></select></label>
+      <label id="invite-send-field" hidden><span><input name="send" type="checkbox"> Email the invite with Resend</span></label>
+      <button class="primary" type="submit">Create invite</button>
     </form>
     <div class="form-stack" id="invite-result" hidden>
       <label>Invite link<input id="invite-link" readonly></label>
@@ -48,6 +50,7 @@
     <p>SocialForge uses this profile to write campaigns. Use public business information and leave out customer details.</p>
     <form id="profile-form" class="form-stack">
       <label id="invite-email-field" hidden>Invited email address<input name="email" type="email" maxlength="254" autocomplete="username" disabled></label>
+      <div class="form-stack" id="business-fields">
       <div class="form-grid">
         <label>Business name<input name="name" maxlength="500" required></label>
         <label>Website<input name="website" type="url" maxlength="500" required></label>
@@ -59,6 +62,7 @@
       <div class="form-grid">
         <label>Call to action<input name="cta" maxlength="500" required></label>
         <label>Call-to-action link<input name="ctaUrl" type="url" maxlength="500" required></label>
+      </div>
       </div>
       <label id="maia-password">Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
       <label id="invite-confirmation-field" hidden>Confirm password<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" disabled></label>

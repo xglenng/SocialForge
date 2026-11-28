@@ -5,13 +5,13 @@ import app from './dist/server/index.js';
 import { createCampaignStore } from './campaign-store.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
 
-const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP } = process.env;
+const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'socialforge', SOCIALFORGE_PASSWORD, OPENAI_API_KEY, DATABASE_URL, SOCIALFORGE_LOCAL_SETUP, RESEND_API_KEY, RESEND_FROM_EMAIL } = process.env;
 const localSetup = SOCIALFORGE_LOCAL_SETUP === '1' && ['127.0.0.1', '::1'].includes(SOCIALFORGE_HOST) && Boolean(DATABASE_URL);
 if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSWORD or enable loopback account setup with a database.');
 
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
-const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup);
+const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL });
 
 createServer(async (request, response) => {
   try {

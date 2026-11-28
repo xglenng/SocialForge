@@ -1,7 +1,9 @@
 const el = id => document.getElementById(id);
 const status = el('account-status');
 const query = new URLSearchParams(location.search);
-const inviteToken = new URLSearchParams(location.hash.slice(1)).get('invite');
+const fragment = new URLSearchParams(location.hash.slice(1));
+const inviteToken = fragment.get('invite');
+const isMaiaInvite = fragment.get('workspace') === 'maia';
 const isProfile = query.get('setup') === 'maia' || query.get('profile') === '1';
 const isInvite = !inviteToken && query.get('invite') === '1';
 const profileForm = el('profile-form');
@@ -55,7 +57,13 @@ if (inviteToken) {
   el('onboarding').hidden = false;
   el('profile-back').textContent = 'Sign in instead';
   el('profile-back').href = '/account';
-  el('onboarding').querySelector('h1').textContent = 'Set up your business';
+  el('onboarding').querySelector('h1').textContent = isMaiaInvite ? 'Join Maia Front Desk' : 'Set up your business';
+  if (isMaiaInvite) {
+    el('onboarding').querySelector('p').textContent = 'Use the invited email address and choose a password to open the existing Maia workspace.';
+    const fields = el('business-fields');
+    fields.hidden = true;
+    fields.querySelectorAll('input,textarea').forEach(field => { field.disabled = true; });
+  }
   el('invite-email-field').hidden = false;
   el('invite-confirmation-field').hidden = false;
   for (const name of ['email', 'confirmation', 'password']) {
@@ -69,6 +77,7 @@ if (inviteToken) {
   request('/api/session').then(account => {
     if (!account.canInvite) throw new Error('Only the owner can invite a business.');
     el('invite-panel').hidden = false;
+    el('invite-send-field').hidden = !account.canEmailInvite;
   }).catch(error => { status.textContent = error.message; });
 } else if (isProfile) {
   el('onboarding').hidden = false;
@@ -94,10 +103,12 @@ if (inviteToken) {
 el('invite-form').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
-  send(form, '/api/business-invites', 'POST', userValues(form), data => {
+  const { email, target } = userValues(form);
+  const sendEmail = !el('invite-send-field').hidden && form.elements.send.checked;
+  send(form, '/api/business-invites', 'POST', { email, target, send: sendEmail }, data => {
     el('invite-link').value = data.link;
     el('invite-result').hidden = false;
-    status.textContent = 'Invite ready to share.';
+    status.textContent = data.emailAccepted ? 'Invite email accepted by Resend.' : sendEmail ? 'Invite created. Email delivery could not be confirmed. You can copy the link.' : 'Invite ready to share.';
   });
 });
 

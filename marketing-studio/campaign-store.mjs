@@ -122,6 +122,14 @@ export async function createCampaignStore(connectionString) {
         redeemed_at timestamptz
       )
     `);
+    await client.query("ALTER TABLE socialforge_business_invites ADD COLUMN IF NOT EXISTS target text NOT NULL DEFAULT 'new'");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_maia_logins (
+        email text PRIMARY KEY,
+        salt text NOT NULL,
+        password_hash bytea NOT NULL
+      )
+    `);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -186,34 +194,50 @@ export async function createCampaignStore(connectionString) {
       return result.rows[0];
     },
     async readBusinessLogin(email) {
-      const result = await pool.query('SELECT workspace, salt, password_hash FROM socialforge_business_accounts WHERE email = $1', [email]);
+      const result = await pool.query("SELECT workspace, salt, password_hash FROM socialforge_business_accounts WHERE email = $1 UNION ALL SELECT 'maia', salt, password_hash FROM socialforge_maia_logins WHERE email = $1", [email]);
       return result.rows[0];
     },
     async updateBusiness(workspace, profile) {
       await pool.query('UPDATE socialforge_business_accounts SET profile = $2 WHERE workspace = $1', [workspace, profile]);
     },
-    async issueInvite(tokenHash, email) {
-      await pool.query(`INSERT INTO socialforge_business_invites (token_hash, email, expires_at)
-        VALUES ($1, $2, now() + interval '7 days')`, [tokenHash, email]);
+    async issueInvite(tokenHash, email, target) {
+      await pool.query(`INSERT INTO socialforge_business_invites (token_hash, email, expires_at, target)
+        VALUES ($1, $2, now() + interval '7 days', $3)`, [tokenHash, email, target]);
     },
-    async canRedeemInvite(tokenHash, email) {
-      const result = await pool.query(`SELECT 1 FROM socialforge_business_invites
+    async inviteTarget(tokenHash, email) {
+      const result = await pool.query(`SELECT target FROM socialforge_business_invites
         WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now()`, [tokenHash, email]);
-      return result.rowCount === 1;
+      return result.rows[0]?.target;
     },
     async redeemInvite(tokenHash, email, workspace, profile, salt, hash) {
-      // One SQL statement keeps account creation and invite consumption atomic.
-      const result = await pool.query(`
-        WITH claimed AS (
-          UPDATE socialforge_business_invites SET redeemed_at = now()
-          WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now()
-          RETURNING email
-        )
-        INSERT INTO socialforge_business_accounts (workspace, email, profile, salt, password_hash)
-        SELECT $3, email, $4, $5, $6 FROM claimed
-        RETURNING workspace
-      `, [tokenHash, email, workspace, profile, salt, hash]);
-      return result.rowCount === 1;
+      const client = await pool.connect();
+      const maia = workspace === 'maia';
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
+        const existing = await client.query('SELECT 1 FROM socialforge_business_accounts WHERE email = $1 UNION ALL SELECT 1 FROM socialforge_maia_logins WHERE email = $1', [email]);
+        if (existing.rowCount) {
+          await client.query('ROLLBACK');
+          return false;
+        }
+        const claim = await client.query(`UPDATE socialforge_business_invites SET redeemed_at = now()
+          WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now() AND target = $3
+          RETURNING email`, [tokenHash, email, maia ? 'maia' : 'new']);
+        if (claim.rowCount) {
+          if (maia) {
+            await client.query('INSERT INTO socialforge_maia_logins (email, salt, password_hash) VALUES ($1, $2, $3)', [email, salt, hash]);
+          } else {
+            await client.query('INSERT INTO socialforge_business_accounts (workspace, email, profile, salt, password_hash) VALUES ($1, $2, $3, $4, $5)', [workspace, email, profile, salt, hash]);
+          }
+        }
+        await client.query('COMMIT');
+        return claim.rowCount === 1;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async readMaia() {
       const result = await pool.query("SELECT profile, username, salt, password_hash FROM socialforge_maia_account WHERE workspace = 'maia'");

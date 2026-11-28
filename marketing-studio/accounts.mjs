@@ -47,7 +47,7 @@ function equal(first, second) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function createAccounts(store, username, password, localSetup = false) {
+export function createAccounts(store, username, password, localSetup = false, emailConfig = {}) {
   const secret = createHmac('sha256', store?.sessionKey ?? randomBytes(32)).update(password ?? '').digest();
   const signature = data => createHmac('sha256', secret).update(data).digest('base64url');
   const attempts = new Map();
@@ -79,7 +79,7 @@ export function createAccounts(store, username, password, localSetup = false) {
       if (!workspace) return respond(response, 401, { error: 'Sign in to SocialForge.' });
       const profile = await readProfile(workspace);
       if (workspace !== ownerWorkspace && !profile) return respond(response, 401, { error: 'This workspace is unavailable.' });
-      return respond(response, 200, { workspace, profile, canInvite: workspace === ownerWorkspace && Boolean(store) });
+      return respond(response, 200, { workspace, profile, canInvite: workspace === ownerWorkspace && Boolean(store), canEmailInvite: workspace === ownerWorkspace && Boolean(emailConfig.key && emailConfig.from) });
     }
     if (!['POST', 'DELETE'].includes(request.method) || request.headers.origin !== origin) {
       return respond(response, 403, { error: 'Open SocialForge to sign in or out.' });
@@ -209,29 +209,58 @@ export function createAccounts(store, username, password, localSetup = false) {
       if (email === username.toLowerCase() || email === (await store.readMaia())?.username || await store.readBusinessLogin(email)) {
         return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
       }
+      if (input.send === true && (!emailConfig.key || !emailConfig.from)) {
+        return respond(response, 503, { error: 'Resend is not configured for SocialForge.' });
+      }
+      const target = input.target ?? 'new';
+      if (!['new', 'maia'].includes(target)) return respond(response, 400, { error: 'Choose a valid workspace.' });
+      if (target === 'maia' && !await store.readMaia()) return respond(response, 409, { error: 'Set up Maia before inviting someone to it.' });
       const token = randomBytes(32).toString('base64url');
-      await store.issueInvite(inviteHash(token), email);
+      await store.issueInvite(inviteHash(token), email, target);
       const link = new URL('/account', origin);
-      link.hash = new URLSearchParams({ invite: token }).toString();
-      return respond(response, 201, { link: link.href });
+      link.hash = new URLSearchParams({ invite: token, ...(target === 'maia' ? { workspace: 'maia' } : {}) }).toString();
+      if (input.send !== true) return respond(response, 201, { link: link.href });
+      const workspaceName = target === 'maia' ? 'Maia Front Desk' : 'SocialForge';
+      try {
+        const delivery = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + emailConfig.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from: emailConfig.from,
+            to: [email],
+            subject: 'Your invitation to ' + workspaceName,
+            text: 'You’re invited to ' + workspaceName + ' on SocialForge.\n\nOpen this link, use this email address, and choose a password:\n' +
+              link.href + '\n\nThe link can be used once and expires in seven days.'
+          }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(12000)
+        });
+        if (delivery.ok) return respond(response, 201, { link: link.href, emailAccepted: true });
+        console.warn('Invite email rejected by Resend (HTTP ' + delivery.status + ').');
+      } catch {
+        console.warn('Could not confirm invite email acceptance from Resend.');
+      }
+      return respond(response, 201, { link: link.href, emailAccepted: false });
     }
 
     const token = input?.token;
-    const profile = validatedProfile(input?.profile);
-    if (!profile || !validPassword(input?.password) || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
-      return respond(response, 400, { error: 'Complete all business fields, use HTTPS links, and choose a password of at least 12 characters.' });
+    if (!validPassword(input?.password) || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+      return respond(response, 400, { error: 'Use the invitation link and choose a password of at least 12 characters.' });
     }
 
     const tokenHash = inviteHash(token);
-    if (!await store.canRedeemInvite(tokenHash, email)) {
+    const target = await store.inviteTarget(tokenHash, email);
+    if (!target) {
       return respond(response, 400, { error: 'This invitation is expired, used, or belongs to another email address.' });
     }
     if (email === username.toLowerCase() || email === (await store.readMaia())?.username) {
       return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
     }
+    const profile = target === 'maia' ? null : validatedProfile(input?.profile);
+    if (target !== 'maia' && !profile) return respond(response, 400, { error: 'Complete all business fields and use HTTPS links.' });
     const salt = randomBytes(24).toString('base64url');
     const hash = await derive(input.password, salt, 64);
-    const nextWorkspace = 'biz-' + randomUUID();
+    const nextWorkspace = target === 'maia' ? maiaWorkspace : 'biz-' + randomUUID();
     try {
       if (!await store.redeemInvite(tokenHash, email, nextWorkspace, profile, salt, hash)) {
         return respond(response, 409, { error: 'This invitation is no longer available.' });
