@@ -1,4 +1,4 @@
-import { draftSlot, preserveApprovedPosts } from './campaign-refresh.js';
+import { canBundle, draftSlot, preserveApprovedPosts } from './campaign-refresh.js';
 
 const icons = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -20,7 +20,7 @@ const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 document.querySelectorAll('[data-icon]').forEach(node => node.innerHTML = icon(node.dataset.icon));
 const el = id => document.getElementById(id);
 const channels = {
-  instagram: ['Instagram', 'Instagram Reel'], facebook: ['Facebook', 'Facebook ad'],
+  instagram: ['Instagram', 'Instagram Reel'], facebook: ['Facebook', 'Facebook Page post'],
   video: ['Video', 'Promotional video'], email: ['Email', 'Email campaign'], tiktok: ['TikTok', 'TikTok video'], social: ['Social', 'Legacy post']
 };
 const labels = { reel:'Instagram Reel', carousel:'Instagram carousel', graphic:'Instagram graphic', story:'Instagram Story' };
@@ -98,7 +98,10 @@ const business = () => profile?.name ?? defaultBusiness;
 const isScheduled = index => campaign.scheduled.includes(index);
 const isApproved = index => campaign.approved?.includes(index) ?? false;
 const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft', ...(isScheduled(index) ? ['Planned'] : [])].join(' · ');
-const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset}) => filter === 'all' || asset[1] === filter);
+const isBundled = index => campaign.bundles?.[index] === true;
+const channelLabel = index => isBundled(index) ? 'Instagram + Facebook' : draftLabel(assets[index]);
+const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset,index}) =>
+  filter === 'all' || asset[1] === filter || (isBundled(index) && ['instagram', 'facebook'].includes(filter)));
 function setCampaign(next) {
   campaign = next;
   assets = getAssets();
@@ -123,7 +126,7 @@ function updateControls() {
     generationUsage?.campaignsRemaining === 0 || Boolean(generationUsage?.campaignPending);
   el('retry-campaign-media').disabled = blocked;
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'remove-attachments', 'save-date']) {
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'remove-attachments', 'toggle-bundle', 'save-date']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -228,7 +231,7 @@ function render() {
     const [,channel,title] = asset;
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
     return '<div class="row"><div class="row-title">' + pick + '<span class="channel-icon ' + channel + '">' + icon(channel) +
-      '</span><div><strong>' + safe(title) + '</strong><small>' + draftLabel(assets[index]) + '</small></div></div><div class="date">' +
+      '</span><div><strong>' + safe(title) + '</strong><small>' + channelLabel(index) + '</small></div></div><div class="date">' +
       safe(formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
       '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>';
   }).join('');
@@ -246,7 +249,7 @@ function renderCalendar() {
     const day = slot - offset + 1;
     if (day < 1 || day > daysInMonth) return '<div class="day" aria-hidden="true"></div>';
     const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,channel,title],index}) =>
-      '<button class="' + channel + '" data-asset="' + index + '" title="' + safe(title + ' · ' + statusLabel(index)) + '">' + safe(title) + '</button>').join('');
+      '<button class="' + channel + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + statusLabel(index)) + '">' + safe(title) + '</button>').join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
   return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button></div>' +
@@ -259,7 +262,7 @@ function preview(index) {
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
-  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + draftLabel(assets[index]) + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
+  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + channelLabel(index) + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderDestinations(index) + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
@@ -302,6 +305,14 @@ function imagePreviewButton(id, label) {
   return '<button type="button" class="image-preview-button" data-preview-image="' + safe(id) +
     '" data-image-label="' + safe(label) + '" aria-label="Preview ' + safe(label) + '"><img src="/api/media/' +
     safe(id) + '" alt="" loading="lazy"><span>' + safe(label) + '</span></button>';
+}
+
+function renderDestinations(index) {
+  if (storageMode !== 'shared' || !canBundle(assets[index])) return '';
+  return '<section class="attachments"><h3>Destinations</h3><p class="date">Plan one organic post with the same caption, media, and time for both channels. Publishing is handled separately.</p>' +
+    '<div class="draft-actions"><button type="button" class="secondary" id="toggle-bundle" aria-pressed="' + isBundled(index) + '">Bundle Instagram and Facebook</button>' +
+    (isBundled(index) ? '<button type="button" class="secondary" id="copy-shared-caption">Copy caption</button>' +
+      '<a class="secondary" href="https://business.facebook.com/" target="_blank" rel="noopener noreferrer">Open Meta Business Suite</a>' : '') + '</div></section>';
 }
 
 function renderAttachment(index) {
@@ -396,6 +407,23 @@ document.addEventListener('click', async event => {
     openMedia([...selectedItems]);
   } else if (button.id === 'asset-media' || button.id === 'generate-media') {
     openMedia([activeAsset], button.id === 'generate-media');
+  } else if (button.id === 'copy-shared-caption') {
+    try {
+      await navigator.clipboard.writeText(assets[activeAsset][3]);
+      button.textContent = 'Caption copied';
+    } catch {
+      button.textContent = 'Copy unavailable';
+    }
+  } else if (button.id === 'toggle-bundle') {
+    const index = activeAsset;
+    if (!canBundle(assets[index])) return;
+    const bundles = { ...campaign.bundles };
+    if (isBundled(index)) delete bundles[index];
+    else bundles[index] = true;
+    if (await updateCampaign({ bundles }) && el('preview').open && activeAsset === index) {
+      preview(index);
+      el('toggle-bundle')?.focus();
+    }
   } else if (button.id === 'approve-media' || button.id === 'remove-attachments') {
     const index = activeAsset;
     const media = { ...campaign.media };
@@ -450,7 +478,7 @@ function exportCalendar() {
     const link = (campaign.source?.links ?? studioLinks)[destination];
     return ['BEGIN:VEVENT', 'UID:' + workspace + '-202612' + draftSlot(asset).replaceAll(':','-') + '@socialforge', 'DTSTAMP:' + stamp,
       'DTSTART:' + icsTime(start), 'DTEND:' + icsTime(new Date(start.getTime() + 30 * 60000)),
-      'SUMMARY:' + escape(draftLabel(assets[index]) + ' draft: ' + title),
+      'SUMMARY:' + escape(channelLabel(index) + ' draft: ' + title),
       'DESCRIPTION:' + escape('Review this draft in SocialForge. Campaign link: ' + link), 'END:VEVENT'];
   });
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SocialForge//Campaign Calendar//EN', ...events, 'END:VCALENDAR'];

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
+import { canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
 
 const studio = 'https://www.embellishedstudios.com';
 const paths = {
@@ -38,7 +38,7 @@ function validCampaign(campaign, workspace, profile) {
   if (!campaign || !Array.isArray(campaign.scheduled) ||
       (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
-  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {} } = campaign;
+  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > maxCampaignDrafts ||
       !drafts.every(row => Array.isArray(row) && (row.length === 6 || (row.length === 8 && ['reel','carousel','graphic','story'].includes(row[6]) && typeof row[7] === 'string' && row[7].length <= 40)) &&
         Number.isInteger(row[0]) && row[0] >= 1 && row[0] <= 31 &&
@@ -57,7 +57,9 @@ function validCampaign(campaign, workspace, profile) {
     Array.isArray(item.ids) && new Set(item.ids).size === item.ids.length &&
     item.ids.every(id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id)) &&
     (item.format === 'carousel' ? item.ids.length >= 2 && item.ids.length <= 10 : item.ids.length === 1);
-  return validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
+  const bundlesValid = validMap(bundles, value => value === true) &&
+    (!drafts || Object.keys(bundles).every(index => canBundle(drafts[index])));
+  return bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
     typeof edits === 'object' && Object.entries(edits).every(([index, edit]) =>
       String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(edit) && edit.length === 3 &&
       edit.every(value => typeof value === 'string' && value.length <= 8000));

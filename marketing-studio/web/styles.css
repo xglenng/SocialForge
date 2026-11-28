@@ -40,3 +40,5 @@
 .select-all{display:inline-flex;align-items:center;gap:7px;min-height:42px;cursor:pointer}
 .select-all span{color:var(--ink);font-weight:700}
 .select-all input{margin:0}
+
+#toggle-bundle[aria-pressed=true]{background:#edf5ef;border-color:var(--accent);color:var(--accent)}
