@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { preserveApprovedPosts } from './web/campaign-refresh.js';
 
 const studio = 'https://www.embellishedstudios.com';
 const paths = {
@@ -265,7 +266,8 @@ export async function createCampaignStore(connectionString) {
       respond(response, error instanceof RangeError ? 413 : 400, { error: 'Invalid campaign payload.' });
       return;
     }
-    const { version, campaign } = payload ?? {};
+    const { version } = payload ?? {};
+    let campaign = payload?.campaign;
     if (!Number.isInteger(version) || version < 0 || version >= 2147483647 || !validCampaign(campaign, rowKey, profile)) {
       respond(response, 400, { error: 'Invalid campaign state.' });
       return;
@@ -278,6 +280,8 @@ export async function createCampaignStore(connectionString) {
       const previous = current?.campaign.mediaPreparation;
       delete campaign.mediaPreparation;
       if (shouldPrepare) {
+        campaign = preserveApprovedPosts(current?.campaign, current?.campaign.drafts, campaign);
+        if (!validCampaign(campaign, rowKey, profile)) return null;
         campaign.mediaPreparation = {
           id: randomUUID(), total: campaign.drafts.length, processed: 0, attached: 0,
           status: prepareMedia ? 'running' : 'unavailable', updatedAt: Date.now()
@@ -340,7 +344,8 @@ export async function createCampaignStore(connectionString) {
       progress.processed++;
       progress.updatedAt = Date.now();
       if (stop || progress.processed === progress.total) {
-        progress.status = progress.attached === progress.total ? 'completed' : 'partial';
+        const missing = campaign.drafts.some((_, draftIndex) => !campaign.media?.[draftIndex] && !campaign.approved?.includes(draftIndex));
+        progress.status = missing ? 'partial' : 'completed';
       }
       await client.query('UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb WHERE workspace = $1',
         [workspace, JSON.stringify(campaign)]);

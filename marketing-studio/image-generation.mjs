@@ -98,7 +98,7 @@ export async function prepareCampaignMedia(store, apiKey, workspace, campaign, p
   for (const [index, draft] of campaign.drafts.entries()) {
     const { campaign: current } = await store.readCampaign(workspace);
     if (current?.mediaPreparation?.id !== id || current.mediaPreparation.status !== 'running') return;
-    if (current.media?.[index]) {
+    if (current.media?.[index] || current.approved?.includes(index)) {
       await store.commitSuggestedMedia(workspace, id, index, null);
       continue;
     }

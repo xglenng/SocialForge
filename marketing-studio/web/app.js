@@ -1,3 +1,5 @@
+import { preserveApprovedPosts } from './campaign-refresh.js';
+
 const icons = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
@@ -522,7 +524,9 @@ el('generate-form').addEventListener('submit', async event => {
     errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
     const oldDates = new Map(assets.map(([day], index) => [day,campaign.planDates?.[index]]));
     const planDates = Object.fromEntries(result.drafts.flatMap(([day], index) => oldDates.get(day) ? [[index,oldDates.get(day)]] : []));
-    if (await save({ source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} }, true)) {
+    const next = { source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} };
+    const refreshed = preserveApprovedPosts(campaign, originalDrafts(), next);
+    if (await save(refreshed, true)) {
       selectedItems.clear();
       filter = 'all';
       display = 'list';
