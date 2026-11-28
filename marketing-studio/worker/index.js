@@ -17,7 +17,7 @@ function studioProfile(links, checkedAt) {
   };
 }
 
-const types = { '/': 'text/html', '/app.js': 'text/javascript', '/styles.css': 'text/css', '/socialforge-icon.svg': 'image/svg+xml', '/account': 'text/html', '/account.js': 'text/javascript', '/connections': 'text/html', '/connections.js': 'text/javascript' };
+const types = { '/': 'text/html', '/app.js': 'text/javascript', '/styles.css': 'text/css', '/socialforge-icon.svg': 'image/svg+xml', '/apple-touch-icon.png': 'image/png', '/account': 'text/html', '/account.js': 'text/javascript', '/connections': 'text/html', '/connections.js': 'text/javascript' };
 
 async function readStudio() {
   const response = await fetch(studio, {
@@ -171,8 +171,14 @@ export default {
       }
     }
     if (!Object.hasOwn(pages, pathname)) return new Response('Not found', { status: 404 });
-    return new Response(request.method === 'HEAD' ? null : pages[pathname], {
-      headers: { 'Content-Type': types[pathname] + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' }
+    const type = types[pathname];
+    const binary = type === 'image/png';
+    let body = null;
+    if (request.method === 'GET') {
+      body = binary ? Uint8Array.from(atob(pages[pathname]), character => character.charCodeAt(0)) : pages[pathname];
+    }
+    return new Response(body, {
+      headers: { 'Content-Type': binary ? type : type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' }
     });
   }
 };
