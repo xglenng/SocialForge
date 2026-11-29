@@ -130,6 +130,10 @@ export async function createCampaignStore(connectionString) {
         password_hash bytea NOT NULL
       )
     `);
+    await client.query(`ALTER TABLE socialforge_business_accounts
+      ADD COLUMN IF NOT EXISTS billing_pending boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS billing_checkout_id text,
+      ADD COLUMN IF NOT EXISTS billing_subscription_id text`);
     await client.query(`
       CREATE TABLE IF NOT EXISTS socialforge_business_invites (
         token_hash text PRIMARY KEY,
@@ -686,8 +690,23 @@ export async function createCampaignStore(connectionString) {
       }
     },
     async readBusiness(workspace) {
-      const result = await pool.query('SELECT profile FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
+      const result = await pool.query('SELECT profile, billing_pending FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
       return result.rows[0];
+    },
+    async updateSignupBilling(workspace, action) {
+      return lockedMedia(workspace, async client => {
+        const { rows: [account] } = await client.query(
+          'SELECT email, billing_pending, billing_checkout_id FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
+        if (!account) return null;
+        const result = await action(account);
+        if (result.subscription) {
+          await client.query(`UPDATE socialforge_business_accounts SET billing_pending = false,
+            billing_subscription_id = $2 WHERE workspace = $1`, [workspace, result.subscription]);
+        } else if (result.id) {
+          await client.query('UPDATE socialforge_business_accounts SET billing_checkout_id = $2 WHERE workspace = $1', [workspace, result.id]);
+        }
+        return result;
+      });
     },
     async readBusinessLogin(email) {
       const result = await pool.query("SELECT workspace, salt, password_hash FROM socialforge_business_accounts WHERE email = $1 UNION ALL SELECT 'maia', salt, password_hash FROM socialforge_maia_logins WHERE email = $1", [email]);
@@ -745,7 +764,7 @@ export async function createCampaignStore(connectionString) {
         WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now()`, [tokenHash, email]);
       return result.rows[0]?.target;
     },
-    async redeemInvite(tokenHash, email, workspace, profile, salt, hash) {
+    async redeemInvite(tokenHash, email, workspace, profile, salt, hash, billingPending = false) {
       const client = await pool.connect();
       const maia = workspace === 'maia';
       try {
@@ -763,7 +782,7 @@ export async function createCampaignStore(connectionString) {
           if (maia) {
             await client.query('INSERT INTO socialforge_maia_logins (email, salt, password_hash) VALUES ($1, $2, $3)', [email, salt, hash]);
           } else {
-            await client.query('INSERT INTO socialforge_business_accounts (workspace, email, profile, salt, password_hash) VALUES ($1, $2, $3, $4, $5)', [workspace, email, profile, salt, hash]);
+            await client.query('INSERT INTO socialforge_business_accounts (workspace, email, profile, salt, password_hash, billing_pending) VALUES ($1, $2, $3, $4, $5, $6)', [workspace, email, profile, salt, hash, billingPending]);
           }
         }
         await client.query('COMMIT');

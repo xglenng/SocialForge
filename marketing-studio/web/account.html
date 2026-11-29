@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=account-menu">
-<script src="/account.js?v=profile-wizard" defer></script>
+<link rel="stylesheet" href="/styles.css?v=signup-checkout">
+<script src="/account.js?v=signup-checkout" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -30,7 +30,16 @@
       <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
       <button class="primary" type="submit">Send email</button>
     </form>
-    <div class="workspace-links"><a href="/account">Back to sign in</a></div>
+    <div class="workspace-links"><a href="/account">Back to sign in</a><a id="signup-forgot" href="/account?forgot=1" hidden>Forgot password?</a><a id="forgot-signup" href="/account?signup=1" hidden>Create a business account</a></div>
+  </section>
+  <section class="account-card" id="billing-panel" hidden>
+    <h1>Set up billing</h1>
+    <p>Review your subscription price and billing terms in Stripe Checkout.</p>
+    <form id="billing-form" class="form-stack">
+      <label id="billing-offer" hidden>Offer code <input name="code" maxlength="30" autocomplete="off" autocapitalize="characters"></label>
+      <button class="primary" type="submit">Continue to secure checkout</button>
+    </form>
+    <div class="workspace-links"><a href="/account">Switch account</a></div>
   </section>
   <section class="account-card" id="reset-panel" hidden>
     <h1>Choose a new password</h1>

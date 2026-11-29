@@ -2,6 +2,25 @@ const el = id => document.getElementById(id);
 const status = el('account-status');
 const query = new URLSearchParams(location.search);
 const fragment = new URLSearchParams(location.hash.slice(1));
+const billingStep = query.get('billing');
+for (const field of document.querySelectorAll('input[type="password"]')) {
+  const wrapper = document.createElement('span');
+  wrapper.className = 'password-field';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'password-toggle';
+  const label = field.parentElement.firstChild.textContent.trim();
+  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path d="m4 4 16 16" class="password-slash"/></svg>';
+  button.setAttribute('aria-label', 'Show ' + label.toLowerCase());
+  field.before(wrapper);
+  wrapper.append(field, button);
+  button.addEventListener('click', () => {
+    const visible = field.type === 'password';
+    field.type = visible ? 'text' : 'password';
+    button.classList.toggle('password-visible', visible);
+    button.setAttribute('aria-label', (visible ? 'Hide ' : 'Show ') + label.toLowerCase());
+  });
+}
 const inviteToken = fragment.get('invite');
 const resetToken = fragment.get('reset');
 const isSignupInvite = fragment.get('signup') === '1';
@@ -113,7 +132,22 @@ el('reset-form').addEventListener('submit', event => {
   });
 });
 
-if (resetToken) {
+if (billingStep) {
+  el('billing-panel').hidden = false;
+  const form = el('billing-form');
+  const checkout = data => {
+    if (data.completed) openWorkspace();
+    else if (data.url) location.assign(data.url);
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    send(form, '/api/billing/signup', 'POST', userValues(form), checkout);
+  });
+  request('/api/billing/signup').then(config => {
+    el('billing-offer').hidden = !config.promoEnabled;
+    if (billingStep === 'complete') send(form, '/api/billing/signup', 'POST', { verifyOnly: true }, checkout);
+  }).catch(error => { status.textContent = error.message; });
+} else if (resetToken) {
   el('reset-panel').hidden = false;
 } else if (inviteToken) {
   el('onboarding').hidden = false;
@@ -142,6 +176,8 @@ if (resetToken) {
   if (wizard) showProfileStep(0);
 } else if (isSignup || isForgot) {
   el('account-link-panel').hidden = false;
+  el('signup-forgot').hidden = !isSignup;
+  el('forgot-signup').hidden = !isForgot;
   el('account-link-heading').textContent = isSignup ? 'Create a business account' : 'Reset your password';
   el('account-link-instructions').textContent = isSignup ? 'Enter your email to get a link to set up your business workspace.'
     : 'Enter the email you use to sign in.';

@@ -175,3 +175,10 @@
 .overview-channel-counts svg{width:16px;height:16px}
 @media(max-width:730px){.idea-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:490px){.idea-grid{grid-template-columns:1fr}.overview-metrics{gap:6px}.overview-metrics div{padding:8px}}
+
+.password-field{position:relative;display:block}
+.password-field input{padding-inline-end:44px}
+.password-toggle{display:grid;place-items:center;position:absolute;inset-block:0;inset-inline-end:0;width:42px;padding:0;border:0;background:transparent;color:var(--muted);border-radius:7px}
+.password-toggle svg{width:20px;height:20px}
+.password-slash{visibility:hidden}
+.password-visible .password-slash{visibility:visible}

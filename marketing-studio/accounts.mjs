@@ -349,7 +349,7 @@ export function createAccounts(store, username, password, localSetup = false, em
     const hash = await derive(input.password, salt, 64);
     const nextWorkspace = target === 'maia' ? maiaWorkspace : 'biz-' + randomUUID();
     try {
-      if (!await store.redeemInvite(tokenHash, email, nextWorkspace, profile, salt, hash)) {
+      if (!await store.redeemInvite(tokenHash, email, nextWorkspace, profile, salt, hash, target === 'signup' && emailConfig.billingEnabled)) {
         return respond(response, 409, { error: 'This invitation is no longer available.' });
       }
     } catch (error) {

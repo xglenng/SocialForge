@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
 import { createCampaignStore, respond } from './campaign-store.mjs';
+import { createSignupBilling } from './signup-billing.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
 import { createTikTok } from './tiktok.mjs';
 import { createFacebook } from './facebook.mjs';
@@ -17,7 +18,8 @@ if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSW
 
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
-const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
+const signupBilling = createSignupBilling(campaignStore, process.env);
+const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, billingEnabled: signupBilling.enabled, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
 
 const instagram = createInstagram(campaignStore, {
   appId: INSTAGRAM_APP_ID, appSecret: INSTAGRAM_APP_SECRET, callbackUrl: INSTAGRAM_REDIRECT_URL,
@@ -61,6 +63,15 @@ createServer(async (request, response) => {
     if (accountAction) return await accounts.accountLink(request, response, origin.origin, accountAction);
 
     const workspace = await accounts.identify(request);
+    if (url.pathname === '/api/billing/signup') return await signupBilling.handle(request, response, origin.origin, workspace);
+    if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
+        !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname) &&
+        !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
+      if (['/', '/connections'].includes(url.pathname)) {
+        return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
+      }
+      return respond(response, 402, { error: 'Complete billing setup to open your workspace.' });
+    }
     if (url.pathname === '/api/session') return await accounts.session(request, response, origin.origin, workspace);
     if (url.pathname === '/api/setup') return await accounts.setup(request, response, origin.origin);
     if (url.pathname === '/api/business-invites' || url.pathname === '/api/business-invites/accept') {
