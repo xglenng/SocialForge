@@ -182,3 +182,21 @@
 .password-toggle svg{width:20px;height:20px}
 .password-slash{visibility:hidden}
 .password-visible .password-slash{visibility:visible}
+
+html:has(body.account-page),body.account-page{overflow-x:clip}
+.account-shell{width:100%;min-width:0;padding-inline:clamp(12px,4vw,18px)}
+.account-card{min-width:0;overflow-wrap:anywhere}
+.account-card .form-stack,.account-card .form-stack label{grid-template-columns:minmax(0,1fr)}
+.account-card .form-stack :is(input,textarea,select){font-size:16px}
+.account-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0 0;font-size:.9rem}
+.forgot-password{justify-self:start;padding-block:4px;font-size:.9rem}
+.signup-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}
+.password-group{display:grid;gap:5px;min-width:0}
+.password-field{min-width:0}
+.password-toggle{width:44px;min-height:44px}
+.password-field input{min-height:44px;padding-inline-end:46px}
+@media(max-width:480px){
+  .account-shell{padding-block:24px}
+  .account-card{padding:clamp(14px,5vw,24px)}
+  #login-form>.primary,.signup-action{width:100%;min-height:44px}
+}

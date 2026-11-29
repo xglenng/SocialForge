@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=signup-checkout">
-<script src="/account.js?v=signup-checkout" defer></script>
+<link rel="stylesheet" href="/styles.css?v=mobile-login">
+<script src="/account.js?v=mobile-login" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -19,9 +19,10 @@
     <form id="login-form" class="form-stack">
       <label>Email or username<input name="username" autocomplete="username" autocapitalize="none" required></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <a class="forgot-password" href="/account?forgot=1">Forgot password?</a>
       <button class="primary" type="submit">Sign in</button>
     </form>
-    <div class="workspace-links"><a href="/account?signup=1">Create a business account</a><a href="/account?forgot=1">Forgot password?</a></div>
+    <div class="account-links"><a class="secondary signup-action" href="/account?signup=1">Create a business account</a></div>
   </section>
   <section class="account-card" id="account-link-panel" hidden>
     <h1 id="account-link-heading"></h1>
@@ -30,7 +31,7 @@
       <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
       <button class="primary" type="submit">Send email</button>
     </form>
-    <div class="workspace-links"><a href="/account">Back to sign in</a><a id="signup-forgot" href="/account?forgot=1" hidden>Forgot password?</a><a id="forgot-signup" href="/account?signup=1" hidden>Create a business account</a></div>
+    <div class="account-links"><a href="/account">Back to sign in</a><a id="signup-forgot" href="/account?forgot=1" hidden>Forgot password?</a><a id="forgot-signup" href="/account?signup=1" hidden>Create a business account</a></div>
   </section>
   <section class="account-card" id="billing-panel" hidden>
     <h1>Set up billing</h1>
@@ -39,7 +40,7 @@
       <label id="billing-offer" hidden>Offer code <input name="code" maxlength="30" autocomplete="off" autocapitalize="characters"></label>
       <button class="primary" type="submit">Continue to secure checkout</button>
     </form>
-    <div class="workspace-links"><a href="/account">Switch account</a></div>
+    <div class="account-links"><a href="/account">Switch account</a></div>
   </section>
   <section class="account-card" id="reset-panel" hidden>
     <h1>Choose a new password</h1>
@@ -49,7 +50,7 @@
       <label>Confirm password<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
       <button class="primary" type="submit">Save new password</button>
     </form>
-    <div class="workspace-links"><a href="/account?forgot=1">Request a new reset link</a><a href="/account">Back to sign in</a></div>
+    <div class="account-links"><a href="/account?forgot=1">Request a new reset link</a><a href="/account">Back to sign in</a></div>
   </section>
   <section class="account-card" id="first-account" hidden>
     <h1>Create your login</h1>

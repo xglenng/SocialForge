@@ -9,11 +9,20 @@ for (const field of document.querySelectorAll('input[type="password"]')) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'password-toggle';
-  const label = field.parentElement.firstChild.textContent.trim();
-  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path d="m4 4 16 16" class="password-slash"/></svg>';
+  const container = field.parentElement;
+  const label = container.firstChild.textContent.trim();
+  const caption = document.createElement('label');
+  field.id = field.form.id + '-' + field.name;
+  caption.htmlFor = field.id;
+  caption.textContent = label;
+  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12c2.2-4 5.8-6 10-6s7.8 2 10 6c-2.2 4-5.8 6-10 6s-7.8-2-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path d="m4 4 16 16" class="password-slash"/></svg>';
   button.setAttribute('aria-label', 'Show ' + label.toLowerCase());
-  field.before(wrapper);
+  const fieldGroup = document.createElement('div');
+  fieldGroup.className = 'password-group';
+  for (const { name, value } of container.attributes) fieldGroup.setAttribute(name, value);
+  fieldGroup.append(caption, wrapper, ...container.querySelectorAll('small'));
   wrapper.append(field, button);
+  container.replaceWith(fieldGroup);
   button.addEventListener('click', () => {
     const visible = field.type === 'password';
     field.type = visible ? 'text' : 'password';
