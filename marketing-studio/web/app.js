@@ -1,6 +1,8 @@
 import { canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js';
 
 const icons = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
@@ -114,7 +116,7 @@ const isBundled = index => campaign.bundles?.[index] === true;
 const channelLabel = index => isBundled(index) ? 'Instagram + Facebook' : draftLabel(assets[index]);
 const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset,index}) => {
   const channelMatches = filter === 'all' || asset[1] === filter || (isBundled(index) && ['instagram', 'facebook'].includes(filter));
-  if (!channelMatches || view !== 'library' || display !== 'list') return channelMatches;
+  if (!channelMatches || view !== 'library' || display === 'calendar') return channelMatches;
   const attached = campaign.media?.[index]?.format;
   const format = asset[6] === 'story' ? 'story' : asset[1] === 'email' ? 'email' :
     attached === 'photo' ? 'image' : attached || (asset[6] === 'graphic' ? 'image' : asset[6]) ||
@@ -247,15 +249,34 @@ function render() {
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
   el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).filter(([key]) => key !== 'social').map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
-  el('library-filters').hidden = view !== 'library' || display !== 'list';
+  el('grid-view').hidden = view !== 'library';
+  el('content').classList.toggle('library-gallery', display === 'grid');
+  el('library-filters').hidden = view !== 'library' || display === 'calendar';
   el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : !items().length ? '<p class="empty-state">No drafts match these filters.</p>' : items().map(({asset,index}) => {
     const [,channel,title] = asset;
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
+    if (display === 'grid') return renderGalleryCard(asset, index, pick);
     return '<div class="row"><div class="row-title">' + pick + '<span class="channel-icon ' + channel + '">' + icon(channel) +
       '</span><div><strong>' + safe(title) + '</strong><small>' + channelLabel(index) + '</small></div></div><div class="date">' +
       safe(formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
       '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>';
   }).join('');
+}
+
+function renderGalleryCard(asset, index, pick) {
+  const [, channel, title] = asset;
+  const media = campaign.media?.[index];
+  const url = media?.ids?.length ? '/api/media/' + safe(media.ids[0]) : '';
+  const artwork = !url ? '<span class="gallery-placeholder">' + icon(channel) + '<span>' + safe(channelLabel(index)) + '</span></span>'
+    : media.format === 'reel'
+      ? '<video muted playsinline preload="metadata" src="' + url + '" aria-hidden="true"></video><span class="gallery-media-label">Video</span>'
+      : '<img src="' + url + '" alt="" loading="lazy">' +
+        (media.format === 'carousel' ? '<span class="gallery-media-label">' + media.ids.length + ' slides</span>' : '');
+  return '<article class="gallery-card"><div class="gallery-art">' + artwork +
+    '<button type="button" class="gallery-open" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '"></button>' +
+    (pick ? '<div class="gallery-select">' + pick + '</div>' : '') + '</div>' +
+    '<div class="gallery-copy"><strong>' + safe(title) + '</strong><small>' + safe(channelLabel(index)) + ' · ' + safe(formatDate(asset,index)) + '</small>' +
+    '<span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span></div></article>';
 }
 
 function renderCalendar() {
@@ -273,8 +294,12 @@ function renderCalendar() {
       '<button class="' + channel + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + statusLabel(index)) + '">' + safe(title) + '</button>').join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
+  const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index}) =>
+    '<div class="agenda-row"><div><strong>' + safe(asset[2]) + '</strong><small>' + safe(formatDate(asset,index)) + ' · ' +
+      safe(channelLabel(index)) + '</small></div><button class="preview-button" data-asset="' + index +
+      '" aria-label="Preview ' + safe(asset[2]) + '">Preview</button></div>').join('');
   return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button></div>' +
-    '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div>';
+    '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div><div class="calendar-agenda">' + (agenda || '<p class="empty-state">No drafts this month.</p>') + '</div>';
 }
 function preview(index) {
   if (!assets[index]) return;
@@ -460,6 +485,21 @@ createForm.addEventListener('submit', async event => {
   }
 });
 
+function setWorkspaceMenu(open) {
+  el('workspace-more').setAttribute('aria-expanded', String(open));
+  el('workspace-links').classList.toggle('mobile-menu-open', open);
+}
+el('workspace-more').addEventListener('click', () => setWorkspaceMenu(el('workspace-more').getAttribute('aria-expanded') !== 'true'));
+document.addEventListener('click', event => {
+  if (!event.target.closest('#workspace-more, #workspace-links')) setWorkspaceMenu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && el('workspace-more').getAttribute('aria-expanded') === 'true') {
+    setWorkspaceMenu(false);
+    el('workspace-more').focus();
+  }
+});
+
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
@@ -472,7 +512,8 @@ document.addEventListener('click', async event => {
     el('image-preview').showModal();
   } else if (button.dataset.view) {
     view = button.dataset.view;
-    display = view === 'calendar' ? 'calendar' : 'list';
+    display = view === 'calendar' ? 'calendar' : view === 'library' ? 'grid' : 'list';
+    setWorkspaceMenu(false);
     filter = 'all';
     selectedItems.clear();
     render();
@@ -569,7 +610,10 @@ document.addEventListener('click', async event => {
     }
   }
 });
-el('preview').addEventListener('close', () => document.querySelector('[data-asset="' + activeAsset + '"]')?.focus());
+el('preview').addEventListener('close', () => {
+  const triggers = document.querySelectorAll('[data-asset="' + activeAsset + '"]');
+  Array.from(triggers).find(trigger => trigger.getClientRects().length)?.focus();
+});
 function exportCalendar() {
   const escape = value => value.replaceAll('\\', '\\\\').replaceAll(';', '\\;').replaceAll(',', '\\,').replaceAll('\n', '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
@@ -745,7 +789,7 @@ let libraryLoading = false;
 
 function updateMediaTools() {
   const shared = storageMode === 'shared';
-  const canSelect = display === 'list' && ['shared', 'browser'].includes(storageMode);
+  const canSelect = display !== 'calendar' && ['shared', 'browser'].includes(storageMode);
   const visible = canSelect ? items() : [];
   const selectedCount = visible.filter(({ index }) => selectedItems.has(index)).length;
   const selectAll = el('select-all');

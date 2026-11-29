@@ -11,6 +11,37 @@ const isMaiaInvite = fragment.get('workspace') === 'maia';
 const isProfile = query.get('setup') === 'maia' || query.get('profile') === '1';
 const isInvite = !inviteToken && query.get('invite') === '1';
 const profileForm = el('profile-form');
+const profileSteps = [...profileForm.querySelectorAll('[data-profile-step]')];
+const wizard = Boolean(inviteToken && !isMaiaInvite);
+let profileStep = 0;
+
+function showProfileStep(index, focus = false) {
+  profileStep = index;
+  const stepTitle = ['Tell us about your business', 'Shape your campaign'][index];
+  el('onboarding').querySelector('h1').textContent = stepTitle;
+  el('profile-progress').hidden = false;
+  el('profile-progress').textContent = 'Step ' + (index + 1) + ' of ' + profileSteps.length;
+  el('profile-step-actions').hidden = false;
+  el('profile-previous').hidden = index === 0;
+  el('profile-next').hidden = index === profileSteps.length - 1;
+  profileSteps.forEach((step, position) => { step.hidden = position !== index; });
+  for (const id of ['invite-email-field', 'maia-password', 'invite-confirmation-field']) {
+    el(id).hidden = index === 0;
+    el(id).querySelector('input').disabled = index === 0;
+  }
+  profileForm.querySelector('button[type=submit]').hidden = index === 0;
+  if (focus) profileSteps[index].querySelector('input,textarea').focus();
+}
+
+function nextProfileStep() {
+  for (const field of profileSteps[profileStep].querySelectorAll('input,textarea')) {
+    if (!field.reportValidity()) return;
+  }
+  showProfileStep(profileStep + 1, true);
+}
+el('profile-next').addEventListener('click', nextProfileStep);
+el('profile-previous').addEventListener('click', () => showProfileStep(profileStep - 1, true));
+
 
 async function request(path, options) {
   const response = await fetch(path, { cache: 'no-store', ...options });
@@ -108,6 +139,7 @@ if (resetToken) {
   const submit = profileForm.querySelector('button[type=submit]');
   submit.textContent = isSignupInvite ? 'Create account' : 'Accept invite';
   submit.disabled = false;
+  if (wizard) showProfileStep(0);
 } else if (isSignup || isForgot) {
   el('account-link-panel').hidden = false;
   el('account-link-heading').textContent = isSignup ? 'Create a business account' : 'Reset your password';
@@ -123,7 +155,9 @@ if (resetToken) {
   el('onboarding').hidden = false;
   request('/api/business').then(data => {
     if (!data) return;
-    for (const [key, value] of Object.entries(data.profile)) profileForm.elements[key].value = value;
+    for (const [key, value] of Object.entries(data.profile)) {
+      if (profileForm.elements[key]) profileForm.elements[key].value = value;
+    }
     el('maia-password').hidden = data.configured;
     profileForm.elements.password.disabled = data.configured;
     profileForm.elements.password.required = !data.configured;
@@ -166,6 +200,10 @@ el('copy-invite').addEventListener('click', async () => {
 
 profileForm.addEventListener('submit', event => {
   event.preventDefault();
+  if (wizard && profileStep === 0) {
+    nextProfileStep();
+    return;
+  }
   const { email, password, confirmation, ...profile } = userValues(profileForm);
   if (inviteToken && password !== confirmation) {
     status.textContent = 'The passwords must match.';

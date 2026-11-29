@@ -7,19 +7,20 @@
 <title>SocialForge · Marketing Studio</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="styles.css?v=create-content">
-<script type="module" src="app.js?v=create-content"></script>
+<link rel="stylesheet" href="styles.css?v=responsive-studio">
+<script type="module" src="app.js?v=responsive-studio"></script>
 </head>
 <body>
 <aside class="sidebar">
   <div class="brand"><img class="brand-mark" src="/socialforge-icon.svg" alt="" width="39" height="39"><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
   <div class="workspace"><span class="workspace-icon">E</span><span><strong>Embellished Studios</strong><small id="workspace-detail">St. George, Utah</small></span></div>
   <div class="nav-label">WORKSPACE</div>
-  <button type="button" class="primary create-post-action" id="create-post" disabled>+ Create post</button>
-  <nav aria-label="Workspace">
-    <button data-view="overview" class="active"><span data-icon="grid"></span>Overview</button>
-    <button data-view="calendar"><span data-icon="calendar"></span>Content calendar</button>
-    <button data-view="library"><span data-icon="layers"></span>Content library</button>
+  <nav class="workspace-nav" aria-label="Workspace">
+    <button type="button" class="primary create-post-action" id="create-post" disabled><span data-icon="plus"></span><span>Create post</span></button>
+    <button data-view="overview" class="active"><span data-icon="grid"></span><span>Overview</span></button>
+    <button data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></button>
+    <button data-view="library"><span data-icon="layers"></span><span>Library</span></button>
+    <button type="button" id="workspace-more" aria-expanded="false" aria-controls="workspace-links"><span data-icon="more"></span><span>More</span></button>
   </nav>
   <div class="workspace-links" id="workspace-links" hidden><a id="business-profile" href="/account?profile=1">Maia profile</a><a href="/connections">Connections</a><a id="invite-business" href="/account?invite=1" hidden>Invite business</a><button type="button" class="secondary" id="sign-out">Sign out</button></div>
   <div class="sidebar-footer"><span class="avatar">ES</span><span><strong>Embellished Studios</strong><small>Private workspace</small></span></div>
@@ -49,7 +50,7 @@
   <div class="section-heading"><div><div class="eyebrow"><span></span> <span id="campaign-kicker">YOUR CAMPAIGN</span></div><h2 id="campaign-title">December campaign</h2><p id="campaign-subtitle">Embellished Studios · Tattoos, piercings &amp; education</p></div><div class="campaign-actions"><button id="export" class="secondary">Export calendar</button><button id="schedule" class="secondary"><span data-icon="calendar"></span> Plan all</button></div></div>
   <div class="stats" id="stats"></div>
   <div class="content-panel">
-    <div class="panel-header"><div><h3 id="panel-title">Campaign content</h3><p id="panel-description">Preview and schedule your generated assets.</p></div><div class="view-toggle" aria-label="Content display"><button data-display="list" aria-label="List view" title="List view"><span data-icon="list"></span></button><button data-display="calendar" aria-label="Calendar view" title="Calendar view"><span data-icon="calendar"></span></button></div></div>
+    <div class="panel-header"><div><h3 id="panel-title">Campaign content</h3><p id="panel-description">Preview and schedule your generated assets.</p></div><div class="view-toggle" aria-label="Content display"><button id="grid-view" data-display="grid" aria-label="Gallery view" title="Gallery view" hidden><span data-icon="grid"></span></button><button data-display="list" aria-label="List view" title="List view"><span data-icon="list"></span></button><button data-display="calendar" aria-label="Calendar view" title="Calendar view"><span data-icon="calendar"></span></button></div></div>
     <div class="filters" id="filters" aria-label="Filter by channel"></div>
     <div class="media-tools" id="media-tools" hidden>
       <label id="select-all-label" class="select-all"><input type="checkbox" id="select-all" class="row-selection"> <span id="select-all-text">Select all posts</span></label>

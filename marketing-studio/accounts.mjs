@@ -32,6 +32,10 @@ function validatedProfile(input) {
     if (typeof value !== 'string' || !value.trim() || value.length > 500) return null;
     profile[key] = value.trim();
   }
+  if (input?.themes !== undefined) {
+    if (typeof input.themes !== 'string' || input.themes.length > 500) return null;
+    if (input.themes.trim()) profile.themes = input.themes.trim();
+  }
   for (const key of ['website', 'ctaUrl']) {
     try {
       const url = new URL(profile[key]);

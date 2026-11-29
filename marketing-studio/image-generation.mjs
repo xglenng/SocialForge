@@ -21,6 +21,7 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
     'Use the creative brief and business context below. Avoid fake product screenshots, customer likenesses, testimonials, pricing, and fabricated logos.',
     'Keep the composition legible at phone size. Avoid text and watermarks unless the creative brief explicitly asks for short display text.',
     'Business, offer, audience, and voice: ' + brand,
+    profile?.themes ? 'Recurring brand topics for inspiration (use only when relevant to this draft): ' + profile.themes : '',
     'Draft headline: ' + title,
     'Draft caption for context (do not print it): ' + copy,
     details ? 'Storyboard for context (do not print it): ' + details : '',

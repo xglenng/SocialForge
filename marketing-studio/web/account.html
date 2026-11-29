@@ -6,8 +6,8 @@
 <title>SocialForge · Account</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="/styles.css?v=business-invites">
-<script src="/account.js?v=self-service" defer></script>
+<link rel="stylesheet" href="/styles.css?v=profile-wizard">
+<script src="/account.js?v=profile-wizard" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -70,24 +70,34 @@
     <a id="profile-back" href="/">Back to workspace</a>
     <h1>Business profile</h1>
     <p>SocialForge uses this profile to write campaigns. Use public business information and leave out customer details.</p>
+    <p class="wizard-progress" id="profile-progress" role="status" hidden></p>
     <form id="profile-form" class="form-stack">
       <label id="invite-email-field" hidden>Invited email address<input name="email" type="email" maxlength="254" autocomplete="username" disabled></label>
       <div class="form-stack" id="business-fields">
+      <div class="form-stack profile-step" data-profile-step="0">
       <div class="form-grid">
         <label>Business name<input name="name" maxlength="500" required></label>
         <label>Website<input name="website" type="url" maxlength="500" required></label>
       </div>
       <label>What you offer<textarea name="offer" maxlength="500" required></textarea></label>
       <label>Target audience<textarea name="audience" maxlength="500" required></textarea></label>
+      </div>
+      <div class="form-stack profile-step" data-profile-step="1">
       <label>Marketing goal<textarea name="goal" maxlength="500" required></textarea></label>
       <label>Brand voice<textarea name="voice" maxlength="500" required></textarea></label>
+      <label>Content themes <span class="date">Optional</span><textarea name="themes" maxlength="500" rows="3" placeholder="Product demos, common questions, behind the scenes"></textarea><small>Tell SocialForge which topics to revisit when creating AI posts and images.</small></label>
       <div class="form-grid">
         <label>Call to action<input name="cta" maxlength="500" required></label>
         <label>Call-to-action link<input name="ctaUrl" type="url" maxlength="500" required></label>
       </div>
       </div>
+      </div>
       <label id="maia-password">Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
       <label id="invite-confirmation-field" hidden>Confirm password<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" disabled></label>
+      <div class="draft-actions" id="profile-step-actions" hidden>
+        <button class="secondary" type="button" id="profile-previous" hidden>Back</button>
+        <button class="primary" type="button" id="profile-next">Continue</button>
+      </div>
       <button class="primary" type="submit" disabled>Save business profile</button>
     </form>
   </section>
