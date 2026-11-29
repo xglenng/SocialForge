@@ -34,8 +34,7 @@ const createFormats = {
   story: { label:'Instagram Story', hint:'A short update or interactive idea', channel:'instagram', format:'story' },
   bundle: { label:'Instagram + Facebook', hint:'One organic draft for both channels', channel:'instagram', format:'graphic', bundle:true },
   facebook: { label:'Facebook Page post', hint:'An organic Page update', channel:'facebook', format:'graphic' },
-  tiktok: { label:'TikTok video', hint:'A vertical video concept', channel:'tiktok', format:'reel' },
-  email: { label:'Email campaign', hint:'An email draft for your audience', channel:'email', format:'email' }
+  tiktok: { label:'TikTok video', hint:'A vertical video concept', channel:'tiktok', format:'reel' }
 };
 const studioAssets = [
   [2, 'instagram', 'From reference to fine-line tattoo', 'A few images, a placement idea, and a note about what draws you to the design are enough to start the conversation.', 'Show approved references, a sketch, and a finished piece with permission. End on the tattoo request link.', 'tattoo'],
@@ -248,7 +247,7 @@ function render() {
   el('export').disabled = !campaign.scheduled.length;
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
-  el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).filter(([key]) => key !== 'social').map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
+  el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).filter(([key]) => ['instagram','facebook','tiktok'].includes(key)).map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
   el('grid-view').hidden = view !== 'library';
   el('content').classList.toggle('library-gallery', display === 'grid');
   el('library-filters').hidden = view !== 'library' || display === 'calendar';
