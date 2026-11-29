@@ -1,10 +1,13 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const base = new URL('../', import.meta.url);
 const entry = await readFile(new URL('worker/index.js', base), 'utf8');
 const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/connections': 'connections.html', '/connections.js': 'connections.js' };
+for (const file of await readdir(new URL('web/idea-previews/', base))) {
+  if (/^[a-z-]+\.jpg$/.test(file)) paths['/idea-previews/' + file] = 'idea-previews/' + file;
+}
 const pages = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([path, file]) => [
-  path, await readFile(new URL('web/' + file, base), file.endsWith('.png') ? 'base64' : 'utf8')
+  path, await readFile(new URL('web/' + file, base), /\.(png|jpg)$/.test(file) ? 'base64' : 'utf8')
 ])));
 await mkdir(new URL('dist/server/', base), { recursive: true });
 await writeFile(new URL('dist/server/index.js', base), 'const pages = ' + JSON.stringify(pages) + ';\n' + entry);

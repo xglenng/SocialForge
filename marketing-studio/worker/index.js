@@ -214,8 +214,8 @@ export default {
       }
     }
     if (!Object.hasOwn(pages, pathname)) return new Response('Not found', { status: 404 });
-    const type = types[pathname];
-    const binary = type === 'image/png';
+    const type = types[pathname] ?? (pathname.startsWith('/idea-previews/') ? 'image/jpeg' : 'application/octet-stream');
+    const binary = type.startsWith('image/') && type !== 'image/svg+xml';
     let body = null;
     if (request.method === 'GET') {
       body = binary ? Uint8Array.from(atob(pages[pathname]), character => character.charCodeAt(0)) : pages[pathname];

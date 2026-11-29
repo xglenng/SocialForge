@@ -222,20 +222,25 @@ function announce(message) {
   toastTimer = setTimeout(() => el('toast').textContent = '', 3600);
 }
 const ideaTemplates = [
-  { format: 'reel', title: 'Show the process', hook: 'Ever wondered how it works? Here’s a quick look behind the scenes.',
+  { format: 'reel', title: 'Show the process', preview: ['process', 'A florist trimming greenery'], hook: 'Ever wondered how it works? Here’s a quick look behind the scenes.',
     direction: 'Open on the end result, show three short steps, then close with the next step.' },
-  { format: 'carousel', title: 'Three things to know', hook: 'Start here if you’re weighing your options. Save this for later.',
+  { format: 'carousel', title: 'Three things to know', preview: ['tips', 'Three numbered flower-care carousel slides'], hook: 'Start here if you’re weighing your options. Save this for later.',
     direction: 'Use one slide per tip. Start with a question and end with a concrete action.' },
-  { format: 'photo', title: 'Before and after', hook: 'Here’s what changed and how we got there.',
+  { format: 'photo', title: 'Before and after', preview: ['before-after', 'The same living room before and after tidying'], hook: 'Here’s what changed and how we got there.',
     direction: 'Show a real comparison using approved visuals. Explain the change without promising identical results.' },
-  { format: 'carousel', title: 'Answer a common question', hook: 'We hear this question a lot. Here’s what to consider before you decide.',
+  { format: 'carousel', title: 'Answer a common question', preview: ['faq', 'A question mark framed by flowers'], hook: 'We hear this question a lot. Here’s what to consider before you decide.',
     direction: 'Put a real customer question on the cover, then give a short answer and an example.' },
-  { format: 'reel', title: 'A day behind the scenes', hook: 'Come along for a quick look at what goes into the work.',
+  { format: 'reel', title: 'A day behind the scenes', preview: ['behind-scenes', 'A coffee shop owner pouring a cappuccino'], hook: 'Come along for a quick look at what goes into the work.',
     direction: 'Capture three candid moments from a real workday. Keep customer details private.' },
-  { format: 'photo', title: 'Customer spotlight', hook: 'A closer look at a recent project and what mattered most to the customer.',
+  { format: 'photo', title: 'Customer spotlight', preview: ['spotlight', 'A smiling salon customer'], hook: 'A closer look at a recent project and what mattered most to the customer.',
     direction: 'Use an approved customer image or quote. Add details from a real project with permission.' }
 ];
 const ideaFormatNames = { photo: 'Image', carousel: 'Carousel', reel: 'Reel' };
+const maiaIdeaPreviews = [
+  ['maia-inquiry', 'Maia’s demo chat handling a studio inquiry'],
+  ['maia-calendar', 'Maia’s demo appointment calendar'],
+  ['maia-draft', 'Maia’s demo reply draft']
+];
 let dashboardIdeas = [];
 
 function renderDashboard() {
@@ -256,7 +261,11 @@ function renderDashboard() {
       hook: 'Getting started? Here are three things to know before taking the next step.' },
     { ...ideaTemplates[3], format: 'photo', title: topics[2] ? 'Ask us about ' + topics[2] : 'A common question about ' + business(),
       hook: 'Thinking about working with ' + business() + '? Let’s answer a common question.' }
-  ].map(idea => ({ ...idea, direction: 'Topic: ' + idea.title + '\n' + idea.direction }));
+  ].map((idea, index) => ({
+    ...idea,
+    preview: workspace === 'maia' ? maiaIdeaPreviews[index] : idea.preview,
+    direction: 'Topic: ' + idea.title + '\n' + idea.direction
+  }));
   const format = el('template-format').value;
   const templates = ideaTemplates.filter(idea => format === 'all' || idea.format === format);
   dashboardIdeas = [...personalized, ...templates].map(idea => ({
@@ -266,8 +275,10 @@ function renderDashboard() {
     details: idea.direction + '\n\n' + context
   }));
   function card(idea, index) {
-    return '<article class="idea-card"><div class="idea-visual idea-' + idea.format + '">' +
-      icon({ photo: 'grid', carousel: 'layers', reel: 'video' }[idea.format]) + '<span>' + ideaFormatNames[idea.format] +
+    const [preview, description] = idea.preview;
+    return '<article class="idea-card"><div class="idea-visual' + (preview.startsWith('maia-') ? ' idea-demo' : '') + '">' +
+      '<img src="/idea-previews/' + preview + '.jpg" alt="' + safe(description) + '" loading="lazy" decoding="async">' +
+      '<span class="idea-format">' + ideaFormatNames[idea.format] + ' example' +
       '</span></div><div class="idea-copy"><h3>' + safe(idea.title) + '</h3><p>' + safe(idea.hook) +
       '</p><button type="button" class="secondary" data-idea="' + index + '">Use template</button></div></article>';
   }

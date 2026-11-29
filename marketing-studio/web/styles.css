@@ -156,11 +156,11 @@
 .overview-panel>p{margin:7px 0 14px;color:var(--muted);font-size:.9rem}
 .idea-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
 .idea-card{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.idea-visual{display:flex;justify-content:space-between;align-items:flex-end;min-height:66px;padding:12px;color:#e7f6ec;background:#285441}
-.idea-visual svg{width:28px;height:28px}
-.idea-visual span{font-weight:700;font-size:.8rem}
-.idea-carousel{background:#664f28;color:#fff0cf}
-.idea-photo{background:#39575d;color:#e9fbff}
+.idea-visual{position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--soft)}
+.idea-visual img{display:block;width:100%;height:100%;object-fit:cover}
+.idea-visual.idea-demo{background:linear-gradient(135deg,#30252a,#151b17);padding:8px 12px 0}
+.idea-demo img{object-fit:contain;object-position:center}
+.idea-format{position:absolute;left:9px;bottom:9px;border-radius:99px;background:#111c17eb;color:#fff;padding:4px 9px;font-weight:700;font-size:.75rem}
 .idea-copy{display:flex;flex:1;flex-direction:column;gap:8px;padding:12px;overflow-wrap:anywhere}
 .idea-copy h3,.idea-copy p{margin:0}
 .idea-copy h3{font-size:1rem}
