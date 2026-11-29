@@ -146,6 +146,7 @@ function updateControls() {
     generationUsage?.campaignsRemaining === 0 || Boolean(generationUsage?.campaignPending);
   el('retry-campaign-media').disabled = blocked;
   el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
+  el('overview-dashboard').querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
   for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date']) {
     const button = el(id);
@@ -220,8 +221,74 @@ function announce(message) {
   el('toast').textContent = message;
   toastTimer = setTimeout(() => el('toast').textContent = '', 3600);
 }
+const ideaTemplates = [
+  { format: 'reel', title: 'Show the process', hook: 'Ever wondered how it works? Here’s a quick look behind the scenes.',
+    direction: 'Open on the end result, show three short steps, then close with the next step.' },
+  { format: 'carousel', title: 'Three things to know', hook: 'Start here if you’re weighing your options. Save this for later.',
+    direction: 'Use one slide per tip. Start with a question and end with a concrete action.' },
+  { format: 'photo', title: 'Before and after', hook: 'Here’s what changed and how we got there.',
+    direction: 'Show a real comparison using approved visuals. Explain the change without promising identical results.' },
+  { format: 'carousel', title: 'Answer a common question', hook: 'We hear this question a lot. Here’s what to consider before you decide.',
+    direction: 'Put a real customer question on the cover, then give a short answer and an example.' },
+  { format: 'reel', title: 'A day behind the scenes', hook: 'Come along for a quick look at what goes into the work.',
+    direction: 'Capture three candid moments from a real workday. Keep customer details private.' },
+  { format: 'photo', title: 'Customer spotlight', hook: 'A closer look at a recent project and what mattered most to the customer.',
+    direction: 'Use an approved customer image or quote. Add details from a real project with permission.' }
+];
+const ideaFormatNames = { photo: 'Image', carousel: 'Carousel', reel: 'Reel' };
+let dashboardIdeas = [];
+
+function renderDashboard() {
+  el('overview-dashboard').hidden = view !== 'overview';
+  if (view !== 'overview') return;
+  const themes = (profile?.themes || '').split(/[,;\n]+/).map(theme => theme.trim()).filter(Boolean);
+  const topics = [...new Set(themes)];
+  const offer = profile?.offer || 'custom tattoos and piercings';
+  const audience = profile?.audience || 'people planning a tattoo or piercing';
+  const context = [
+    'Business: ' + business(), 'Offer: ' + offer, 'Audience: ' + audience,
+    profile?.goal && 'Goal: ' + profile.goal, profile?.voice && 'Voice: ' + profile.voice
+  ].filter(Boolean).join('\n');
+  const personalized = [
+    { ...ideaTemplates[0], title: topics[0] ? 'Show how it works · ' + topics[0] : 'See ' + business() + ' in action',
+      hook: 'Curious how ' + business() + ' works? Here’s a quick look at the process.' },
+    { ...ideaTemplates[1], title: topics[1] ? 'Three things to know · ' + topics[1] : 'A guide for ' + audience,
+      hook: 'Getting started? Here are three things to know before taking the next step.' },
+    { ...ideaTemplates[3], format: 'photo', title: topics[2] ? 'Ask us about ' + topics[2] : 'A common question about ' + business(),
+      hook: 'Thinking about working with ' + business() + '? Let’s answer a common question.' }
+  ].map(idea => ({ ...idea, direction: 'Topic: ' + idea.title + '\n' + idea.direction }));
+  const format = el('template-format').value;
+  const templates = ideaTemplates.filter(idea => format === 'all' || idea.format === format);
+  dashboardIdeas = [...personalized, ...templates].map(idea => ({
+    ...idea,
+    title: idea.title.slice(0, 150),
+    copy: idea.hook + (profile?.cta ? '\n\n' + profile.cta : ''),
+    details: idea.direction + '\n\n' + context
+  }));
+  function card(idea, index) {
+    return '<article class="idea-card"><div class="idea-visual idea-' + idea.format + '">' +
+      icon({ photo: 'grid', carousel: 'layers', reel: 'video' }[idea.format]) + '<span>' + ideaFormatNames[idea.format] +
+      '</span></div><div class="idea-copy"><h3>' + safe(idea.title) + '</h3><p>' + safe(idea.hook) +
+      '</p><button type="button" class="secondary" data-idea="' + index + '">Use template</button></div></article>';
+  }
+  el('business-ideas').innerHTML = dashboardIdeas.slice(0, 3).map(card).join('');
+  el('idea-templates').innerHTML = dashboardIdeas.slice(3).map((idea, index) => card(idea, index + 3)).join('');
+
+  const now = Date.now();
+  const end = now + 30 * 86400000;
+  const upcoming = campaign.scheduled.filter(index => assets[index] && eventTime(assets[index], index) >= now && eventTime(assets[index], index) < end);
+  const approved = assets.filter((_, index) => isApproved(index)).length;
+  const stats = [['Drafts in campaign', assets.length], ['Copy approved', approved], ['Planned next 30 days', upcoming.length]];
+  el('overview-metrics').innerHTML = stats.map(([label, count]) => '<div><dt>' + label + '</dt><dd>' + count + '</dd></div>').join('');
+  el('overview-channel-counts').innerHTML = ['instagram','facebook','tiktok'].map(channel => {
+    const count = upcoming.filter(index => assets[index][1] === channel || (channel === 'facebook' && isBundled(index))).length;
+    return '<span>' + icon(channel) + ' ' + channels[channel][0] + ' <strong>' + count + '</strong></span>';
+  }).join('');
+}
+
 function render() {
   el('breadcrumb').innerHTML = 'Workspace <span>/</span> ' + titles[view];
+  renderDashboard();
   el('intro').hidden = view !== 'overview';
   el('generator').hidden = view !== 'overview';
   document.querySelector('.workspace strong').textContent = business();
@@ -420,15 +487,33 @@ el('create-post').addEventListener('click', () => {
   el('create-status').textContent = '';
   createDialog.showModal();
 });
-el('create-formats').addEventListener('click', event => {
-  const choice = event.target.closest('[data-create-format]');
-  if (!choice) return;
-  chosenFormat = createFormats[choice.dataset.createFormat];
+function selectCreateFormat(key) {
+  chosenFormat = createFormats[key];
   el('create-format-label').textContent = chosenFormat.label;
   el('create-formats').hidden = true;
   createForm.hidden = false;
   createForm.elements.title.focus();
+}
+el('create-formats').addEventListener('click', event => {
+  const choice = event.target.closest('[data-create-format]');
+  if (choice) selectCreateFormat(choice.dataset.createFormat);
 });
+el('overview-dashboard').addEventListener('click', event => {
+  const button = event.target.closest('[data-idea]');
+  if (!button || el('create-post').disabled) return;
+  const idea = dashboardIdeas[Number(button.dataset.idea)];
+  if (!idea) return;
+  el('create-post').click();
+  selectCreateFormat(idea.format);
+  createForm.elements.title.value = idea.title;
+  createForm.elements.copy.value = idea.copy;
+  createForm.elements.details.value = idea.details;
+});
+el('template-format').addEventListener('change', () => {
+  renderDashboard();
+  updateControls();
+});
+el('overview-calendar').addEventListener('click', () => document.querySelector('[data-view="calendar"]').click());
 el('change-create-format').addEventListener('click', () => {
   createForm.hidden = true;
   el('create-formats').hidden = false;

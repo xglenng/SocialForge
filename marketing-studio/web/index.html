@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=account-menu">
-<script type="module" src="app.js?v=account-menu"></script>
+<link rel="stylesheet" href="styles.css?v=overview-dashboard">
+<script type="module" src="app.js?v=overview-dashboard"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -40,6 +40,23 @@
 <section class="intro" id="intro">
   <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your business.</p></div>
 </section>
+<div id="overview-dashboard" class="overview-dashboard" hidden>
+  <section class="overview-panel" aria-labelledby="ideas-title">
+    <div class="overview-heading"><h2 id="ideas-title">Ideas for your business</h2><a href="/account?profile=1">Edit business profile</a></div>
+    <div id="business-ideas" class="idea-grid"></div>
+  </section>
+  <section class="overview-panel" aria-labelledby="analytics-title">
+    <div class="overview-heading"><h2 id="analytics-title">Campaign analytics</h2><button type="button" class="secondary" id="overview-calendar">Open calendar</button></div>
+    <p>Workspace activity · Planned posts cover the next 30 days.</p>
+    <dl class="overview-metrics" id="overview-metrics"></dl>
+    <div class="overview-channel-counts" id="overview-channel-counts"></div>
+  </section>
+  <section class="overview-panel" aria-labelledby="templates-title">
+    <div class="overview-heading"><h2 id="templates-title">Inspiration library</h2><label>Format <select id="template-format"><option value="all">All formats</option><option value="photo">Image</option><option value="carousel">Carousel</option><option value="reel">Reel</option></select></label></div>
+    <p>Curated social formats you can adapt to your business.</p>
+    <div id="idea-templates" class="idea-grid"></div>
+  </section>
+</div>
 <section class="generator" id="generator" aria-labelledby="generator-title">
   <div class="generator-art" aria-hidden="true"></div>
   <div class="generator-content">
