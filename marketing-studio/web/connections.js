@@ -31,24 +31,36 @@ async function request(path, method = 'GET') {
   return response.json();
 }
 
+function renderConnection(provider, label, { configured, connection }, name, detail) {
+  const connect = el('connect-' + provider);
+  const account = el(provider + '-account');
+  const manage = el(provider + '-manage');
+  const expired = Boolean(connection?.expired);
+  const showPrimary = !connection || expired;
+  const actionGroup = el(provider + (showPrimary ? '-primary' : '-actions'));
+  const status = el((provider === 'instagram' ? 'connection' : provider) + '-state');
+
+  status.textContent = expired ? 'Needs reconnection' : connection ? 'Connected' : configured ? 'Not connected' : 'Setup needed';
+  status.classList.toggle('scheduled', Boolean(connection && !expired));
+  account.hidden = !connection;
+  if (!connection) manage.open = false;
+  el(provider + '-name').textContent = name;
+  el(provider + '-avatar').textContent = name.replace(/^@/, '').slice(0, 1).toUpperCase();
+  el((provider === 'instagram' ? 'connection' : provider) + '-description').textContent = detail;
+  el(provider + '-setup').hidden = configured;
+  if (connect.parentElement !== actionGroup) actionGroup.prepend(connect);
+  connect.className = showPrimary ? 'primary' : 'secondary';
+  connect.textContent = connection ? 'Reconnect' : 'Connect';
+  connect.setAttribute('aria-label', connect.textContent + ' ' + label);
+  connect.disabled = !configured;
+}
+
 function render() {
   const { configured, connection } = current;
-  el('connection-state').textContent = connection ? (connection.expired ? 'Reconnect' : 'Connected') : (configured ? 'Not connected' : 'Setup needed');
-  el('connection-state').classList.toggle('scheduled', Boolean(connection && !connection.expired));
-  const details = el('connection-description');
-  if (connection) {
-    const expiry = connection.expiresAt
-      ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(connection.expiresAt)) : null;
-    const label = connection.expired ? 'Authorization expired' : expiry ? 'Authorization expires ' + expiry : 'Connected through Meta';
-    details.textContent = '@' + connection.username + ' · ' + label;
-  } else {
-    details.textContent = configured
-      ? 'Choose one professional Instagram account to link. Meta requests profile and messaging permissions for this connection. SocialForge uses the profile to identify your account.'
-      : 'Add the Instagram app credentials in Render to enable this connection.';
-  }
-  connect.textContent = connection ? 'Reconnect Instagram' : 'Connect Instagram';
-  connect.disabled = !configured;
-  disconnect.hidden = !connection;
+  const expiry = connection?.expiresAt
+    ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(connection.expiresAt)) : null;
+  const label = connection?.expired ? 'Authorization expired' : expiry ? 'Authorization expires ' + expiry : 'Connected through Meta';
+  renderConnection('instagram', 'Instagram', current, connection ? '@' + connection.username : '', label);
   disconnect.disabled = false;
 }
 
@@ -87,6 +99,7 @@ el('confirm-remove').addEventListener('click', async event => {
   } finally {
     button.disabled = false;
     render();
+    if (!current.connection) connect.focus();
   }
 });
 
@@ -99,7 +112,7 @@ Promise.all([request('/api/session'), request('/api/instagram')]).then(([session
   message.textContent = error.message;
 });
 
-function setupSocialConnection(provider, label, result, notices, setupText) {
+function setupSocialConnection(provider, label, result, notices) {
   const status = el(provider + '-state');
   const message = el(provider + '-message');
   const connect = el('connect-' + provider);
@@ -111,13 +124,8 @@ function setupSocialConnection(provider, label, result, notices, setupText) {
 
   async function refresh() {
     const { configured, connection } = await request(endpoint);
-    status.textContent = connection ? 'Connected' : configured ? 'Not connected' : 'Setup needed';
-    status.classList.toggle('scheduled', Boolean(connection));
-    el(provider + '-description').textContent = connection ? connection.name : configured
-      ? 'Choose the ' + label + ' you manage.' : setupText;
-    connect.textContent = (connection ? 'Reconnect ' : 'Connect ') + label;
-    connect.disabled = !configured;
-    disconnect.hidden = !connection;
+    renderConnection(provider, label, { configured, connection }, connection?.name || label, '');
+    disconnect.disabled = false;
   }
 
   connect.addEventListener('click', async () => {
@@ -175,6 +183,5 @@ setupSocialConnection('facebook', 'Facebook Page', facebookResult, {
   ...connectionNotices('Facebook Page'),
   'no-pages': 'Meta did not return a Page. Sign in with a Facebook profile that manages the Page and grant access.',
   'select-one': 'Choose one Facebook Page when Meta asks which Pages to share.'
-}, 'Add the Facebook Pages login configuration to enable this connection.');
-setupSocialConnection('tiktok', 'TikTok account', tiktokResult, connectionNotices('TikTok account'),
-  'Configure TikTok Login Kit to enable this connection.');
+});
+setupSocialConnection('tiktok', 'TikTok account', tiktokResult, connectionNotices('TikTok account'));

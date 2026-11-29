@@ -124,3 +124,22 @@
   .account-menu{position:fixed;right:10px;left:auto;bottom:calc(65px + env(safe-area-inset-bottom));min-width:176px}
   #workspace-more .mobile-avatar{width:24px;height:24px;font-size:9px}
 }
+
+.connections-shell{max-width:900px;margin-inline:auto}
+.connections-shell .connection-heading{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:12px}
+.connection-icon,.connection-avatar{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:12px;color:white;font-weight:800}
+.connection-icon svg{width:25px;height:25px}
+.connection-icon.instagram{background:linear-gradient(35deg,#f8a72b,#d12871 58%,#7435bc)}
+.connection-icon.facebook{background:#0866ff;font:700 34px/1 Arial,sans-serif}
+.connection-icon.tiktok{background:#171820}
+.connection-icon.tiktok svg{filter:drop-shadow(-1px 0 #25f4ee) drop-shadow(1px 0 #fe2c55)}
+.connection-platform{flex:1;min-width:120px}
+.connections-shell .connection-platform h2{line-height:1.25;font-family:inherit;font-size:1.1rem;font-weight:700;margin:0}
+.connection-platform span,.connection-account p{font-size:.875rem;color:var(--muted)}
+.connection-account{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.connection-account p{margin:2px 0 0}
+.connection-avatar{background:#21664f;border-radius:50%}
+.connection-manage{margin-inline-start:auto}
+.connection-manage summary{cursor:pointer}
+.connection-card .account-status:empty{display:none}
+@media(max-width:520px){.connections-shell .account-card{padding:16px}.connection-manage{flex-basis:100%;margin-inline-start:0}.connection-heading [id$="-primary"]:not(:empty){flex-basis:100%}}

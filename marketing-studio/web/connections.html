@@ -7,22 +7,34 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=account-menu">
-<script src="/connections.js?v=tiktok" defer></script>
+<link rel="stylesheet" href="/styles.css?v=connections-layout">
+<script src="/connections.js?v=connections-layout" defer></script>
 </head>
 <body class="account-page">
-<main class="account-shell">
+<main class="account-shell connections-shell">
   <div class="brand"><img class="brand-mark" src="/socialforge-icon.svg" alt="" width="39" height="39"><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
   <section class="account-card">
     <a href="/">Back to workspace</a>
     <h1>Social connections</h1>
     <p id="workspace-name">Manage the social accounts linked to this workspace.</p>
     <div class="connection-card">
-      <div class="connection-heading"><h2>Instagram</h2><span class="badge" id="connection-state">Checking</span></div>
-      <p id="connection-description">Connect a professional Instagram account through Meta.</p>
-      <div class="draft-actions">
-        <button class="primary" type="button" id="connect-instagram" disabled>Connect Instagram</button>
-        <button class="secondary" type="button" id="disconnect-instagram" hidden>Disconnect</button>
+      <div class="connection-heading">
+        <span class="connection-icon instagram" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></span>
+        <div class="connection-platform"><h2>Instagram</h2><span>Business or creator account</span></div>
+        <span class="badge" id="connection-state">Checking</span>
+        <div id="instagram-primary"></div>
+      </div>
+      <div class="connection-account" id="instagram-account" hidden>
+        <span class="connection-avatar" id="instagram-avatar" aria-hidden="true"></span>
+        <div><strong id="instagram-name"></strong><p id="connection-description"></p></div>
+        <details class="connection-manage" id="instagram-manage">
+          <summary class="secondary">Manage connection</summary>
+          <div class="draft-actions" id="instagram-actions">
+            <button class="secondary" type="button" id="connect-instagram" disabled>Reconnect</button>
+            <button class="secondary" type="button" id="disconnect-instagram">Disconnect</button>
+          </div>
+          <p id="instagram-setup" hidden>Authorization is unavailable at this address.</p>
+        </details>
       </div>
       <div id="confirm-disconnect" class="disconnect-confirm" hidden>
         <p>Remove Instagram from this workspace?</p>
@@ -33,11 +45,23 @@
       </div>
     </div>
     <div class="connection-card">
-      <div class="connection-heading"><h2>Facebook Page</h2><span class="badge" id="facebook-state">Checking</span></div>
-      <p id="facebook-description">Link a Facebook Page you manage.</p>
-      <div class="draft-actions">
-        <button class="primary" type="button" id="connect-facebook" disabled>Connect Facebook Page</button>
-        <button class="secondary" type="button" id="disconnect-facebook" hidden>Disconnect Facebook Page</button>
+      <div class="connection-heading">
+        <span class="connection-icon facebook" aria-hidden="true"><span>f</span></span>
+        <div class="connection-platform"><h2>Facebook Page</h2><span>Business page</span></div>
+        <span class="badge" id="facebook-state">Checking</span>
+        <div id="facebook-primary"></div>
+      </div>
+      <div class="connection-account" id="facebook-account" hidden>
+        <span class="connection-avatar" id="facebook-avatar" aria-hidden="true"></span>
+        <div><strong id="facebook-name"></strong><p id="facebook-description"></p></div>
+        <details class="connection-manage" id="facebook-manage">
+          <summary class="secondary">Manage connection</summary>
+          <div class="draft-actions" id="facebook-actions">
+            <button class="secondary" type="button" id="connect-facebook" disabled>Reconnect</button>
+            <button class="secondary" type="button" id="disconnect-facebook">Disconnect</button>
+          </div>
+          <p id="facebook-setup" hidden>Authorization is unavailable at this address.</p>
+        </details>
       </div>
       <div id="facebook-confirm" class="disconnect-confirm" hidden>
         <p>Remove this Facebook Page from the workspace?</p>
@@ -49,11 +73,23 @@
       <p id="facebook-message" class="account-status" role="status"></p>
     </div>
     <div class="connection-card">
-      <div class="connection-heading"><h2>TikTok</h2><span class="badge" id="tiktok-state">Checking</span></div>
-      <p id="tiktok-description">Link your business’s TikTok account.</p>
-      <div class="draft-actions">
-        <button class="primary" type="button" id="connect-tiktok" disabled>Connect TikTok account</button>
-        <button class="secondary" type="button" id="disconnect-tiktok" hidden>Disconnect TikTok account</button>
+      <div class="connection-heading">
+        <span class="connection-icon tiktok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2h3a5 5 0 0 0 5 5v3a8 8 0 0 1-5-1.7V16a6 6 0 1 1-6-6h1v3h-1a3 3 0 1 0 3 3z"/></svg></span>
+        <div class="connection-platform"><h2>TikTok</h2><span>TikTok profile</span></div>
+        <span class="badge" id="tiktok-state">Checking</span>
+        <div id="tiktok-primary"></div>
+      </div>
+      <div class="connection-account" id="tiktok-account" hidden>
+        <span class="connection-avatar" id="tiktok-avatar" aria-hidden="true"></span>
+        <div><strong id="tiktok-name"></strong><p id="tiktok-description"></p></div>
+        <details class="connection-manage" id="tiktok-manage">
+          <summary class="secondary">Manage connection</summary>
+          <div class="draft-actions" id="tiktok-actions">
+            <button class="secondary" type="button" id="connect-tiktok" disabled>Reconnect</button>
+            <button class="secondary" type="button" id="disconnect-tiktok">Disconnect</button>
+          </div>
+          <p id="tiktok-setup" hidden>Authorization is unavailable at this address.</p>
+        </details>
       </div>
       <div id="tiktok-confirm" class="disconnect-confirm" hidden>
         <p>Remove this TikTok account from the workspace?</p>
