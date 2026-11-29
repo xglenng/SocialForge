@@ -143,3 +143,5 @@
 .connection-manage summary{cursor:pointer}
 .connection-card .account-status:empty{display:none}
 @media(max-width:520px){.connections-shell .account-card{padding:16px}.connection-manage{flex-basis:100%;margin-inline-start:0}.connection-heading [id$="-primary"]:not(:empty){flex-basis:100%}}
+
+.connection-avatar-maia{background:url(/maia-account-avatar.png) center/cover no-repeat}

@@ -1,4 +1,4 @@
-import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
 
 const graph = 'https://graph.facebook.com/v27.0/';
@@ -30,11 +30,29 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
   const configured = Boolean(store && callback && numeric(appId) && numeric(configId) && appSecret);
   const key = configured ? createHmac('sha256', store.sessionKey).update('socialforge-facebook-page-v1').digest() : null;
 
+  async function connectionStatus(workspace, page) {
+    if (!key) return { statusUnknown: true };
+    try {
+      const { credential } = page;
+      const decipher = createDecipheriv('aes-256-gcm', key, credential.subarray(0, 12));
+      decipher.setAAD(Buffer.from(workspace + ':' + page.page_id));
+      decipher.setAuthTag(credential.subarray(12, 28));
+      const token = Buffer.concat([decipher.update(credential.subarray(28)), decipher.final()]).toString('utf8');
+      const result = await fetch(new URL(page.page_id + '?fields=id', graph), {
+        headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(5000)
+      });
+      const data = await result.json();
+      if (result.ok && data.id === page.page_id) return {};
+      if (result.status === 400 && [102, 190].includes(data.error?.code)) return { expired: true };
+    } catch { /* The provider could not be checked. */ }
+    return { statusUnknown: true };
+  }
+
   return async function facebook(request, response, url, workspace) {
     const ready = configured && url.origin === callback.origin;
     if (url.pathname === '/api/facebook' && request.method === 'GET') {
       const page = await store?.readFacebook(workspace);
-      return respond(response, 200, { configured: ready, connection: page ?? null });
+      return respond(response, 200, { configured: ready, connection: page ? { name: page.name, ...await connectionStatus(workspace, page) } : null });
     }
 
     if (url.pathname === callbackPath && request.method === 'GET') {

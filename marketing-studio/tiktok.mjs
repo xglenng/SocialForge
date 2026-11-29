@@ -1,4 +1,4 @@
-import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
 
 const callbackPath = '/api/tiktok/callback';
@@ -29,11 +29,59 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
   const configured = Boolean(store && callbacks.size && clientKey && clientSecret);
   const key = configured ? createHmac('sha256', store.sessionKey).update('socialforge-tiktok-v1').digest() : null;
 
+  function encryptTokens(workspace, tokens) {
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, nonce);
+    cipher.setAAD(Buffer.from(workspace + ':' + tokens.open_id));
+    const encrypted = Buffer.concat([cipher.update(JSON.stringify(tokens), 'utf8'), cipher.final()]);
+    return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]);
+  }
+
+  async function connectionStatus(workspace, account) {
+    const { name, credential, open_id: openId } = account;
+    const unknown = { name, statusUnknown: true };
+    if (!key) return unknown;
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', key, credential.subarray(0, 12));
+      decipher.setAAD(Buffer.from(workspace + ':' + openId));
+      decipher.setAuthTag(credential.subarray(12, 28));
+      const tokens = JSON.parse(Buffer.concat([decipher.update(credential.subarray(28)), decipher.final()]));
+      const result = await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id', {
+        headers: { Authorization: 'Bearer ' + tokens.access_token },
+        redirect: 'error', signal: AbortSignal.timeout(5000)
+      });
+      const profile = await result.json();
+      if (result.ok && profile.data?.user?.open_id === openId) return { name };
+      const errorCode = profile.error?.code ?? profile.code;
+      if (result.status === 401 && errorCode === 'scope_not_authorized') return { name, expired: true };
+      if (![200, 401].includes(result.status) || errorCode !== 'access_token_invalid') return unknown;
+
+      return await store.refreshTikTok(workspace, credential, async () => {
+        const refreshed = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ client_key: clientKey, client_secret: clientSecret,
+            grant_type: 'refresh_token', refresh_token: tokens.refresh_token }),
+          redirect: 'error', signal: AbortSignal.timeout(5000)
+        });
+        const data = await refreshed.json();
+        if ([400, 401].includes(refreshed.status) && data.error === 'invalid_grant') return { expired: true };
+        if (!refreshed.ok || data.open_id !== openId ||
+            [data.access_token, data.refresh_token].some(value => typeof value !== 'string' || !value)) {
+          return { statusUnknown: true };
+        }
+        return { credential: encryptTokens(workspace, data) };
+      });
+    } catch {
+      return unknown;
+    }
+  }
+
   return async function tiktok(request, response, url, workspace) {
     const callback = callbacks.get(url.origin);
     const ready = configured && Boolean(callback);
     if (url.pathname === '/api/tiktok' && request.method === 'GET') {
-      return respond(response, 200, { configured: ready, connection: (await store?.readTikTok(workspace)) ?? null });
+      const account = await store?.readTikTok(workspace);
+      return respond(response, 200, { configured: ready, connection: account ? await connectionStatus(workspace, account) : null });
     }
     if (url.pathname === callbackPath && request.method === 'GET') {
       if (!ready) return redirect(response, 'unavailable');
@@ -57,12 +105,8 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
         const user = profile.data?.user;
         if (user?.open_id !== tokens.open_id || typeof user.display_name !== 'string' || !user.display_name.trim() ||
             user.display_name.length > 255) throw new Error('TikTok returned no usable profile');
-        const nonce = randomBytes(12);
-        const cipher = createCipheriv('aes-256-gcm', key, nonce);
-        cipher.setAAD(Buffer.from(workspace + ':' + user.open_id));
-        const encrypted = Buffer.concat([cipher.update(JSON.stringify(tokens), 'utf8'), cipher.final()]);
         const saved = await store.connectTikTok(workspace, hash, {
-          id: user.open_id, name: user.display_name, credential: Buffer.concat([nonce, cipher.getAuthTag(), encrypted])
+          id: user.open_id, name: user.display_name, credential: encryptTokens(workspace, tokens)
         });
         return redirect(response, saved ? 'connected' : 'expired');
       } catch {

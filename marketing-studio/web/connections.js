@@ -11,6 +11,10 @@ const notices = {
   'select-one': 'Choose exactly one Instagram account when Meta asks which accounts to share.'
 };
 let current;
+const workspace = request('/api/session').then(session => {
+  if (session.profile?.name) el('workspace-name').textContent = 'Manage the social accounts linked to ' + session.profile.name + '.';
+  return session.profile;
+});
 const connectionQuery = new URL(location.href).searchParams;
 const result = connectionQuery.get('instagram');
 const facebookResult = connectionQuery.get('facebook');
@@ -31,7 +35,7 @@ async function request(path, method = 'GET') {
   return response.json();
 }
 
-function renderConnection(provider, label, { configured, connection }, name, detail) {
+function renderConnection(provider, label, { configured, connection }, name, detail, profile) {
   const connect = el('connect-' + provider);
   const account = el(provider + '-account');
   const manage = el(provider + '-manage');
@@ -40,12 +44,16 @@ function renderConnection(provider, label, { configured, connection }, name, det
   const actionGroup = el(provider + (showPrimary ? '-primary' : '-actions'));
   const status = el((provider === 'instagram' ? 'connection' : provider) + '-state');
 
-  status.textContent = expired ? 'Needs reconnection' : connection ? 'Connected' : configured ? 'Not connected' : 'Setup needed';
-  status.classList.toggle('scheduled', Boolean(connection && !expired));
+  status.textContent = expired ? 'Needs reconnection' : connection?.statusUnknown ? 'Status unavailable' : connection ? 'Connected' : configured ? 'Not connected' : 'Setup needed';
+  status.classList.toggle('scheduled', Boolean(connection && !expired && !connection.statusUnknown));
   account.hidden = !connection;
   if (!connection) manage.open = false;
   el(provider + '-name').textContent = name;
-  el(provider + '-avatar').textContent = name.replace(/^@/, '').slice(0, 1).toUpperCase();
+  const avatar = el(provider + '-avatar');
+  const isMaia = profile?.name?.trim().toLowerCase() === 'maia front desk' &&
+    ['@get.maia', 'maia front desk'].includes(name.trim().toLowerCase());
+  avatar.classList.toggle('connection-avatar-maia', isMaia);
+  avatar.textContent = isMaia ? '' : name.replace(/^@/, '').slice(0, 1).toUpperCase();
   el((provider === 'instagram' ? 'connection' : provider) + '-description').textContent = detail;
   el(provider + '-setup').hidden = configured;
   if (connect.parentElement !== actionGroup) actionGroup.prepend(connect);
@@ -56,11 +64,11 @@ function renderConnection(provider, label, { configured, connection }, name, det
 }
 
 function render() {
-  const { configured, connection } = current;
+  const { connection, profile } = current;
   const expiry = connection?.expiresAt
     ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(connection.expiresAt)) : null;
   const label = connection?.expired ? 'Authorization expired' : expiry ? 'Authorization expires ' + expiry : 'Connected through Meta';
-  renderConnection('instagram', 'Instagram', current, connection ? '@' + connection.username : '', label);
+  renderConnection('instagram', 'Instagram', current, connection ? '@' + connection.username : '', label, profile);
   disconnect.disabled = false;
 }
 
@@ -103,9 +111,8 @@ el('confirm-remove').addEventListener('click', async event => {
   }
 });
 
-Promise.all([request('/api/session'), request('/api/instagram')]).then(([session, data]) => {
-  current = data;
-  if (session.profile?.name) el('workspace-name').textContent = 'Manage the social accounts linked to ' + session.profile.name + '.';
+Promise.all([workspace, request('/api/instagram')]).then(([profile, data]) => {
+  current = { ...data, profile };
   render();
 }).catch(error => {
   el('connection-state').textContent = 'Unavailable';
@@ -123,8 +130,8 @@ function setupSocialConnection(provider, label, result, notices) {
   if (Object.hasOwn(notices, result)) message.textContent = notices[result];
 
   async function refresh() {
-    const { configured, connection } = await request(endpoint);
-    renderConnection(provider, label, { configured, connection }, connection?.name || label, '');
+    const [{ configured, connection }, profile] = await Promise.all([request(endpoint), workspace]);
+    renderConnection(provider, label, { configured, connection }, connection?.name || label, '', profile);
     disconnect.disabled = false;
   }
 

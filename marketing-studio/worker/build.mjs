@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const base = new URL('../', import.meta.url);
 const entry = await readFile(new URL('worker/index.js', base), 'utf8');
-const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/connections': 'connections.html', '/connections.js': 'connections.js' };
+const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/connections': 'connections.html', '/connections.js': 'connections.js' };
 const pages = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([path, file]) => [
   path, await readFile(new URL('web/' + file, base), file.endsWith('.png') ? 'base64' : 'utf8')
 ])));

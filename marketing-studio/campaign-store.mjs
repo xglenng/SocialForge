@@ -549,7 +549,7 @@ export async function createCampaignStore(connectionString) {
       });
     },
     async readFacebook(workspace) {
-      const { rows } = await pool.query('SELECT name FROM socialforge_facebook_connections WHERE workspace = $1', [workspace]);
+      const { rows } = await pool.query('SELECT page_id, name, credential FROM socialforge_facebook_connections WHERE workspace = $1', [workspace]);
       return rows[0];
     },
     async startFacebookState(workspace, hash) {
@@ -587,8 +587,20 @@ export async function createCampaignStore(connectionString) {
       });
     },
     async readTikTok(workspace) {
-      const { rows } = await pool.query('SELECT name FROM socialforge_tiktok_connections WHERE workspace = $1', [workspace]);
+      const { rows } = await pool.query('SELECT open_id, name, credential FROM socialforge_tiktok_connections WHERE workspace = $1', [workspace]);
       return rows[0];
+    },
+    async refreshTikTok(workspace, expected, refresh) {
+      return lockedMedia(workspace, async client => {
+        const { rows: [account] } = await client.query(
+          'SELECT open_id, name, credential FROM socialforge_tiktok_connections WHERE workspace = $1', [workspace]);
+        if (!account) return null;
+        if (!account.credential.equals(expected)) return { name: account.name };
+        const { credential, ...status } = await refresh(account);
+        if (credential) await client.query(
+          'UPDATE socialforge_tiktok_connections SET credential = $2 WHERE workspace = $1', [workspace, credential]);
+        return { name: account.name, ...status };
+      });
     },
     async startTikTokState(workspace, hash) {
       await lockedMedia(workspace, client => client.query(`
