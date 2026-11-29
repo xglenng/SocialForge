@@ -7,14 +7,15 @@
 <title>SocialForge · Marketing Studio</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="styles.css?v=organic-bundles">
-<script type="module" src="app.js?v=organic-bundles"></script>
+<link rel="stylesheet" href="styles.css?v=create-content">
+<script type="module" src="app.js?v=create-content"></script>
 </head>
 <body>
 <aside class="sidebar">
   <div class="brand"><img class="brand-mark" src="/socialforge-icon.svg" alt="" width="39" height="39"><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
   <div class="workspace"><span class="workspace-icon">E</span><span><strong>Embellished Studios</strong><small id="workspace-detail">St. George, Utah</small></span></div>
   <div class="nav-label">WORKSPACE</div>
+  <button type="button" class="primary create-post-action" id="create-post" disabled>+ Create post</button>
   <nav aria-label="Workspace">
     <button data-view="overview" class="active"><span data-icon="grid"></span>Overview</button>
     <button data-view="calendar"><span data-icon="calendar"></span>Content calendar</button>
@@ -57,11 +58,28 @@
       <button class="secondary" id="attach-selected" type="button" disabled>Attach to selected</button>
       <span id="selection-count" role="status"></span>
     </div>
+    <div id="library-filters" class="library-filters" hidden>
+      <label>Search drafts<input id="library-search" type="search" placeholder="Title or caption"></label>
+      <label>Format<select id="library-format"><option value="all">All formats</option><option value="image">Images</option><option value="reel">Videos</option><option value="carousel">Carousels</option><option value="story">Stories</option><option value="email">Email</option></select></label>
+    </div>
     <div id="content"></div>
   </div>
 </section>
 </main>
 </div>
+<dialog id="create-dialog" aria-labelledby="create-title"><div class="dialog-inner scrollable-dialog">
+  <div class="dialog-top scrollable-dialog-header"><h2 id="create-title">Create a post</h2><form method="dialog" class="create-close"><button type="submit" class="secondary" aria-label="Close create post">×</button></form></div>
+  <div id="create-formats" class="create-formats"></div>
+  <form id="create-draft" class="form-stack" hidden>
+    <p class="date" id="create-format-label"></p>
+    <label>Title<input name="title" maxlength="150" required></label>
+    <label>Caption or copy<textarea name="copy" maxlength="8000" rows="4" required></textarea></label>
+    <label>Creative notes <span class="date">Optional</span><textarea name="details" maxlength="8000" rows="3"></textarea></label>
+    <label>Plan date and time <span class="date">Optional</span><input name="when" type="datetime-local"></label>
+    <div class="draft-actions"><button class="primary" type="submit">Create draft</button><button type="button" class="secondary" id="change-create-format">Change format</button></div>
+    <p id="create-status" class="account-status" role="status"></p>
+  </form>
+</div></dialog>
 <dialog id="preview"><div id="preview-content"></div></dialog>
 <dialog id="media-dialog" aria-labelledby="media-title"><div class="dialog-inner scrollable-dialog">
   <div class="dialog-top scrollable-dialog-header"><h2 id="media-title">Media library</h2><button type="button" class="secondary" id="close-media" aria-label="Close media window">×</button></div>
@@ -86,6 +104,19 @@
     <p id="generation-job-status" class="account-status" role="status"></p>
     <div class="image-review-grid" id="generated-previews" hidden></div>
     <button class="secondary" id="use-generated" type="button" hidden>Select generated images</button>
+  </section>
+  <section id="reel-builder" class="attachments" hidden>
+    <p class="date">Use a JPEG or an MP4 from your Media Library. The template adds text and a closing card and exports a silent vertical video.</p>
+    <form id="build-reel-form" class="form-stack">
+      <label>Source media<select name="sourceId" required></select></label>
+      <label>Duration<select name="seconds"><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></label>
+      <label>Opening hook<input name="hook" maxlength="80" required></label>
+      <label>On-screen caption <span class="date">Optional</span><input name="caption" maxlength="66"></label>
+      <label>Closing message<input name="closing" maxlength="60" required></label>
+      <button class="primary" type="submit" disabled>Render Reel</button>
+    </form>
+    <p class="account-status" id="reel-status" role="status"></p>
+    <video id="rendered-reel" playsinline controls preload="metadata" hidden></video>
   </section>
   <p class="date" id="media-help">JPEG up to 8 MB, MP4 up to 24 MB per file.</p>
   <form id="attach-media" class="form-stack" hidden>

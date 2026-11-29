@@ -1,5 +1,6 @@
 export const maxCampaignDrafts = 96;
-export const draftSlot = ([day, channel, , , , , format]) => [day, channel, format ?? (channel === 'instagram' ? 'reel' : '')].join(':');
+export const draftSlot = ([day, channel, , , , , format, , id]) =>
+  id ? 'manual:' + id : [day, channel, format ?? (channel === 'instagram' ? 'reel' : '')].join(':');
 
 export const canBundle = draft => draft?.[1] === 'facebook' ||
   (draft?.[1] === 'instagram' && draft[6] !== 'story');
@@ -8,7 +9,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   if (!previous || !previousDrafts?.length) return next;
 
   const protectedDrafts = previousDrafts.map((draft, index) => ({ draft, index }))
-    .filter(({ index }) => previous.approved?.includes(index) || previous.media?.[index]?.approved || previous.bundles?.[index]);
+    .filter(({ draft, index }) => draft[8] || previous.approved?.includes(index) || previous.media?.[index]?.approved || previous.bundles?.[index]);
   if (!protectedDrafts.length) return next;
 
   const bySlot = new Map(protectedDrafts.map(entry => [draftSlot(entry.draft), entry]));

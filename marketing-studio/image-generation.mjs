@@ -94,11 +94,11 @@ async function runJob(store, apiKey, workspace, job, input) {
 }
 
 export async function prepareCampaignMedia(store, apiKey, workspace, campaign, profile) {
-  const { id } = campaign.mediaPreparation;
-  for (const [index, draft] of campaign.drafts.entries()) {
+  const { id, total } = campaign.mediaPreparation;
+  for (const [index, draft] of campaign.drafts.slice(0, total).entries()) {
     const { campaign: current } = await store.readCampaign(workspace);
     if (current?.mediaPreparation?.id !== id || current.mediaPreparation.status !== 'running') return;
-    if (current.mediaPreparation.fulfilled?.includes(index) || current.media?.[index] || current.approved?.includes(index) || draft[6] === 'story' || draft[7] === 'testimonial') {
+    if (current.mediaPreparation.fulfilled?.includes(index) || current.media?.[index] || current.approved?.includes(index) || draft[6] === 'story' || ['testimonial','manual'].includes(draft[7])) {
       await store.commitSuggestedMedia(workspace, id, index, null);
       continue;
     }

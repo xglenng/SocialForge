@@ -1,0 +1,120 @@
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import ffmpeg from 'ffmpeg-static';
+import { Resvg } from '@resvg/resvg-js';
+import { readJson, respond } from './campaign-store.mjs';
+
+const run = promisify(execFile);
+const maxVideoBytes = 24 * 1024 * 1024;
+const mediaId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+let rendering = false;
+
+function wrapLines(text, width) {
+  const lines = [];
+  let line = '';
+  for (const word of text.trim().split(/\s+/)) {
+    for (let offset = 0; offset < word.length; offset += width) {
+      const part = word.slice(offset, offset + width);
+      if (line && line.length + part.length + 1 > width) {
+        lines.push(line);
+        line = '';
+      }
+      line += (line ? ' ' : '') + part;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function titleCard(text, { background, top, fontSize, width }) {
+  const lines = wrapLines(text, width);
+  const height = lines.length * (fontSize + 10) + 38;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">
+    ${background ? '<rect width="720" height="1280" fill="#15543e"/><path d="M0 400L720 120V0H0Z" fill="#1c644d"/>' : ''}
+    <rect x="48" y="${top - fontSize - 8}" width="624" height="${height}" rx="22" fill="#112c22" fill-opacity=".9"/>
+    <text x="360" y="${top}" fill="#fff" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="${fontSize}">
+      ${lines.map((line, i) => `<tspan x="360" y="${top + i * (fontSize + 10)}">${escapeXml(line)}</tspan>`).join('')}
+    </text>
+    </svg>`;
+  return new Resvg(svg).render().asPng();
+}
+
+export async function renderReel(item, { hook, caption, closing, seconds }) {
+  const directory = await mkdtemp(join(tmpdir(), 'socialforge-reel-'));
+  try {
+    const still = item.type === 'image/jpeg';
+    const source = join(directory, still ? 'source.jpg' : 'source.mp4');
+    const hookPath = join(directory, 'hook.png');
+    const captionPath = join(directory, 'caption.png');
+    const closingPath = join(directory, 'closing.png');
+    const output = join(directory, 'reel.mp4');
+    await Promise.all([
+      writeFile(source, item.bytes),
+      writeFile(hookPath, titleCard(hook, { top: 225, fontSize: 44, width: 23 })),
+      writeFile(captionPath, caption
+        ? titleCard(caption, { top: 995, fontSize: 31, width: 34 })
+        : new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280"/>').render().asPng()),
+      writeFile(closingPath, titleCard(closing, { background: true, top: 590, fontSize: 51, width: 19 }))
+    ]);
+    const end = seconds - 3;
+    const filter = [
+      `[0:v]scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=0x15543e,setsar=1,fps=24,tpad=stop_mode=clone:stop_duration=${end},trim=duration=${end},setpts=PTS-STARTPTS[base]`,
+      "[base][1:v]overlay=shortest=1:enable='lt(t,3)'[hooked]",
+      "[hooked][2:v]overlay=shortest=1:enable='gte(t,3)',format=yuv420p[body]",
+      '[3:v]fps=24,setsar=1,format=yuv420p,trim=duration=3,setpts=PTS-STARTPTS[close]',
+      '[body][close]concat=n=2:v=1:a=0[out]'
+    ].join(';');
+    const frameInput = path => ['-loop', '1', '-framerate', '24', '-i', path];
+    await run(ffmpeg, [
+      '-hide_banner', '-loglevel', 'error', '-nostdin', '-max_alloc', '67108864', '-filter_complex_threads', '1',
+      '-threads', '1', '-protocol_whitelist', 'file', '-f', still ? 'image2' : 'mov',
+      ...(still ? frameInput(source) : ['-i', source]),
+      ...frameInput(hookPath), ...frameInput(captionPath), ...frameInput(closingPath),
+      '-filter_complex', filter, '-map', '[out]', '-map_metadata', '-1', '-an', '-t', String(seconds),
+      '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '22', '-maxrate', '4M', '-bufsize', '8M',
+      '-movflags', '+faststart', output
+    ], { timeout: 65000, maxBuffer: 128 * 1024 });
+    if ((await stat(output)).size > maxVideoBytes) throw new Error('Reel exceeds the Media Library size limit.');
+    return await readFile(output);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+export async function handleReels(request, response, url, workspace, store) {
+  if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
+  if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to build a Reel.' });
+  if (!store || !ffmpeg) return respond(response, 503, { error: 'Reel rendering is unavailable.' });
+  if (rendering) return respond(response, 429, { error: 'A Reel is already rendering. Wait a moment and try again.' });
+  rendering = true;
+  try {
+    let input;
+    try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid Reel request.' }); }
+    if (!input || typeof input.sourceId !== 'string' || !mediaId.test(input.sourceId) || ![15, 20, 30].includes(input.seconds) ||
+        ![['hook', 80], ['caption', 66], ['closing', 60]].every(([field, limit]) =>
+          typeof input[field] === 'string' && input[field].length <= limit && !/[\u0000-\u001f]/.test(input[field])) ||
+        !input.hook.trim() || !input.closing.trim()) {
+      return respond(response, 400, { error: 'Choose source media, a duration, a hook, and a closing line.' });
+    }
+    const source = await store.readMedia(workspace, input.sourceId);
+    if (!source || !['image/jpeg', 'video/mp4'].includes(source.type)) {
+      return respond(response, 404, { error: 'Choose a JPEG or MP4 from this workspace’s Media Library.' });
+    }
+    const bytes = await renderReel(source, input);
+    const item = await store.addMedia(workspace, randomUUID(), {
+      name: 'Reel · ' + input.hook.slice(0, 70) + '.mp4', type: 'video/mp4', bytes
+    });
+    if (!item) return respond(response, 409, { error: 'Make room in the Media Library before building another Reel.' });
+    return respond(response, 201, { item });
+  } catch (error) {
+    console.warn('Reel rendering failed:', error.code ?? error.name);
+    return respond(response, 422, { error: 'Could not render this file. Try a shorter or different MP4 or JPEG.' });
+  } finally {
+    rendering = false;
+  }
+}

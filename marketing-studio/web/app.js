@@ -1,4 +1,4 @@
-import { canBundle, draftSlot, preserveApprovedPosts } from './campaign-refresh.js';
+import { canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js';
 
 const icons = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -25,6 +25,16 @@ const channels = {
 };
 const labels = { reel:'Instagram Reel', carousel:'Instagram carousel', graphic:'Instagram graphic', story:'Instagram Story' };
 const draftLabel = asset => asset[1] === 'instagram' && labels[asset[6]] ? labels[asset[6]] : channels[asset[1]][1];
+const createFormats = {
+  photo: { label:'Instagram photo', hint:'A single image and caption', channel:'instagram', format:'graphic' },
+  carousel: { label:'Instagram carousel', hint:'A sequence of images', channel:'instagram', format:'carousel' },
+  reel: { label:'Instagram Reel', hint:'A vertical clip and caption', channel:'instagram', format:'reel' },
+  story: { label:'Instagram Story', hint:'A short update or interactive idea', channel:'instagram', format:'story' },
+  bundle: { label:'Instagram + Facebook', hint:'One organic draft for both channels', channel:'instagram', format:'graphic', bundle:true },
+  facebook: { label:'Facebook Page post', hint:'An organic Page update', channel:'facebook', format:'graphic' },
+  tiktok: { label:'TikTok video', hint:'A vertical video concept', channel:'tiktok', format:'reel' },
+  email: { label:'Email campaign', hint:'An email draft for your audience', channel:'email', format:'email' }
+};
 const studioAssets = [
   [2, 'instagram', 'From reference to fine-line tattoo', 'A few images, a placement idea, and a note about what draws you to the design are enough to start the conversation.', 'Show approved references, a sketch, and a finished piece with permission. End on the tattoo request link.', 'tattoo'],
   [4, 'facebook', 'Custom tattoos in St. George', 'Have an idea for a piece? Share your references, preferred placement, and timing with Embellished Studios.', 'Headline: Start your custom tattoo request. CTA: Learn more.', 'tattoo'],
@@ -80,6 +90,8 @@ let assets = getAssets();
 let view = 'overview';
 let display = 'list';
 let filter = 'all';
+let libraryQuery = '';
+let libraryFormat = 'all';
 let activeAsset;
 let toastTimer;
 let calendarDate = new Date(campaignMonth);
@@ -100,8 +112,15 @@ const isApproved = index => campaign.approved?.includes(index) ?? false;
 const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft', ...(isScheduled(index) ? ['Planned'] : [])].join(' · ');
 const isBundled = index => campaign.bundles?.[index] === true;
 const channelLabel = index => isBundled(index) ? 'Instagram + Facebook' : draftLabel(assets[index]);
-const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset,index}) =>
-  filter === 'all' || asset[1] === filter || (isBundled(index) && ['instagram', 'facebook'].includes(filter)));
+const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset,index}) => {
+  const channelMatches = filter === 'all' || asset[1] === filter || (isBundled(index) && ['instagram', 'facebook'].includes(filter));
+  if (!channelMatches || view !== 'library' || display !== 'list') return channelMatches;
+  const attached = campaign.media?.[index]?.format;
+  const format = asset[6] === 'story' ? 'story' : asset[1] === 'email' ? 'email' :
+    attached === 'photo' ? 'image' : attached || (asset[6] === 'graphic' ? 'image' : asset[6]) ||
+    (['instagram','tiktok','video'].includes(asset[1]) ? 'reel' : 'image');
+  return (libraryFormat === 'all' || format === libraryFormat) && asset.slice(2, 4).some(text => text.toLowerCase().includes(libraryQuery));
+});
 function setCampaign(next) {
   campaign = next;
   assets = getAssets();
@@ -125,8 +144,9 @@ function updateControls() {
   document.querySelector('#generate-form button').disabled = blocked || storageMode !== 'shared' ||
     generationUsage?.campaignsRemaining === 0 || Boolean(generationUsage?.campaignPending);
   el('retry-campaign-media').disabled = blocked;
+  el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'remove-attachments', 'toggle-bundle', 'save-date']) {
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -227,7 +247,8 @@ function render() {
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
   el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).filter(([key]) => key !== 'social').map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
-  el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : items().map(({asset,index}) => {
+  el('library-filters').hidden = view !== 'library' || display !== 'list';
+  el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : !items().length ? '<p class="empty-state">No drafts match these filters.</p>' : items().map(({asset,index}) => {
     const [,channel,title] = asset;
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
     return '<div class="row"><div class="row-title">' + pick + '<span class="channel-icon ' + channel + '">' + icon(channel) +
@@ -319,13 +340,15 @@ function renderAttachment(index) {
   if (storageMode !== 'shared') return '';
   const attachment = campaign.media?.[index];
   const embedded = attachment?.ids.map((id, position) => attachment.format === 'reel'
-    ? '<video controls preload="metadata" src="/api/media/' + safe(id) + '"></video>'
+    ? '<video playsinline controls preload="metadata" src="/api/media/' + safe(id) + '"></video>'
     : imagePreviewButton(id, attachment.format === 'carousel' ? 'Slide ' + (position + 1) : 'Attached photo')).join('') ?? '';
   return '<section class="attachments"><h3>Media</h3>' +
     (attachment ? '<p class="date">' + formatLabel[attachment.format] + ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval') + '</p><div class="attachments-preview">' + embedded + '</div>'
       : '<p class="date">No media attached.</p>') +
     '<div class="draft-actions"><button class="secondary" id="asset-media">' + (attachment ? 'Change media' : 'Attach media') + '</button>' +
     '<button class="secondary" id="generate-media">Generate media</button>' +
+    (['instagram','facebook','tiktok','video'].includes(assets[index][1]) && assets[index][6] !== 'story'
+      ? '<button class="secondary" id="build-reel">Build Reel</button>' : '') +
     (attachment ? '<button class="' + (attachment.approved ? 'secondary' : 'primary') + '" id="approve-media">' + (attachment.approved ? 'Remove media approval' : 'Approve media') + '</button>' +
       '<button class="secondary" id="remove-attachments">Remove attachments</button>' : '') + '</div></section>';
 }
@@ -359,6 +382,84 @@ function editDraft() {
 }
 
 el('website').value = defaultHost;
+const createDialog = el('create-dialog');
+const createForm = el('create-draft');
+let chosenFormat;
+el('create-formats').innerHTML = Object.entries(createFormats).map(([key, format]) =>
+  '<button type="button" class="create-format" data-create-format="' + key + '"><strong>' + format.label +
+  '</strong><span>' + format.hint + '</span></button>').join('');
+el('create-post').addEventListener('click', () => {
+  createForm.reset();
+  createForm.hidden = true;
+  el('create-formats').hidden = false;
+  el('create-status').textContent = '';
+  createDialog.showModal();
+});
+el('create-formats').addEventListener('click', event => {
+  const choice = event.target.closest('[data-create-format]');
+  if (!choice) return;
+  chosenFormat = createFormats[choice.dataset.createFormat];
+  el('create-format-label').textContent = chosenFormat.label;
+  el('create-formats').hidden = true;
+  createForm.hidden = false;
+  createForm.elements.title.focus();
+});
+el('change-create-format').addEventListener('click', () => {
+  createForm.hidden = true;
+  el('create-formats').hidden = false;
+  el('create-formats').querySelector('button').focus();
+});
+el('library-search').addEventListener('input', event => {
+  libraryQuery = event.target.value.trim().toLowerCase();
+  selectedItems.clear();
+  render();
+});
+el('library-format').addEventListener('change', event => {
+  libraryFormat = event.target.value;
+  selectedItems.clear();
+  render();
+});
+createForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (busy || !chosenFormat || assets.length >= maxCampaignDrafts) return;
+  const { title, copy, details, when } = Object.fromEntries(new FormData(createForm));
+  const status = el('create-status');
+  if (!title.trim() || !copy.trim()) {
+    status.textContent = 'Add a title and caption or copy.';
+    return;
+  }
+  const planned = when ? new Date(when) : null;
+  if (planned && (!Number.isFinite(planned.getTime()) || localInputValue(planned) !== when)) {
+    status.textContent = 'Choose a valid local date and time.';
+    return;
+  }
+  const source = campaign.source ?? (profile
+    ? { kind:'business', source:profile.website, links:{ website:profile.ctaUrl } }
+    : { source:'https://www.embellishedstudios.com/', links:studioLinks, checkedAt:null });
+  const drafts = originalDrafts();
+  const index = drafts.length;
+  const day = planned?.getDate() ?? 1;
+  const draft = [day, chosenFormat.channel, title.trim(), copy.trim(), details.trim(),
+    profile ? 'website' : 'tattoo', chosenFormat.format, 'manual', crypto.randomUUID()];
+  const submit = createForm.querySelector('button[type=submit]');
+  submit.disabled = true;
+  try {
+    if (await updateCampaign({
+      source, drafts:[...drafts,draft],
+      scheduled: planned ? [...campaign.scheduled,index] : campaign.scheduled,
+      planDates: planned ? { ...campaign.planDates, [index]:planned.toISOString() } : campaign.planDates ?? {},
+      bundles: chosenFormat.bundle ? { ...campaign.bundles, [index]:true } : campaign.bundles ?? {}
+    })) {
+      createDialog.close();
+      preview(index);
+    } else {
+      status.textContent = 'Could not save this draft. Try again with the current campaign.';
+    }
+  } finally {
+    submit.disabled = false;
+  }
+});
+
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
@@ -405,6 +506,8 @@ document.addEventListener('click', async event => {
     }
   } else if (button.id === 'attach-selected') {
     openMedia([...selectedItems]);
+  } else if (button.id === 'build-reel') {
+    openMedia([activeAsset], false, true);
   } else if (button.id === 'asset-media' || button.id === 'generate-media') {
     openMedia([activeAsset], button.id === 'generate-media');
   } else if (button.id === 'copy-shared-caption') {
@@ -631,6 +734,8 @@ el('generate-form').addEventListener('submit', async event => {
 const formatLabel = { photo:'Photo', reel:'Reel', carousel:'Photo carousel' };
 const mediaDialog = el('media-dialog');
 const attachForm = el('attach-media');
+const reelForm = el('build-reel-form');
+const reelPreview = el('rendered-reel');
 el('review-image').addEventListener('error', () => { el('image-preview-error').hidden = false; });
 let library = [];
 let mediaTargets = [];
@@ -668,6 +773,7 @@ async function mediaRequest(path, options = {}) {
 
 function updateLibraryControls() {
   el('close-media').disabled = libraryBusy && !libraryLoading;
+  reelForm.querySelector('button').disabled = libraryBusy || !reelForm.elements.sourceId.value;
   el('upload-media').querySelector('button').disabled = libraryBusy;
   attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
   el('media-items').querySelectorAll('input,button').forEach(control => { control.disabled = libraryBusy; });
@@ -692,15 +798,32 @@ function renderLibrary() {
           '" data-image-label="' + name + '">Preview</button>') +
       (mediaTargets.length ? '' : '<button class="secondary" type="button" data-delete-media="' + item.id + '">Remove</button>') + '</div>';
   }).join('') : '<p class="empty-state">No matching files yet. Upload a file to get started.</p>';
+  if (!el('reel-builder').hidden) {
+    const source = reelForm.elements.sourceId;
+    const selected = source.value || campaign.media?.[mediaTargets[0]]?.ids[0];
+    const choices = library.filter(item => ['image/jpeg', 'video/mp4'].includes(item.type));
+    source.replaceChildren(new Option(choices.length ? 'Choose a JPEG or MP4' : 'Upload a JPEG or MP4 first', ''),
+      ...choices.map(item => new Option(item.name, item.id)));
+    if (choices.some(item => item.id === selected)) source.value = selected;
+  }
   updateLibraryControls();
 }
 
-async function openMedia(targets, showGenerator = false) {
+async function openMedia(targets, showGenerator = false, showReel = false) {
   if (storageMode !== 'shared' || busy || mediaDialog.open) return;
   const panel = ++imagePanel;
   mediaTargets = targets;
   el('image-generator').hidden = !showGenerator;
+  el('reel-builder').hidden = !showReel;
+  reelForm.reset();
+  reelForm.elements.hook.value = showReel ? assets[targets[0]][2].slice(0, 80) : '';
+  reelForm.elements.closing.value = (profile?.cta || 'Learn more').slice(0, 60);
+  el('reel-status').textContent = '';
+  reelPreview.hidden = true;
+  reelPreview.removeAttribute('src');
+  reelPreview.load();
   el('generate-images').reset();
+  if (showGenerator && assets[targets[0]][6] === 'carousel') el('generate-images').elements.count.value = '3';
   el('image-advanced').open = false;
   generationLoadError = '';
   el('generation-job-status').textContent = '';
@@ -717,7 +840,7 @@ async function openMedia(targets, showGenerator = false) {
   const attachment = targets.length === 1 ? campaign.media?.[targets[0]] : null;
   chosenMedia = attachment?.ids.slice() ?? [];
   attachForm.elements.format.value = attachment?.format ?? 'photo';
-  el('media-title').textContent = showGenerator ? 'Generate media' : targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
+  el('media-title').textContent = showReel ? 'Build Reel' : showGenerator ? 'Generate media' : targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
   attachForm.hidden = !targets.length;
   el('upload-media').reset();
   el('media-status').textContent = 'Loading media library…';
@@ -839,7 +962,7 @@ async function loadImageJob(panel) {
   }
 }
 
-mediaDialog.addEventListener('close', () => { imagePanel++; clearTimeout(imagePoll); });
+mediaDialog.addEventListener('close', () => { imagePanel++; clearTimeout(imagePoll); reelPreview.pause(); });
 imageForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (!generationEnabled || generationStarting || imageJob?.status === 'running') return;
@@ -952,6 +1075,34 @@ el('upload-media').addEventListener('submit', async event => {
     renderLibrary();
   }
 });
+reelForm.elements.sourceId.addEventListener('change', updateLibraryControls);
+reelForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (libraryBusy) return;
+  const { sourceId, seconds, hook, caption, closing } = Object.fromEntries(new FormData(reelForm));
+  const status = el('reel-status');
+  libraryBusy = true;
+  updateLibraryControls();
+  status.textContent = 'Rendering your Reel. This may take a minute…';
+  try {
+    const { item } = await mediaRequest('/api/reels', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ sourceId, seconds:Number(seconds), hook, caption, closing })
+    });
+    library.unshift(item);
+    chosenMedia = [item.id];
+    attachForm.elements.format.value = 'reel';
+    reelPreview.src = '/api/media/' + item.id;
+    reelPreview.hidden = false;
+    status.textContent = 'Reel saved to the Media Library. Preview it, then save the attachment to use it on this draft.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    libraryBusy = false;
+    renderLibrary();
+  }
+});
+
 attachForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (libraryBusy || busy) return;

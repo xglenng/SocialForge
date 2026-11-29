@@ -40,7 +40,9 @@ function validCampaign(campaign, workspace, profile) {
 
   const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > maxCampaignDrafts ||
-      !drafts.every(row => Array.isArray(row) && (row.length === 6 || (row.length === 8 && ['reel','carousel','graphic','story'].includes(row[6]) && typeof row[7] === 'string' && row[7].length <= 40)) &&
+      !drafts.every(row => Array.isArray(row) && (row.length === 6 || ((row.length === 8 || (row.length === 9 && row[7] === 'manual' &&
+        typeof row[8] === 'string' && jobIdPattern.test(row[8]))) &&
+        ['reel','carousel','graphic','story','email'].includes(row[6]) && typeof row[7] === 'string' && row[7].length <= 40)) &&
         Number.isInteger(row[0]) && row[0] >= 1 && row[0] <= 31 &&
         channels.has(row[1]) && row.slice(2, 5).every(text => typeof text === 'string' && text.length <= 8000) &&
         Object.hasOwn(source.links, row[5])) ||
@@ -363,7 +365,7 @@ export async function createCampaignStore(connectionString) {
           id: randomUUID(), total: campaign.drafts.length, processed: 0, attached: 0, fulfilled: [], retries: 0,
           status: prepareMedia ? 'running' : 'unavailable', updatedAt: Date.now()
         };
-      } else if (previous && JSON.stringify(current.campaign.drafts) === JSON.stringify(campaign.drafts)) {
+      } else if (previous && JSON.stringify(current.campaign.drafts?.slice(0, previous.total)) === JSON.stringify(campaign.drafts?.slice(0, previous.total))) {
         campaign.mediaPreparation = previous;
       }
       const groups = Object.values(campaign.media ?? {});
@@ -426,14 +428,14 @@ export async function createCampaignStore(connectionString) {
       }
 
       if (result === 'saved' || campaign.media?.[index] || campaign.approved?.includes(index) ||
-          campaign.drafts[index][6] === 'story' || campaign.drafts[index][7] === 'testimonial') {
+          campaign.drafts[index][6] === 'story' || ['testimonial','manual'].includes(campaign.drafts[index][7])) {
         progress.fulfilled ??= [];
         if (!progress.fulfilled.includes(index)) progress.fulfilled.push(index);
       }
       progress.processed++;
       progress.updatedAt = Date.now();
       if (stop || progress.processed === progress.total) {
-        const missing = campaign.drafts.some((_, draftIndex) => !progress.fulfilled?.includes(draftIndex) && !campaign.media?.[draftIndex] && !campaign.approved?.includes(draftIndex) && campaign.drafts[draftIndex][6] !== 'story' && campaign.drafts[draftIndex][7] !== 'testimonial');
+        const missing = campaign.drafts.slice(0, progress.total).some((_, draftIndex) => !progress.fulfilled?.includes(draftIndex) && !campaign.media?.[draftIndex] && !campaign.approved?.includes(draftIndex) && campaign.drafts[draftIndex][6] !== 'story' && !['testimonial','manual'].includes(campaign.drafts[draftIndex][7]));
         progress.status = missing ? 'partial' : 'completed';
       }
       await client.query('UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb WHERE workspace = $1',

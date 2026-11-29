@@ -7,6 +7,7 @@ import { createAccounts, ownerWorkspace } from './accounts.mjs';
 import { createTikTok } from './tiktok.mjs';
 import { createFacebook } from './facebook.mjs';
 import { createInstagram } from './instagram.mjs';
+import { handleReels } from './reels.mjs';
 import { handleMedia } from './media.mjs';
 import { handleImageGeneration, prepareCampaignMedia } from './image-generation.mjs';
 
@@ -97,6 +98,9 @@ createServer(async (request, response) => {
     if (/^\/api\/image-generation(?:\/[^/]+)?$/.test(url.pathname)) {
       await handleImageGeneration(request, response, url, workspace, campaignStore, OPENAI_API_KEY, profile);
       return;
+    }
+    if (url.pathname === '/api/reels') {
+      return await handleReels(request, response, url, workspace, campaignStore);
     }
     if (/^\/api\/media(?:\/[^/]+)?$/.test(url.pathname)) {
       await handleMedia(request, response, url, workspace, campaignStore);
