@@ -68,7 +68,7 @@ createServer(async (request, response) => {
     }
     if (url.pathname === '/api/business') return await accounts.business(request, response, origin.origin, workspace);
 
-    const publicAsset = ['/account', '/account.js', '/styles.css', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname);
+    const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
       if (['/', '/connections'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();

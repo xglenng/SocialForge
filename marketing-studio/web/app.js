@@ -227,7 +227,8 @@ function render() {
   document.querySelector('.workspace strong').textContent = business();
   document.querySelector('.workspace-icon').textContent = business()[0].toUpperCase();
   document.querySelector('.sidebar-footer strong').textContent = business();
-  document.querySelector('.sidebar-footer .avatar').textContent = business().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+  const initials = business().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+  document.querySelectorAll('.sidebar-footer .avatar, .mobile-avatar').forEach(avatar => { avatar.textContent = initials; });
   el('workspace-detail').textContent = profile ? new URL(profile.website).hostname : 'St. George, Utah';
   document.querySelectorAll('[data-view]').forEach(button => {
     const selected = button.dataset.view === view;
@@ -484,21 +485,30 @@ createForm.addEventListener('submit', async event => {
   }
 });
 
+let menuTrigger;
 function setWorkspaceMenu(open) {
-  el('workspace-more').setAttribute('aria-expanded', String(open));
-  el('workspace-links').classList.toggle('mobile-menu-open', open);
+  const menu = el('workspace-links');
+  menu.hidden = !open;
+  for (const id of ['workspace-more', 'workspace-avatar']) {
+    const button = el(id);
+    button.setAttribute('aria-expanded', String(open && button === menuTrigger));
+  }
 }
-el('workspace-more').addEventListener('click', () => setWorkspaceMenu(el('workspace-more').getAttribute('aria-expanded') !== 'true'));
+for (const id of ['workspace-more', 'workspace-avatar']) {
+  el(id).addEventListener('click', event => {
+    menuTrigger = event.currentTarget;
+    setWorkspaceMenu(el('workspace-links').hidden);
+  });
+}
 document.addEventListener('click', event => {
-  if (!event.target.closest('#workspace-more, #workspace-links')) setWorkspaceMenu(false);
+  if (!event.target.closest('#workspace-more, #workspace-avatar, #workspace-links')) setWorkspaceMenu(false);
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && el('workspace-more').getAttribute('aria-expanded') === 'true') {
+  if (event.key === 'Escape' && !el('workspace-links').hidden) {
     setWorkspaceMenu(false);
-    el('workspace-more').focus();
+    menuTrigger?.focus();
   }
 });
-
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
@@ -1185,12 +1195,12 @@ async function initializeWorkspace() {
       const account = await response.json();
       workspace = account.workspace;
       profile = account.profile;
-      el('workspace-links').hidden = false;
+      el('workspace-avatar').disabled = false;
+      el('workspace-more').disabled = false;
       el('invite-business').hidden = !account.canInvite;
       if (profile) {
         campaign = { source: null, scheduled: [] };
         assets = getAssets();
-        el('business-profile').textContent = 'Business profile';
         el('website').value = profile.website;
         el('website').readOnly = true;
         el('generator-title').textContent = 'Generate your campaign.';

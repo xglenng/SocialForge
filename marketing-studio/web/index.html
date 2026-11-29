@@ -7,8 +7,9 @@
 <title>SocialForge · Marketing Studio</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-<link rel="stylesheet" href="styles.css?v=social-channels">
-<script type="module" src="app.js?v=social-channels"></script>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="styles.css?v=account-menu">
+<script type="module" src="app.js?v=account-menu"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -20,10 +21,18 @@
     <button data-view="overview" class="active"><span data-icon="grid"></span><span>Overview</span></button>
     <button data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></button>
     <button data-view="library"><span data-icon="layers"></span><span>Library</span></button>
-    <button type="button" id="workspace-more" aria-expanded="false" aria-controls="workspace-links"><span data-icon="more"></span><span>More</span></button>
+    <button type="button" id="workspace-more" disabled aria-expanded="false" aria-controls="workspace-links"><span class="avatar mobile-avatar" aria-hidden="true">ES</span><span>Account</span></button>
   </nav>
-  <div class="workspace-links" id="workspace-links" hidden><a id="business-profile" href="/account?profile=1">Maia profile</a><a href="/connections">Connections</a><a id="invite-business" href="/account?invite=1" hidden>Invite business</a><button type="button" class="secondary" id="sign-out">Sign out</button></div>
-  <div class="sidebar-footer"><span class="avatar">ES</span><span><strong>Embellished Studios</strong><small>Private workspace</small></span></div>
+  <div class="workspace-links account-menu" id="workspace-links" hidden>
+    <a id="business-profile" href="/account?profile=1">Settings</a>
+    <a href="/connections">Connections</a>
+    <a id="invite-business" href="/account?invite=1" hidden>Invite business</a>
+    <button type="button" id="theme-toggle" role="switch" aria-checked="false">Dark mode</button>
+    <button type="button" id="sign-out">Sign out</button>
+  </div>
+  <button type="button" class="sidebar-footer" id="workspace-avatar" aria-label="Workspace account" aria-expanded="false" aria-controls="workspace-links" disabled>
+    <span class="avatar" aria-hidden="true">ES</span><span><strong>Embellished Studios</strong><small>Private workspace</small></span>
+  </button>
 </aside>
 <div class="shell">
 <header class="topbar"><span id="breadcrumb">Workspace <span>/</span> Overview</span><span class="demo" id="storage-status" role="status"><i></i> Checking storage</span></header>
