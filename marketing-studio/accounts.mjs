@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readJson, respond } from './campaign-store.mjs';
+import { signupEmail } from './signup-email.mjs';
 
 const derive = promisify(scrypt);
 const cookieName = 'socialforge_session';
@@ -215,11 +216,11 @@ export function createAccounts(store, username, password, localSetup = false, em
     return true;
   }
 
-  async function sendAccountEmail(email, subject, text) {
+  async function sendAccountEmail(email, content) {
     try {
       const result = await fetch('https://api.resend.com/emails', {
         method: 'POST', headers: { Authorization: 'Bearer ' + emailConfig.key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: emailConfig.from, to: [email], subject, text }),
+        body: JSON.stringify({ from: emailConfig.from, to: [email], ...content }),
         redirect: 'error', signal: AbortSignal.timeout(12000)
       });
       if (!result.ok) console.warn('Account email rejected by Resend (HTTP ' + result.status + ').');
@@ -265,9 +266,12 @@ export function createAccounts(store, username, password, localSetup = false, em
       if (issued) {
         const link = new URL('/account', publicOrigin);
         link.hash = new URLSearchParams(signup ? { invite: token, signup: '1' } : { reset: token }).toString();
-        void sendAccountEmail(email, signup ? 'Create your SocialForge account' : 'Reset your SocialForge password',
-          (signup ? 'Use this link and your email address to set up your business in SocialForge.' : 'Use this link to choose a new SocialForge password.') +
-          '\n\n' + link.href + (signup ? '\n\nThe link expires in one hour.' : '\n\nThe link expires in 30 minutes. If you did not request it, you can ignore this email.'));
+        const content = signup ? signupEmail(link.href) : {
+          subject: 'Reset your SocialForge password',
+          text: 'Use this link to choose a new SocialForge password.\n\n' + link.href +
+            '\n\nThe link expires in 30 minutes. If you did not request it, you can ignore this email.'
+        };
+        void sendAccountEmail(email, content);
       }
     }
     return respond(response, 202, { accepted: true });
@@ -347,6 +351,9 @@ export function createAccounts(store, username, password, localSetup = false, em
     } catch (error) {
       if (error.code === '23505') return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
       throw error;
+    }
+    if (target === 'signup' && emailConfig.key && emailConfig.from && publicOrigin) {
+      void sendAccountEmail(email, signupEmail(new URL('/account', publicOrigin).href, profile.name));
     }
     cookie(response, nextWorkspace, origin.startsWith('https:'));
     return respond(response, 201, { workspace: nextWorkspace });
