@@ -41,7 +41,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   const dates = new Map(previousDrafts.map((draft, index) => [draftSlot(draft), previous.planDates?.[index]]));
   const incoming = new Map(next.drafts.map((draft, index) => [draftSlot(draft), index]));
   const nextScheduled = new Set(next.scheduled);
-  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {}, destinations: {}, immediate: {} };
+  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {}, destinations: {}, immediate: {}, instagramStories: {} };
   const links = { ...next.source.links };
   drafts.forEach((draft, index) => {
     const destination = draft[5];
@@ -60,6 +60,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
     if (previous.approved?.includes(oldIndex)) result.approved.push(index);
     if (previous.edits?.[oldIndex]) result.edits[index] = previous.edits[oldIndex];
     if (previous.destinations?.[oldIndex]) result.destinations[index] = previous.destinations[oldIndex];
+    if (previous.instagramStories?.[oldIndex]) result.instagramStories[index] = previous.instagramStories[oldIndex];
     if (previous.immediate?.[oldIndex]) result.immediate[index] = true;
     if (previous.bundles?.[oldIndex]) result.bundles[index] = true;
     if (previous.media?.[oldIndex]) result.media[index] = previous.media[oldIndex];

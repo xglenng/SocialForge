@@ -1,4 +1,4 @@
-import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=post-detail-controls';
+import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=instagram-publishing';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -501,8 +501,13 @@ function preview(index) {
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
+  const hasStory = Boolean(campaign.instagramStories?.[index]);
   const immediateAction = campaign.immediate?.[index] && postChannels(index).includes('instagram')
-    ? '<div class="post-now-action"><button class="primary" type="button" id="post-now" aria-describedby="post-now-help">Post now</button><small id="post-now-help">Opens Instagram. Publish there.</small></div>' : '';
+    ? '<div class="post-now-action"><button class="primary" type="button" id="post-now" aria-describedby="post-now-help">Post now</button><small id="post-now-help">' +
+      (hasStory ? 'Publishes to Instagram and then publishes the companion Story.' : 'Publishes directly to Instagram.') +
+      '</small>' + (!hasStory && assets[index][6] !== 'story'
+        ? '<label><input type="checkbox" id="post-now-story"> Also share to Instagram Story</label>' : '') +
+      '<small id="post-now-status" role="status"></small></div>' : '';
   el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog post-preview-layout"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + channelLabel(index) + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><div class="post-preview-body" tabindex="0" role="region" aria-label="Post content"><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(campaign.immediate?.[index] ? 'Post immediately' : formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderDestinations(index) + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '</div><div class="draft-actions post-preview-footer"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button>' + immediateAction + '</div></div>';
   updateControls();
   if (!previewDialog.open) {
@@ -973,9 +978,12 @@ createForm.addEventListener('submit', async event => {
   const additions = [[day, format.channel, title.trim(), copy.trim(), details.trim(),
     profile ? 'website' : 'tattoo', format.format, 'manual', crypto.randomUUID()]];
   const destinations = { ...campaign.destinations, [index]: chosenFormats.map(item => item.channel) };
+  const instagramStories = { ...campaign.instagramStories };
   if (alsoStory) {
+    const storyId = crypto.randomUUID();
     additions.push([day, 'instagram', ('Story: ' + title.trim()).slice(0, 150), copy.trim(), details.trim(),
-      profile ? 'website' : 'tattoo', 'story', 'manual', crypto.randomUUID()]);
+      profile ? 'website' : 'tattoo', 'story', 'manual', storyId]);
+    instagramStories[index] = storyId;
     destinations[index + 1] = ['instagram'];
   }
   const indices = additions.map((_, offset) => index + offset);
@@ -989,7 +997,7 @@ createForm.addEventListener('submit', async event => {
     if (await updateCampaign({
       source, drafts:[...drafts,...additions],
       scheduled: planned ? [...campaign.scheduled,...indices] : campaign.scheduled,
-      planDates, destinations
+      planDates, destinations, instagramStories
     })) {
       createDialog.close();
       preview(index);
@@ -1068,12 +1076,50 @@ document.addEventListener('click', async event => {
   } else if (button.hasAttribute('data-close')) {
     el('preview').close();
   } else if (button.id === 'post-now') {
-    window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+    const index = activeAsset;
+    const expectedVersion = version;
+    const status = el('post-now-status');
+    const storyCheckbox = el('post-now-story');
+    const includeStory = Boolean(storyCheckbox?.checked);
+    if (storyCheckbox) storyCheckbox.disabled = true;
+    button.disabled = true;
+    let complete = false;
     try {
-      await navigator.clipboard.writeText(assets[activeAsset][3]);
-      announce('Caption copied. Finish publishing in Instagram.');
-    } catch {
-      announce('Instagram opened. Copy the caption from the draft if needed.');
+      for (let attempt = 0; attempt < 12; attempt++) {
+        if (attempt && (!button.isConnected || version !== expectedVersion)) break;
+        status.textContent = 'Publishing to Instagram…';
+        const result = await mediaRequest('/api/instagram/publish', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({ index, version:expectedVersion, includeStory })
+        });
+        if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
+          status.textContent = result.hasStory ? 'Post and Story published.' : 'Published to Instagram.';
+          button.textContent = 'Published';
+          complete = true;
+          break;
+        }
+        const outcome = result.post === 'published' ? result.story : result.post;
+        const prefix = result.post === 'published' ? 'Instagram post published. Story: ' : '';
+        if (outcome !== 'processing') {
+          status.textContent = prefix + ({
+            permission:'Reconnect Instagram and grant publishing access.',
+            'check-instagram':'Meta has not confirmed publication. Check Instagram before retrying.',
+            'account-changed':'This draft already started publishing to another Instagram account.',
+            'media-error':'Meta could not process the attachment. Check the format and try again.',
+            failed:'Instagram could not publish this media. Check the account and attachment.'
+          }[outcome] ?? 'Could not publish.');
+          break;
+        }
+        status.textContent = prefix + 'Meta is processing the media. You can check again if it takes longer.';
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      if (!complete) {
+        button.disabled = false;
+        if (storyCheckbox) storyCheckbox.disabled = false;
+      }
     }
   } else if (button.id === 'reschedule-asset') {
     showReschedule();

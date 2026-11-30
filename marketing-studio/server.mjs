@@ -10,6 +10,7 @@ import { createAccounts, ownerWorkspace } from './accounts.mjs';
 import { createTikTok } from './tiktok.mjs';
 import { createFacebook } from './facebook.mjs';
 import { createInstagram } from './instagram.mjs';
+import { instagramMediaPath, instagramPublishPath } from './instagram-publishing.mjs';
 import { handleReels } from './reels.mjs';
 import { handleMedia } from './media.mjs';
 import { handleImageGeneration, prepareCampaignMedia } from './image-generation.mjs';
@@ -92,6 +93,7 @@ createServer(async (request, response) => {
     if (accountAction) return await accounts.accountLink(request, response, origin.origin, accountAction);
 
     if (url.pathname === '/api/billing/credits/webhook') return await signupBilling.creditWebhook(request, response);
+    if (url.pathname.startsWith(instagramMediaPath)) return await instagram(request, response, url);
     const workspace = await accounts.identify(request);
     if (url.pathname === '/api/billing/credits') return await signupBilling.credits(request, response, origin.origin, workspace);
     if (url.pathname === '/api/billing/manage') return await signupBilling.manage(request, response, origin.origin, workspace);
@@ -150,7 +152,7 @@ createServer(async (request, response) => {
       await facebook(request, response, url, workspace);
       return;
     }
-    if (['/api/instagram', '/api/instagram/start', '/api/instagram/callback'].includes(url.pathname)) {
+    if (['/api/instagram', '/api/instagram/start', '/api/instagram/callback', instagramPublishPath].includes(url.pathname)) {
       await instagram(request, response, url, workspace);
       return;
     }

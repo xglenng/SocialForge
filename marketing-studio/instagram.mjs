@@ -1,5 +1,6 @@
-import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
+import { createInstagramPublishing, instagramMediaPath, instagramPublishPath } from './instagram-publishing.mjs';
 
 const callbackPath = '/api/instagram/callback';
 const graph = 'https://graph.facebook.com/v27.0/';
@@ -98,8 +99,23 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
     return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]);
   }
 
+  const publishing = createInstagramPublishing(store, {
+    callback,
+    mediaKey: encryptionKey,
+    graphFor: account => account.business_id ? graph : 'https://graph.instagram.com/v27.0/',
+    accountToken(account, workspace) {
+      const credential = account.credential;
+      const decipher = createDecipheriv('aes-256-gcm', encryptionKey, credential.subarray(0, 12));
+      decipher.setAAD(Buffer.from(workspace + ':' + account.user_id));
+      decipher.setAuthTag(credential.subarray(12, 28));
+      return Buffer.concat([decipher.update(credential.subarray(28)), decipher.final()]).toString('utf8');
+    }
+  });
+
   return async function instagram(request, response, url, workspace) {
     const { pathname, origin, searchParams } = url;
+    if (pathname.startsWith(instagramMediaPath)) return publishing.serveMedia(request, response, url);
+    if (pathname === instagramPublishPath) return publishing.publish(request, response, url, workspace);
     if (pathname === '/api/instagram' && request.method === 'GET') {
       const account = await store?.readInstagram(workspace);
       const connection = account ? {
@@ -160,7 +176,7 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
     authorize.search = new URLSearchParams({
       client_id: unified ? metaAppId : appId, redirect_uri: callback.href, response_type: 'code', state,
       ...(unified ? { config_id: metaConfigId, override_default_response_type: 'true', prompt: 'login' }
-        : { scope: 'instagram_business_basic', enable_fb_login: 'false', force_reauth: 'true' })
+        : { scope: 'instagram_business_basic,instagram_business_content_publish', enable_fb_login: 'false', force_reauth: 'true' })
     });
     return respond(response, 200, { authorize: authorize.href });
   };

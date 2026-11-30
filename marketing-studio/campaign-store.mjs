@@ -42,7 +42,7 @@ function validCampaign(campaign, workspace, profile) {
   if (!campaign || !Array.isArray(campaign.scheduled) ||
       (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
-  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {}, destinations = {}, immediate = {} } = campaign;
+  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {}, destinations = {}, immediate = {}, instagramStories = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > maxCampaignDrafts ||
       !drafts.every(row => Array.isArray(row) && (row.length === 6 || ((row.length === 8 || (row.length === 9 && row[7] === 'manual' &&
         typeof row[8] === 'string' && jobIdPattern.test(row[8]))) &&
@@ -69,7 +69,7 @@ function validCampaign(campaign, workspace, profile) {
     String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(list) && list.length > 0 &&
     new Set(list).size === list.length && list.includes(drafts[index][1]) &&
     compatibleChannels(list, drafts[index][6]).length === list.length) : !Object.keys(destinations).length);
-  return validMap(immediate, value => value === true) && destinationsValid && bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
+  return validMap(instagramStories, id => typeof id === 'string' && drafts?.some(draft => draft[6] === 'story' && draft[8] === id)) && validMap(immediate, value => value === true) && destinationsValid && bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
     typeof edits === 'object' && Object.entries(edits).every(([index, edit]) =>
       String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(edit) && edit.length === 3 &&
       edit.every(value => typeof value === 'string' && value.length <= 8000));
@@ -265,6 +265,11 @@ export async function createCampaignStore(connectionString) {
       )
     `);
     await client.query('ALTER TABLE socialforge_monthly_usage ADD COLUMN IF NOT EXISTS credits_used integer NOT NULL DEFAULT 0');
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_instagram_publications (
+      workspace text NOT NULL, draft_key text NOT NULL, account_id text NOT NULL,
+      container_id text, publish_requested boolean NOT NULL DEFAULT false, published boolean NOT NULL DEFAULT false,
+      media_id text, lease_until timestamptz, PRIMARY KEY (workspace, draft_key)
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_credit_wallets (
       workspace text PRIMARY KEY, balance integer NOT NULL DEFAULT 0 CHECK (balance >= 0)
     )`);
@@ -833,6 +838,34 @@ export async function createCampaignStore(connectionString) {
         await client.query('DELETE FROM socialforge_tiktok_states WHERE workspace = $1', [workspace]);
         await client.query('DELETE FROM socialforge_tiktok_connections WHERE workspace = $1', [workspace]);
       });
+    },
+    async instagramPublishingAccount(workspace) {
+      const { rows: [account] } = await pool.query(`SELECT user_id, credential, business_id FROM socialforge_instagram_connections
+        WHERE workspace = $1 AND (expires_at IS NULL OR expires_at > now())`, [workspace]);
+      return account;
+    },
+    async readInstagramPublication(workspace, draftKey) {
+      const { rows: [publication] } = await pool.query('SELECT * FROM socialforge_instagram_publications WHERE workspace = $1 AND draft_key = $2',
+        [workspace, draftKey]);
+      return publication;
+    },
+    async claimInstagramPublication(workspace, draftKey, accountId) {
+      const { rows: [publication] } = await pool.query(`INSERT INTO socialforge_instagram_publications (workspace, draft_key, account_id, lease_until)
+        VALUES ($1, $2, $3, now() + interval '3 minutes')
+        ON CONFLICT (workspace, draft_key) DO UPDATE SET lease_until = EXCLUDED.lease_until
+        WHERE (socialforge_instagram_publications.lease_until IS NULL OR socialforge_instagram_publications.lease_until < now())
+          AND NOT socialforge_instagram_publications.published AND socialforge_instagram_publications.account_id = $3
+        RETURNING *`, [workspace, draftKey, accountId]);
+      return publication;
+    },
+    async saveInstagramPublication(workspace, draftKey, { container_id, publish_requested, published, media_id }) {
+      await pool.query(`UPDATE socialforge_instagram_publications
+        SET container_id = $3, publish_requested = $4, published = $5, media_id = $6
+        WHERE workspace = $1 AND draft_key = $2`, [workspace, draftKey, container_id, publish_requested, published, media_id]);
+    },
+    async releaseInstagramPublication(workspace, draftKey) {
+      await pool.query('UPDATE socialforge_instagram_publications SET lease_until = NULL WHERE workspace = $1 AND draft_key = $2',
+        [workspace, draftKey]);
     },
     async readInstagram(workspace) {
       const result = await pool.query('SELECT username, expires_at FROM socialforge_instagram_connections WHERE workspace = $1', [workspace]);
