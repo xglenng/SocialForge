@@ -53,6 +53,24 @@
 <section class="intro" id="intro">
   <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your business.</p></div>
 </section>
+<section class="generator" id="generator" aria-labelledby="generator-title">
+  <div class="generator-art" aria-hidden="true"></div>
+  <div class="generator-content">
+    <div class="generator-label"><span>✦</span> WEBSITE TO CAMPAIGN</div>
+    <h2 id="generator-title">Start with your website.</h2>
+    <p id="generation-instructions">Use the studio’s public website to create campaign drafts and verify booking links.</p>
+    <form id="generate-form">
+      <label class="website-input"><span data-icon="globe"></span><input id="website" aria-label="Business website" value="embellishedstudios.com" placeholder="yourbusiness.com" required></label>
+      <button class="primary" type="submit"><span>✦</span> <span id="generate-label">Generate campaign</span></button>
+    </form>
+    <label class="campaign-credit-option"><input type="checkbox" id="campaign-suggest-images" checked> Add suggested images · 5 credits per image saved</label>
+    <p id="campaign-credit-cost" class="date">100 credits for campaign copy</p>
+    <a class="credit-link" href="/billing#credits">View credits or buy more</a>
+    <p id="generation-usage" class="form-status" role="status"></p>
+    <button class="secondary" id="retry-campaign-media" type="button" hidden>Retry missing suggested images</button>
+    <div class="form-status" id="generation-status" role="status"></div>
+  </div>
+</section>
 <div id="overview-dashboard" class="overview-dashboard" hidden>
   <section class="overview-panel" aria-labelledby="next-week-title">
     <div class="overview-heading"><h2 id="next-week-title">Next 7 days</h2><button type="button" class="secondary" data-view="calendar">Open calendar</button></div>
@@ -100,24 +118,6 @@
     <nav class="inspiration-goals" id="inspiration-goals" aria-label="Post goals"></nav>
     <div id="inspiration-results"></div>
   </section>
-</section>
-<section class="generator" id="generator" aria-labelledby="generator-title">
-  <div class="generator-art" aria-hidden="true"></div>
-  <div class="generator-content">
-    <div class="generator-label"><span>✦</span> WEBSITE TO CAMPAIGN</div>
-    <h2 id="generator-title">Start with your website.</h2>
-    <p id="generation-instructions">Use the studio’s public website to create campaign drafts and verify booking links.</p>
-    <form id="generate-form">
-      <label class="website-input"><span data-icon="globe"></span><input id="website" aria-label="Business website" value="embellishedstudios.com" placeholder="yourbusiness.com" required></label>
-      <button class="primary" type="submit"><span>✦</span> <span id="generate-label">Generate campaign</span></button>
-    </form>
-    <label class="campaign-credit-option"><input type="checkbox" id="campaign-suggest-images" checked> Add suggested images · 5 credits per image saved</label>
-    <p id="campaign-credit-cost" class="date">100 credits for campaign copy</p>
-    <a class="credit-link" href="/billing#credits">View credits or buy more</a>
-    <p id="generation-usage" class="form-status" role="status"></p>
-    <button class="secondary" id="retry-campaign-media" type="button" hidden>Retry missing suggested images</button>
-    <div class="form-status" id="generation-status" role="status"></div>
-  </div>
 </section>
 <section class="campaign" id="campaign-section" aria-labelledby="campaign-title">
   <div class="section-heading"><div><div class="eyebrow"><span></span> <span id="campaign-kicker">YOUR CAMPAIGN</span></div><h2 id="campaign-title">December campaign</h2><p id="campaign-subtitle">Embellished Studios · Tattoos, piercings &amp; education</p></div><div class="campaign-actions"><button id="export" class="secondary">Export calendar</button><button id="schedule" class="secondary"><span data-icon="calendar"></span> Plan all</button></div></div>
