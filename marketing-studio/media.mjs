@@ -9,6 +9,33 @@ function matchesMedia(bytes, type) {
     : bytes.length > 12 && bytes.toString('ascii', 4, 8) === 'ftyp';
 }
 
+export function sendMedia(request, response, item) {
+  const length = item.bytes.length;
+  const headers = {
+    'Content-Type': item.type, 'Content-Length': length, 'Cache-Control': 'private, no-store',
+    'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff'
+  };
+  if (request.method === 'HEAD') {
+    response.writeHead(200, headers).end();
+    return;
+  }
+  const range = request.headers.range;
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    const start = match?.[1] ? Number(match[1]) : Math.max(0, length - Number(match?.[2]));
+    const end = match?.[1] && match[2] ? Math.min(length - 1, Number(match[2])) : length - 1;
+    if (!match || (!match[1] && !match[2]) || !Number.isSafeInteger(start) || start > end) {
+      response.writeHead(416, { 'Content-Range': 'bytes */' + length, 'Cache-Control': 'private, no-store' }).end();
+      return;
+    }
+    response.writeHead(206, { ...headers, 'Content-Length': end - start + 1,
+      'Content-Range': 'bytes ' + start + '-' + end + '/' + length }).end(item.bytes.subarray(start, end + 1));
+    return;
+  }
+  response.writeHead(200, headers).end(item.bytes);
+  return;
+}
+
 export async function handleMedia(request, response, url, workspace, store) {
   const id = url.pathname.split('/')[3];
   if (!store) return respond(response, 503, { error: 'Media requires shared workspace storage.' });
@@ -17,30 +44,7 @@ export async function handleMedia(request, response, url, workspace, store) {
   if (['GET', 'HEAD'].includes(request.method) && id) {
     const item = await store.readMedia(workspace, id);
     if (!item) return respond(response, 404, { error: 'Media not found.' });
-    const length = item.bytes.length;
-    const headers = {
-      'Content-Type': item.type, 'Content-Length': length, 'Cache-Control': 'private, no-store',
-      'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff'
-    };
-    if (request.method === 'HEAD') {
-      response.writeHead(200, headers).end();
-      return;
-    }
-    const range = request.headers.range;
-    if (range) {
-      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-      const start = match?.[1] ? Number(match[1]) : Math.max(0, length - Number(match?.[2]));
-      const end = match?.[1] && match[2] ? Math.min(length - 1, Number(match[2])) : length - 1;
-      if (!match || (!match[1] && !match[2]) || !Number.isSafeInteger(start) || start > end) {
-        response.writeHead(416, { 'Content-Range': 'bytes */' + length, 'Cache-Control': 'private, no-store' }).end();
-        return;
-      }
-      response.writeHead(206, { ...headers, 'Content-Length': end - start + 1,
-        'Content-Range': 'bytes ' + start + '-' + end + '/' + length }).end(item.bytes.subarray(start, end + 1));
-      return;
-    }
-    response.writeHead(200, headers).end(item.bytes);
-    return;
+    return sendMedia(request,response,item);
   }
   if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to edit your media.' });
   if (request.method === 'DELETE' && id) {

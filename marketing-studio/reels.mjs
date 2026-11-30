@@ -127,3 +127,26 @@ export async function handleReels(request, response, url, workspace, store) {
     rendering = false;
   }
 }
+
+export async function assembleStoryClips(clips) {
+  if (!ffmpeg || clips.length !== 3) throw new Error('Three clips are required.');
+  const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
+  try {
+    const inputs = clips.map((_, slot) => join(directory, slot + '.mp4'));
+    await Promise.all(inputs.map((path, slot) => writeFile(path, clips[slot].bytes)));
+    const output = join(directory, 'reel.mp4');
+    const filters = inputs.map((_, slot) =>
+      `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=5,trim=duration=5,setpts=PTS-STARTPTS[v${slot}]`);
+    await run(ffmpeg, [
+      '-hide_banner', '-loglevel', 'error', '-nostdin', '-max_alloc', '67108864', '-filter_complex_threads', '1',
+      ...inputs.flatMap(path => ['-threads','1','-protocol_whitelist','file','-f','mov','-i',path]),
+      '-filter_complex', [...filters,'[v0][v1][v2]concat=n=3:v=1:a=0[out]'].join(';'),
+      '-map','[out]','-map_metadata','-1','-an','-t','15','-c:v','libx264','-threads','2',
+      '-preset','veryfast','-crf','22','-maxrate','3M','-bufsize','6M','-movflags','+faststart',output
+    ], { timeout:65000, maxBuffer:128 * 1024 });
+    if ((await stat(output)).size > maxVideoBytes) throw new Error('Reel exceeds the Media Library size limit.');
+    return await readFile(output);
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+}

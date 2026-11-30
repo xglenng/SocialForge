@@ -508,3 +508,14 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 #post-now-status:empty { display: none; }
 
 #use-rendered-reel { margin-top: 8px; }
+
+#story-reel-dialog { width: min(900px, calc(100% - 26px)); }
+.story-reel-grid:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-block: 16px; }
+.story-reel-clip { display: grid; align-content: start; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.story-reel-clip video, #story-reel-output { width: 100%; height: min(32dvh, 300px); background: var(--black); border-radius: 8px; }
+.story-reel-clip textarea { width: 100%; resize: vertical; padding: 8px; margin-top: 8px; font: inherit; }
+.story-reel-clip summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+#story-reel-progress { width: 100%; height: 12px; accent-color: var(--accent); }
+.story-reel-footer { position: sticky; bottom: 0; background: var(--surface); padding-block: 10px; border-top: 1px solid var(--line); }
+.story-reel-footer .draft-actions { margin-top: 8px; }
+@media (max-width: 660px) { .story-reel-grid:not([hidden]) { grid-template-columns: 1fr; } }

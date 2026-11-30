@@ -11,7 +11,7 @@ const paths = {
   contact: '/contact/'
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
-export const creditCosts = { post: 5, image: 5, reel: 15, campaign: campaignPeriods.month.credits };
+export const creditCosts = { post: 5, image: 5, reel: 15, videoClip: 60, campaign: campaignPeriods.month.credits };
 export const creditPlans = { starter: 500, growth: 1250, studio: 3000 };
 export const creditPack = 100;
 const currentMonth = "date_trunc('month', now() AT TIME ZONE 'America/Denver')::date";
@@ -266,6 +266,11 @@ export async function createCampaignStore(connectionString) {
       )
     `);
     await client.query('ALTER TABLE socialforge_monthly_usage ADD COLUMN IF NOT EXISTS credits_used integer NOT NULL DEFAULT 0');
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_reel_clips (
+      workspace text NOT NULL, draft_key text NOT NULL, slot integer NOT NULL,
+      attempt uuid, task text, started_at timestamptz, error text, revision uuid, bytes bytea,
+      PRIMARY KEY (workspace, draft_key, slot)
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_instagram_publications (
       workspace text NOT NULL, draft_key text NOT NULL, account_id text NOT NULL,
       container_id text, publish_requested boolean NOT NULL DEFAULT false, published boolean NOT NULL DEFAULT false,
@@ -573,6 +578,64 @@ export async function createCampaignStore(connectionString) {
 
   return {
     setCreditPlanResolver(resolve) { resolveCreditPlan = resolve; },
+    async reelClips(workspace, key, withBytes = false) {
+      const { rows } = await pool.query(`SELECT slot, attempt, task, started_at, error, revision${withBytes ? ', bytes' : ''}
+        FROM socialforge_reel_clips WHERE workspace = $1 AND draft_key = $2 ORDER BY slot`, [workspace,key]);
+      return rows;
+    },
+    async readReelClip(workspace, key, slot, revision) {
+      const { rows: [row] } = await pool.query(`SELECT bytes FROM socialforge_reel_clips
+        WHERE workspace = $1 AND draft_key = $2 AND slot = $3 AND revision = $4`, [workspace,key,slot,revision]);
+      return row?.bytes;
+    },
+    async beginReelClips(workspace, key, slots) {
+      return lockedMedia(workspace, async client => {
+        const { rows: stale } = await client.query(`SELECT slot, attempt FROM socialforge_reel_clips
+          WHERE workspace = $1 AND draft_key = $2 AND attempt IS NOT NULL AND task IS NULL
+          AND started_at < now() - interval '1 minute'`, [workspace,key]);
+        for (const clip of stale) {
+          await client.query(`UPDATE socialforge_reel_clips SET attempt = NULL, error = 'Runway did not confirm the request. Try again.'
+            WHERE workspace = $1 AND draft_key = $2 AND slot = $3`, [workspace,key,clip.slot]);
+          await settleCredits(client,workspace,clip.attempt,0);
+        }
+        const { rows } = await client.query(`SELECT slot, attempt, revision FROM socialforge_reel_clips
+          WHERE workspace = $1 AND draft_key = $2`, [workspace,key]);
+        if (rows.some(row => row.attempt)) return { error: 'Wait for the current clips to finish.' };
+        if (slots.length === 3 && rows.some(row => row.revision)) return { error: 'Generate or regenerate individual clips for this Reel.' };
+        const attempts = [];
+        for (const slot of slots) {
+          const id = randomUUID();
+          if (!await reserveCredits(client, workspace, id, creditCosts.videoClip, '24 hours')) {
+            for (const attempt of attempts) await settleCredits(client, workspace, attempt.id, 0);
+            return { error: 'You need ' + slots.length * creditCosts.videoClip + ' credits for this generation.' };
+          }
+          attempts.push({ slot, id });
+        }
+        for (const { slot, id } of attempts) {
+          await client.query(`INSERT INTO socialforge_reel_clips (workspace,draft_key,slot,attempt,started_at)
+            VALUES ($1,$2,$3,$4,now()) ON CONFLICT (workspace,draft_key,slot)
+            DO UPDATE SET attempt = EXCLUDED.attempt, started_at = now(), task = NULL, error = NULL`, [workspace,key,slot,id]);
+        }
+        return { attempts };
+      });
+    },
+    async recordReelTask(workspace, key, slot, attempt, task, error) {
+      await lockedMedia(workspace, async client => {
+        const result = await client.query(`UPDATE socialforge_reel_clips SET task = $5, error = $6,
+          attempt = CASE WHEN $5::text IS NULL THEN NULL ELSE attempt END
+          WHERE workspace = $1 AND draft_key = $2 AND slot = $3 AND attempt = $4`, [workspace,key,slot,attempt,task,error]);
+        if (result.rowCount && !task) await settleCredits(client, workspace, attempt, 0);
+      });
+    },
+    async finishReelClip(workspace, key, clip, bytes, error) {
+      await lockedMedia(workspace, async client => {
+        const result = await client.query(`UPDATE socialforge_reel_clips SET attempt = NULL, task = NULL, error = $5,
+          revision = CASE WHEN $6::bytea IS NULL THEN revision ELSE attempt END, bytes = COALESCE($6,bytes)
+          WHERE workspace = $1 AND draft_key = $2 AND slot = $3 AND attempt = $4`,
+        [workspace,key,clip.slot,clip.attempt,error,bytes]);
+        if (result.rowCount) await settleCredits(client, workspace, clip.attempt, bytes ? creditCosts.videoClip : 0);
+      });
+    },
     async reserveGeneration(workspace, amount) {
       const id = randomUUID();
       return lockedMedia(workspace, async client => await reserveCredits(client, workspace, id, amount) ? id : null);
