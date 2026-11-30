@@ -50,9 +50,9 @@ async function readStudio() {
   return studioProfile(links, new Date().toISOString());
 }
 
-import { compatibleChannels } from '../../web/campaign-refresh.js';
+import { campaignPeriod, compatibleChannels } from '../../web/campaign-refresh.js';
 
-function campaignSlots(source, connected, now = new Date()) {
+function campaignSlots(source, connected, count, now = new Date()) {
   const platforms = connected?.length ? connected : ['instagram'];
   const start = new Date(now);
   start.setUTCHours(16, 0, 0, 0);
@@ -60,7 +60,7 @@ function campaignSlots(source, connected, now = new Date()) {
   const destinations = source.kind === 'business' ? ['website'] : Object.keys(source.links);
   const formats = ['reel', 'graphic', 'carousel', 'reel', 'graphic'];
   const pillars = ['demo', 'education', 'faq', 'process', 'announcement'];
-  return Array.from({length:20}, (_, slot) => {
+  return Array.from({length:count}, (_, slot) => {
     let postFormat = formats[slot % formats.length];
     if (compatibleChannels(platforms, postFormat).length < platforms.length) postFormat = 'reel';
     const targets = compatibleChannels(platforms, postFormat);
@@ -141,9 +141,9 @@ async function generateBatch(source, apiKey, slots, maia, brief) {
   });
 }
 
-async function generateDrafts(source, apiKey, maia, channels) {
-  const slots = campaignSlots(source, channels);
-  const batches = [slots.slice(0, 10), slots.slice(10)];
+async function generateDrafts(source, apiKey, maia, channels, count) {
+  const slots = campaignSlots(source, channels, count);
+  const batches = [slots.slice(0, 10), slots.slice(10)].filter(batch => batch.length);
   const drafts = (await Promise.all(batches.map(batch => generateBatch(source, apiKey, batch, maia)))).flat();
   return { drafts, scheduled: slots.map(slot => slot.slot),
     planDates: Object.fromEntries(slots.map(slot => [slot.slot, slot.date])),
@@ -160,7 +160,7 @@ export async function generateComposerDraft(apiKey, profile, { format, channels,
 
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/api/campaign') {
       const headers = { 'Cache-Control': 'no-store' };
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
@@ -168,6 +168,8 @@ export default {
         return Response.json({ error: 'Open SocialForge to generate a campaign.' }, { status: 403, headers });
       }
       if (!env.OPENAI_API_KEY) return Response.json({ error: 'AI drafting is unavailable until the Site key is configured.' }, { status: 503, headers });
+      const period = campaignPeriod(searchParams.get('period') ?? 'month');
+      if (!period) return Response.json({ error: 'Choose a week or a month.' }, { status: 400, headers });
       let source;
       const profile = env.BUSINESS_PROFILE;
       if (profile) {
@@ -183,7 +185,7 @@ export default {
         }
       }
       try {
-        const plan = await generateDrafts(source, env.OPENAI_API_KEY, env.WORKSPACE === 'maia', env.CAMPAIGN_CHANNELS);
+        const plan = await generateDrafts(source, env.OPENAI_API_KEY, env.WORKSPACE === 'maia', env.CAMPAIGN_CHANNELS, period.drafts);
         delete source.profile;
         return Response.json({ source, ...plan }, { headers });
       } catch (error) {

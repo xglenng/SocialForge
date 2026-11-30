@@ -1,4 +1,4 @@
-import { canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=shared-posts';
+import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=campaign-period';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -150,10 +150,33 @@ function setStorageMode(mode, message) {
   updateControls();
 }
 
+const campaignLength = el('campaign-period');
+const campaignImages = el('campaign-suggest-images');
+const selectedCampaignPeriod = () => campaignPeriods[campaignLength.value];
+
+function updateCampaignQuote() {
+  const { credits, drafts } = selectedCampaignPeriod();
+  const imageCost = generationUsage?.costs?.image ?? 5;
+  const maxCost = credits + (campaignImages.checked ? drafts * imageCost : 0);
+  let quote = campaignImages.checked
+    ? 'Up to ' + maxCost + ' credits total (' + credits + ' for copy plus up to ' + drafts + ' suggested images).'
+    : credits + ' credits for campaign copy.';
+  if (generationUsage && generationUsage.creditsRemaining < credits) {
+    quote += ' You need ' + (credits - generationUsage.creditsRemaining) + ' more credits to generate this campaign.';
+  } else if (generationUsage && generationUsage.creditsRemaining < maxCost) {
+    quote += ' Only the images your balance can cover will be generated.';
+  }
+  el('campaign-credit-cost').textContent = quote;
+  return maxCost;
+}
+
 function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
   document.querySelector('#generate-form button').disabled = blocked || storageMode !== 'shared' ||
-    generationUsage?.creditsRemaining < 100 || Boolean(generationUsage?.campaignPending);
+    generationUsage?.creditsRemaining < selectedCampaignPeriod().credits || Boolean(generationUsage?.campaignPending);
+  campaignLength.disabled = busy;
+  campaignImages.disabled = busy;
+  updateCampaignQuote();
   el('retry-campaign-media').disabled = blocked;
   el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
   el('adapt-ad').disabled = el('create-post').disabled;
@@ -1183,6 +1206,9 @@ function showSource() {
   else if (media?.status === 'unavailable') status.append(' · Suggested images unavailable. You can attach files from the Media Library.');
 }
 
+campaignLength.addEventListener('change', updateControls);
+campaignImages.addEventListener('change', updateControls);
+
 el('generate-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !['shared', 'browser'].includes(storageMode)) return;
@@ -1195,13 +1221,23 @@ el('generate-form').addEventListener('submit', async event => {
     el('website').focus();
     return;
   }
+  const period = campaignLength.value;
+  const prepareImages = campaignImages.checked;
+  const maxCost = updateCampaignQuote();
+  const replacesDrafts = assets.some((draft, index) => !draft[8] &&
+    !campaign.approved?.includes(index) && !campaign.media?.[index]?.approved && !campaign.bundles?.[index]);
+  if (period === 'month' || replacesDrafts) {
+    const label = period === 'month' ? 'four-week' : 'one-week';
+    const warning = replacesDrafts ? ' This refresh replaces unapproved generated drafts.' : '';
+    if (!window.confirm('Generate a ' + label + ' campaign for up to ' + maxCost + ' credits?' + warning)) return;
+  }
   busy = true;
   updateControls();
   el('generate-label').textContent = 'Generating drafts…';
   status.textContent = profile ? 'Drafting a campaign from your business profile.' : 'Checking the studio website and drafting your campaign. This may take a moment.';
   let errorMessage = 'Campaign generation could not finish. Your saved drafts are still available.';
   try {
-    const response = await fetch('/api/campaign', { method:'POST', cache:'no-store' });
+    const response = await fetch('/api/campaign?period=' + period, { method:'POST', cache:'no-store' });
     const result = await response.json();
     if (!response.ok) {
       errorMessage = result.error || errorMessage;
@@ -1211,7 +1247,7 @@ el('generate-form').addEventListener('submit', async event => {
     const next = { ...result, approved: [], edits: {} };
     delete next.generationToken;
     const refreshed = preserveApprovedPosts(campaign, originalDrafts(), next);
-    if (await save(refreshed, el('campaign-suggest-images').checked, result.generationToken)) {
+    if (await save(refreshed, prepareImages, result.generationToken)) {
       selectedItems.clear();
       filter = 'all';
       display = 'list';
@@ -1672,7 +1708,7 @@ async function initializeWorkspace() {
         el('website').value = profile.website;
         el('website').readOnly = true;
         el('generator-title').textContent = 'Generate your campaign.';
-        el('generation-instructions').textContent = 'Plan five shared posts a week for four weeks using your offer, audience, and brand voice.';
+        el('generation-instructions').textContent = 'Plan five shared posts per week using your offer, audience, and brand voice.';
       }
     } else if (response.status !== 404) {
       throw new Error('Could not open your workspace.');

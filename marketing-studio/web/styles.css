@@ -358,3 +358,15 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 @media (max-width: 700px) {
   .workspace.workspace-switcher { display: flex; margin: 0; }
 }
+
+.campaign-options { display: grid; gap: 6px; justify-items: start; margin-block: 12px; }
+.campaign-options select {
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.campaign-options p { margin: 0; }

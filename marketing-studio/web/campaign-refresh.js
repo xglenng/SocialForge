@@ -1,3 +1,8 @@
+export const campaignPeriods = { week: { drafts: 5, credits: 25 }, month: { drafts: 20, credits: 100 } };
+export const campaignPeriod = key => Object.hasOwn(campaignPeriods, key) ? campaignPeriods[key] : null;
+export const campaignMediaIndices = ({ mediaPreparation }) => mediaPreparation.indices ??
+  Array.from({ length: mediaPreparation.total }, (_, index) => index);
+
 export const maxCampaignDrafts = 96;
 export const draftSlot = ([day, channel, , , , , format, , id]) =>
   id ? 'manual:' + id : [day, channel, format ?? (channel === 'instagram' ? 'reel' : '')].join(':');

@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app, { generateComposerDraft } from './dist/server/index.js';
-import { compatibleChannels } from './web/campaign-refresh.js';
+import { campaignPeriod, compatibleChannels } from './web/campaign-refresh.js';
 import { createCampaignStore, creditCosts, readJson, respond } from './campaign-store.mjs';
 import { createSignupBilling } from './signup-billing.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
@@ -210,12 +210,14 @@ createServer(async (request, response) => {
     if (url.pathname === '/api/campaign' && request.method === 'POST') {
       if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to generate a campaign.' });
       if (!campaignStore || !OPENAI_API_KEY) return respond(response, 503, { error: 'Campaign generation is unavailable.' });
-      const token = await campaignStore.reserveCampaign(workspace);
+      const period = campaignPeriod(url.searchParams.get('period') ?? 'month');
+      if (!period) return respond(response, 400, { error: 'Choose a week or a month.' });
+      const token = await campaignStore.reserveCampaign(workspace, period.credits);
       if (!token) {
         const usage = await campaignStore.currentUsage(workspace);
         return respond(response, 429, { error: usage.campaignPending
           ? 'A campaign is already being generated. Try again in a few minutes.'
-          : 'You need 20 credits to generate a campaign.', ...usage });
+          : 'You need ' + period.credits + ' credits to generate this campaign.', ...usage });
       }
       let keepReservation = false;
       try {
