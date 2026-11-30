@@ -578,6 +578,7 @@ let destinationCheck;
 let destinationType;
 let authorizationTab;
 let authorizingProvider;
+let replacingComposerAccount = false;
 
 el('create-formats').innerHTML = Object.entries(postTypes).map(([key, type]) =>
   '<button type="button" class="create-format" data-create-format="' + key + '"><span class="create-format-icon">' +
@@ -629,6 +630,7 @@ async function connectComposerAccount(provider, button) {
     tab.location.replace(data.authorize);
     authorizationTab = tab;
     authorizingProvider = provider;
+    replacingComposerAccount = button.dataset.replaceConnection === 'true';
     status.textContent = 'Finish connecting in the new tab, then return here.';
   } catch (error) {
     tab.close();
@@ -650,7 +652,11 @@ document.addEventListener('visibilitychange', () => {
 async function choosePostType(key, refresh = false) {
   const selected = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:checked')].map(input => input.value) : []);
   const previouslyAvailable = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:enabled')].map(input => input.value) : []);
-  if (!refresh) authorizationTab = null;
+  if (!refresh) {
+    authorizationTab = null;
+    authorizingProvider = null;
+    replacingComposerAccount = false;
+  }
   destinationType = key;
   destinationCheck?.abort();
   const controller = destinationCheck = new AbortController();
@@ -674,7 +680,7 @@ async function choosePostType(key, refresh = false) {
     }
   }));
   if (controller.signal.aborted) return;
-  if (authorizationTab?.closed || accounts.some(account => account.provider === authorizingProvider && account.ready)) {
+  if (authorizationTab?.closed || (!replacingComposerAccount && accounts.some(account => account.provider === authorizingProvider && account.ready))) {
     authorizationTab = null;
     authorizingProvider = null;
   }
@@ -702,14 +708,16 @@ async function choosePostType(key, refresh = false) {
     text.append(name, detail);
     label.append(platformIcon, text, input);
     row.append(label);
-    if (!account.ready) {
+    const canSwitch = account.ready && account.provider === 'tiktok' && account.configured;
+    if (!account.ready || canSwitch) {
       const action = document.createElement(account.configured ? 'button' : 'a');
       action.className = 'secondary create-channel-connect';
       const name = channels[account.provider][0];
       if (account.configured) {
         action.type = 'button';
-        action.textContent = account.linked ? 'Reconnect' : 'Connect';
-        if (authorizationTab && !authorizationTab.closed && refresh && account.provider === authorizingProvider) {
+        action.textContent = canSwitch ? 'Switch account' : account.linked ? 'Reconnect' : 'Connect';
+        action.dataset.replaceConnection = String(canSwitch);
+        if (authorizationTab && !authorizationTab.closed && refresh && !canSwitch && account.provider === authorizingProvider) {
           action.disabled = true;
         }
         action.addEventListener('click', () => void connectComposerAccount(account.provider, action));
@@ -719,7 +727,7 @@ async function choosePostType(key, refresh = false) {
         action.rel = 'noopener';
         action.textContent = 'Manage';
       }
-      action.setAttribute('aria-label', action.textContent + ' ' + name);
+      action.setAttribute('aria-label', canSwitch ? 'Switch TikTok account' : action.textContent + ' ' + name);
       row.append(action);
     }
     createChannelOptions.append(row);
@@ -729,7 +737,7 @@ async function choosePostType(key, refresh = false) {
   next.disabled = !createChannelOptions.querySelector('input:checked');
   if (authorizationTab?.closed) authorizationTab = null;
   status.replaceChildren();
-  if (refresh && authorizationTab && !authorizationTab.closed && accounts.some(account => !account.ready && account.configured)) {
+  if (refresh && authorizationTab && !authorizationTab.closed && !replacingComposerAccount && accounts.some(account => !account.ready && account.configured)) {
     status.textContent = 'Finish connecting in the new tab, or close it to try again.';
   } else if (!ready) {
     const link = document.createElement('a');
