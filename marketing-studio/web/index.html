@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=campaign-period">
-<script type="module" src="app.js?v=campaign-period"></script>
+<link rel="stylesheet" href="styles.css?v=campaign-options-dialog">
+<script type="module" src="app.js?v=campaign-options-dialog"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -59,15 +59,9 @@
     <div class="generator-label"><span>✦</span> WEBSITE TO CAMPAIGN</div>
     <h2 id="generator-title">Start with your website.</h2>
     <p id="generation-instructions">Use the studio’s public website to create campaign drafts and verify booking links.</p>
-    <div class="campaign-options">
-      <label for="campaign-period">Campaign length</label>
-      <select id="campaign-period"><option value="week">1 week · up to 5 posts</option><option value="month">1 month · up to 20 posts</option></select>
-      <label class="campaign-credit-option"><input type="checkbox" id="campaign-suggest-images"> Add suggested images · 5 credits per image saved</label>
-      <p id="campaign-credit-cost" class="date" role="status">25 credits for campaign copy.</p>
-    </div>
-    <form id="generate-form">
+    <form id="open-generate-form">
       <label class="website-input"><span data-icon="globe"></span><input id="website" aria-label="Business website" value="embellishedstudios.com" placeholder="yourbusiness.com" required></label>
-      <button class="primary" type="submit" aria-describedby="campaign-credit-cost"><span>✦</span> <span id="generate-label">Generate campaign</span></button>
+      <button class="primary" type="submit" aria-haspopup="dialog" aria-controls="campaign-options-dialog"><span>✦</span> <span id="generate-label">Generate campaign</span></button>
     </form>
     <a class="credit-link" href="/billing#credits">View credits or buy more</a>
     <p id="generation-usage" class="form-status" role="status"></p>
@@ -145,6 +139,24 @@
 </section>
 </main>
 </div>
+<dialog id="campaign-options-dialog" aria-labelledby="campaign-options-title">
+  <div class="dialog-inner">
+    <h2 id="campaign-options-title">Generate campaign</h2>
+    <form id="generate-form">
+    <div class="campaign-options">
+      <label for="campaign-period">Campaign length</label>
+      <select id="campaign-period"><option value="week">1 week · up to 5 posts</option><option value="month">1 month · up to 20 posts</option></select>
+      <label class="campaign-credit-option"><input type="checkbox" id="campaign-suggest-images"> Add suggested images · 5 credits per image saved</label>
+      <p id="campaign-credit-cost" class="date" role="status">25 credits for campaign copy.</p>
+    </div>
+      <p class="date" id="campaign-replace-warning" hidden>Generating a campaign replaces unapproved generated drafts. Approved and manually created posts are kept.</p>
+      <div class="draft-actions">
+        <button class="secondary" type="button" id="cancel-generate">Cancel</button>
+        <button class="primary" type="submit" id="confirm-generate" aria-describedby="campaign-credit-cost">Generate drafts</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 <dialog id="create-dialog" aria-labelledby="create-title"><div class="dialog-inner scrollable-dialog">
   <div class="dialog-top scrollable-dialog-header"><h2 id="create-title">Create a post</h2><form method="dialog" class="create-close"><button type="submit" class="secondary" aria-label="Close create post">×</button></form></div>
   <div id="create-formats" class="create-formats"></div>

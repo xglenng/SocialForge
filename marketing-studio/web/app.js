@@ -150,6 +150,7 @@ function setStorageMode(mode, message) {
   updateControls();
 }
 
+const campaignOptionsDialog = el('campaign-options-dialog');
 const campaignLength = el('campaign-period');
 const campaignImages = el('campaign-suggest-images');
 const selectedCampaignPeriod = () => campaignPeriods[campaignLength.value];
@@ -167,13 +168,16 @@ function updateCampaignQuote() {
     quote += ' Only the images your balance can cover will be generated.';
   }
   el('campaign-credit-cost').textContent = quote;
-  return maxCost;
+  el('campaign-replace-warning').hidden = !assets.some((draft, index) => !draft[8] &&
+    !campaign.approved?.includes(index) && !campaign.media?.[index]?.approved && !campaign.bundles?.[index]);
 }
 
 function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
-  document.querySelector('#generate-form button').disabled = blocked || storageMode !== 'shared' ||
-    generationUsage?.creditsRemaining < selectedCampaignPeriod().credits || Boolean(generationUsage?.campaignPending);
+  const generationBlocked = blocked || storageMode !== 'shared' || Boolean(generationUsage?.campaignPending);
+  document.querySelector('#open-generate-form button').disabled = generationBlocked;
+  el('confirm-generate').disabled = generationBlocked ||
+    generationUsage?.creditsRemaining < selectedCampaignPeriod().credits;
   campaignLength.disabled = busy;
   campaignImages.disabled = busy;
   updateCampaignQuote();
@@ -1209,9 +1213,9 @@ function showSource() {
 campaignLength.addEventListener('change', updateControls);
 campaignImages.addEventListener('change', updateControls);
 
-el('generate-form').addEventListener('submit', async event => {
+el('open-generate-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (busy || !['shared', 'browser'].includes(storageMode)) return;
+  if (busy || storageMode !== 'shared' || generationUsage?.campaignPending) return;
   const input = el('website').value.trim();
   const status = el('generation-status');
   let website;
@@ -1221,16 +1225,18 @@ el('generate-form').addEventListener('submit', async event => {
     el('website').focus();
     return;
   }
+  updateControls();
+  campaignOptionsDialog.showModal();
+});
+el('cancel-generate').addEventListener('click', () => campaignOptionsDialog.close());
+
+el('generate-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (el('confirm-generate').disabled || !campaignOptionsDialog.open) return;
+  const status = el('generation-status');
   const period = campaignLength.value;
   const prepareImages = campaignImages.checked;
-  const maxCost = updateCampaignQuote();
-  const replacesDrafts = assets.some((draft, index) => !draft[8] &&
-    !campaign.approved?.includes(index) && !campaign.media?.[index]?.approved && !campaign.bundles?.[index]);
-  if (period === 'month' || replacesDrafts) {
-    const label = period === 'month' ? 'four-week' : 'one-week';
-    const warning = replacesDrafts ? ' This refresh replaces unapproved generated drafts.' : '';
-    if (!window.confirm('Generate a ' + label + ' campaign for up to ' + maxCost + ' credits?' + warning)) return;
-  }
+  campaignOptionsDialog.close();
   busy = true;
   updateControls();
   el('generate-label').textContent = 'Generating drafts…';
