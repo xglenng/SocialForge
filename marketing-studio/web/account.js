@@ -203,6 +203,10 @@ if (billingStep) {
     for (const [key, value] of Object.entries(data.profile)) {
       if (profileForm.elements[key]) profileForm.elements[key].value = value;
     }
+    el('invite-email-field').hidden = data.configured;
+    el('invite-email-field').firstChild.textContent = 'Email address';
+    profileForm.elements.email.disabled = data.configured;
+    profileForm.elements.email.required = !data.configured;
     el('maia-password').hidden = data.configured;
     profileForm.elements.password.disabled = data.configured;
     profileForm.elements.password.required = !data.configured;
@@ -258,6 +262,6 @@ profileForm.addEventListener('submit', event => {
   if (inviteToken) {
     send(profileForm, '/api/business-invites/accept', 'POST', { token: inviteToken, email, password, profile }, openWorkspace);
   } else {
-    send(profileForm, '/api/business', 'PUT', { profile, password }, openWorkspace);
+    send(profileForm, '/api/business', 'PUT', { profile, email, password }, openWorkspace);
   }
 });

@@ -176,16 +176,16 @@ export function createAccounts(store, username, password, localSetup = false, em
       return respond(response, 200, { profile, configured: true });
     }
     if (workspace !== ownerWorkspace) return respond(response, 403, { error: 'The owner must set up Maia first.' });
-    return await registerMaia(response, origin, profile, input.username ?? 'maia', input.password);
+    return await registerMaia(response, origin, profile, input.email, input.password);
   }
 
-  async function registerMaia(response, origin, profile, requestedUsername, passwordValue, requireEmail = false) {
-    const login = typeof requestedUsername === 'string' ? requestedUsername.trim().toLowerCase() : '';
-    if (requireEmail && !validEmail(login)) {
+  async function registerMaia(response, origin, profile, requestedEmail, passwordValue) {
+    const login = emailInput(requestedEmail);
+    if (!validEmail(login)) {
       return respond(response, 400, { error: 'Enter a valid email address.' });
     }
-    if ((!requireEmail && !/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(login)) || (password && login === username.toLowerCase())) {
-      return respond(response, 400, { error: 'Choose a unique username with 3 to 32 letters, numbers, periods, dashes, or underscores.' });
+    if ((password && login === username.toLowerCase()) || await store.readBusinessLogin(login)) {
+      return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
     }
     if (!validPassword(passwordValue)) {
       return respond(response, 400, { error: 'Choose a password with 12 to 256 characters.' });
@@ -213,7 +213,7 @@ export function createAccounts(store, username, password, localSetup = false, em
     if (configured) return respond(response, 409, { error: 'An account already exists. Sign in instead.' });
     let input;
     try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid account details.' }); }
-    return await registerMaia(response, origin, maiaDefaults, input?.email, input?.password, true);
+    return await registerMaia(response, origin, maiaDefaults, input?.email, input?.password);
   }
 
   const emailAttempts = new Map();
