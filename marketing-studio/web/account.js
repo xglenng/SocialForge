@@ -230,6 +230,13 @@ if (billingStep) {
     el('onboarding').querySelector('h1').textContent = data.configured ? 'Business profile' : 'Set up Maia';
     profileForm.querySelector('button[type=submit]').disabled = false;
   }).catch(error => { status.textContent = error.message; });
+} else if (query.get('switch') === '1') {
+  const panel = el('sign-in');
+  panel.hidden = false;
+  el('switch-back').hidden = false;
+  panel.querySelector('h1').textContent = 'Switch business profile';
+  panel.querySelector('p').textContent = 'Sign in with the email or username for the workspace you want to open.';
+  el('login-form').querySelector('button[type=submit]').textContent = 'Switch profile';
 } else {
   el('sign-in').hidden = false;
   if (query.get('password') === 'updated') status.textContent = 'Password updated. Sign in with your new password.';

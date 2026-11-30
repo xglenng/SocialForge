@@ -348,7 +348,10 @@ function render() {
   document.querySelector('.sidebar-footer strong').textContent = business();
   const initials = business().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   document.querySelectorAll('.sidebar-footer .avatar, .mobile-avatar').forEach(avatar => { avatar.textContent = initials; });
-  el('workspace-detail').textContent = profile ? new URL(profile.website).hostname : 'St. George, Utah';
+  const workspaceDetail = el('workspace-detail');
+  workspaceDetail.textContent = profile ? new URL(profile.website).hostname.replace(/^www\./i, '') : 'St. George, Utah';
+  workspaceDetail.title = profile ? profile.website : '';
+  document.querySelector('.workspace-switcher').setAttribute('aria-label', 'Switch business profile. Current business is ' + business());
   document.querySelectorAll('[data-view]').forEach(button => {
     const selected = button.dataset.view === view;
     button.classList.toggle('active', selected);

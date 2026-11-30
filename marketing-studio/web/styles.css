@@ -337,3 +337,20 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .dashboard-credit-balance:hover { border-color: var(--accent); }
 .dashboard-credit-balance strong { font-size: 13px; }
 .dashboard-credit-balance small { color: var(--muted); font-size: 12px; }
+
+.workspace-switcher {
+  color: var(--ink);
+  text-decoration: none;
+}
+.workspace-switcher:hover { border-color: var(--accent); }
+[data-theme=dark] .workspace-switcher:hover { border-color: var(--accent); }
+.workspace-switcher-copy { flex: 1; min-width: 0; }
+.workspace-switcher-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-switcher-arrow { flex: none; color: var(--muted); font-size: 20px; }
+@media (max-width: 700px) {
+  .workspace.workspace-switcher { display: flex; margin: 0; }
+}

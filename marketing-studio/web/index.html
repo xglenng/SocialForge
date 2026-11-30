@@ -8,13 +8,17 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=dashboard-credits">
-<script type="module" src="app.js?v=dashboard-credits"></script>
+<link rel="stylesheet" href="styles.css?v=workspace-switcher">
+<script type="module" src="app.js?v=workspace-switcher"></script>
 </head>
 <body>
 <aside class="sidebar">
   <div class="brand"><img class="brand-mark" src="/socialforge-icon.svg" alt="" width="39" height="39"><span>SocialForge<span class="brand-period">.</span><small>MARKETING STUDIO</small></span></div>
-  <div class="workspace"><span class="workspace-icon">E</span><span><strong>Embellished Studios</strong><small id="workspace-detail">St. George, Utah</small></span></div>
+  <a class="workspace workspace-switcher" href="/account?switch=1" aria-label="Switch business profile">
+    <span class="workspace-icon" aria-hidden="true">E</span>
+    <span class="workspace-switcher-copy"><strong>Embellished Studios</strong><small id="workspace-detail">St. George, Utah</small></span>
+    <span class="workspace-switcher-arrow" aria-hidden="true">›</span>
+  </a>
   <div class="nav-label">WORKSPACE</div>
   <nav class="workspace-nav" aria-label="Workspace">
     <button type="button" class="primary create-post-action" id="create-post" disabled><span data-icon="plus"></span><span>Create post</span></button>
