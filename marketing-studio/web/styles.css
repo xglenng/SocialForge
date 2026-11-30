@@ -389,3 +389,16 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .campaign-credit-summary dl { display: grid; gap: 4px; margin: 8px 0; }
 .campaign-credit-summary dl div { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
 .campaign-credit-summary dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+#create-draft .composer-story-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.composer-story-option:has(input:checked) { background: var(--soft); border-color: var(--accent); }
+#create-draft .composer-story-option input { width: auto; flex: none; margin-top: 3px; accent-color: var(--accent); }
+.composer-story-option small { display: block; color: var(--muted); font-weight: 400; }

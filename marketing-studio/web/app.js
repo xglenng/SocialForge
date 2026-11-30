@@ -605,6 +605,7 @@ function editDraft() {
 el('website').value = defaultHost;
 const createDialog = el('create-dialog');
 const createForm = el('create-draft');
+const storyOption = createForm.elements.alsoStory;
 const postTypes = {
   photo: { label:'Image', icon:'image', hint:'A single image and caption', destinations:{ instagram:'photo', facebook:'facebook', tiktok:'tiktokPhoto' } },
   carousel: { label:'Carousel', icon:'layers', hint:'A swipeable sequence of images', destinations:{ instagram:'carousel', tiktok:'tiktokCarousel' } },
@@ -653,6 +654,10 @@ createDialog.addEventListener('close', () => {
 
 function showCreateEditor(keys) {
   chosenFormats = keys.map(key => createFormats[key]);
+  const instagramPost = chosenFormats.some(format => format.channel === 'instagram' && format.format !== 'story');
+  el('composer-story-option').hidden = !instagramPost;
+  storyOption.disabled = !instagramPost;
+  if (!instagramPost) storyOption.checked = false;
   el('create-format-label').textContent = chosenFormats.map(format => format.label).join(' · ');
   el('create-formats').hidden = true;
   createDestinations.hidden = true;
@@ -905,7 +910,8 @@ el('library-format').addEventListener('change', event => {
 createForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !chosenFormats.length) return;
-  if (assets.length >= maxCampaignDrafts) {
+  const alsoStory = !storyOption.disabled && storyOption.checked;
+  if (assets.length + (alsoStory ? 2 : 1) > maxCampaignDrafts) {
     el('create-status').textContent = 'There is not enough room for every selected draft in this campaign.';
     return;
   }
@@ -930,6 +936,11 @@ createForm.addEventListener('submit', async event => {
   const additions = [[day, format.channel, title.trim(), copy.trim(), details.trim(),
     profile ? 'website' : 'tattoo', format.format, 'manual', crypto.randomUUID()]];
   const destinations = { ...campaign.destinations, [index]: chosenFormats.map(item => item.channel) };
+  if (alsoStory) {
+    additions.push([day, 'instagram', ('Story: ' + title.trim()).slice(0, 150), copy.trim(), details.trim(),
+      profile ? 'website' : 'tattoo', 'story', 'manual', crypto.randomUUID()]);
+    destinations[index + 1] = ['instagram'];
+  }
   const indices = additions.map((_, offset) => index + offset);
   const planDates = { ...campaign.planDates };
   indices.forEach(draftIndex => {
@@ -945,6 +956,7 @@ createForm.addEventListener('submit', async event => {
     })) {
       createDialog.close();
       preview(index);
+      if (alsoStory) announce('Saved post and Instagram Story drafts.');
     } else {
       status.textContent = 'Could not save this draft. Try again with the current campaign.';
     }
