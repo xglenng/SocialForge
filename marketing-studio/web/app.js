@@ -508,7 +508,48 @@ function preview(index) {
       '</small>' + (!hasStory && assets[index][6] !== 'story'
         ? '<label><input type="checkbox" id="post-now-story"> Also share to Instagram Story</label>' : '') +
       '<small id="post-now-status" role="status"></small></div>' : '';
-  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog post-preview-layout"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + channelLabel(index) + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><div class="post-preview-body" tabindex="0" role="region" aria-label="Post content"><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(campaign.immediate?.[index] ? 'Post immediately' : formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderDestinations(index) + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '</div><div class="draft-actions post-preview-footer"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button>' + immediateAction + '</div></div>';
+  const captionLabel = channel === 'email' ? 'Email copy' : 'Caption';
+  const detailsLabel = ['video', 'instagram'].includes(channel) ? 'Storyboard' : 'Creative details';
+  const dateLabel = campaign.immediate?.[index] ? 'Post immediately' : formatDate(assets[index], index);
+  el('preview-content').innerHTML = `
+    <div class="post-preview-layout">
+      <header class="dialog-top scrollable-dialog-header post-preview-header">
+        <div>
+          <div class="eyebrow">${safe(channelLabel(index))}</div>
+          <h2 id="preview-title">${safe(title)}</h2>
+          <p class="date">${safe(dateLabel)} · ${safe(statusLabel(index))}</p>
+        </div>
+        <button class="secondary" type="button" data-close aria-label="Close preview">${icon('close')}</button>
+      </header>
+      <fieldset class="post-preview-switch">
+        <legend>Post details</legend>
+        <label><input type="radio" name="preview-pane" value="media" checked> Media</label>
+        <label><input type="radio" name="preview-pane" value="caption"> ${captionLabel}</label>
+        ${details ? `<label><input type="radio" name="preview-pane" value="details"> ${detailsLabel}</label>` : ''}
+      </fieldset>
+      <div class="post-preview-columns${details ? '' : ' without-details'}">
+        <div class="post-preview-pane" data-pane="media" role="region" aria-label="Media and destinations" tabindex="0">
+          ${renderAttachment(index)}
+          ${renderDestinations(index)}
+          ${link ? `<a class="post-preview-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer">Open campaign link ↗</a>` : ''}
+        </div>
+        <section class="post-preview-pane" data-pane="caption" aria-labelledby="preview-caption-title" tabindex="0">
+          <h3 id="preview-caption-title">${captionLabel}</h3>
+          <p class="copy">${safe(copy)}</p>
+        </section>
+        ${details ? `<section class="post-preview-pane" data-pane="details" aria-labelledby="preview-details-title" tabindex="0">
+          <h3 id="preview-details-title">${detailsLabel}</h3>
+          <p class="copy">${safe(details)}</p>
+        </section>` : ''}
+      </div>
+      <footer class="draft-actions post-preview-footer">
+        <button class="secondary" id="edit-asset">Edit draft</button>
+        <button class="primary" id="approve-asset">${isApproved(index) ? 'Remove copy approval' : 'Approve copy'}</button>
+        <button class="secondary" id="schedule-asset">${icon(scheduled ? 'close' : 'calendar')}${scheduled ? 'Remove from plan' : 'Add to plan'}</button>
+        <button class="secondary" id="reschedule-asset">Set date</button>
+        ${immediateAction}
+      </footer>
+    </div>`;
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
