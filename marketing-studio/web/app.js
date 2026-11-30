@@ -13,6 +13,8 @@ const icons = {
   instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.1"/>',
   facebook: '<path d="M14 21v-8h3l1-4h-4V7a2 2 0 0 1 2-2h2V2h-3a5 5 0 0 0-5 5v2H7v4h3v8"/>',
   video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 5"/>',
+  story: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v6m-3-3h6m-4 8h2"/>',
   email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   tiktok: '<path d="M12 4v12a4 4 0 1 1-4-4m4-8c0 4 3 6 7 6"/>',
   social: '<path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 6-11h3a7 7 0 0 1 7 7Z"/><path d="M8 11h8"/>',
@@ -564,10 +566,10 @@ el('website').value = defaultHost;
 const createDialog = el('create-dialog');
 const createForm = el('create-draft');
 const postTypes = {
-  photo: { label:'Image', hint:'A single image and caption', destinations:{ instagram:'photo', facebook:'facebook', tiktok:'tiktokPhoto' } },
-  carousel: { label:'Carousel', hint:'A swipeable sequence of images', destinations:{ instagram:'carousel', tiktok:'tiktokCarousel' } },
-  reel: { label:'Reel or short video', hint:'A vertical video and caption', destinations:{ instagram:'reel', facebook:'facebookReel', tiktok:'tiktok' } },
-  story: { label:'Story', hint:'A short update or interactive idea', destinations:{ instagram:'story' } }
+  photo: { label:'Image', icon:'image', hint:'A single image and caption', destinations:{ instagram:'photo', facebook:'facebook', tiktok:'tiktokPhoto' } },
+  carousel: { label:'Carousel', icon:'layers', hint:'A swipeable sequence of images', destinations:{ instagram:'carousel', tiktok:'tiktokCarousel' } },
+  reel: { label:'Reel or short video', icon:'video', hint:'A vertical video and caption', destinations:{ instagram:'reel', facebook:'facebookReel', tiktok:'tiktok' } },
+  story: { label:'Story', icon:'story', hint:'A short update or interactive idea', destinations:{ instagram:'story' } }
 };
 const createDestinations = el('create-destinations');
 const createChannelOptions = el('create-channel-options');
@@ -575,8 +577,9 @@ let chosenFormats = [];
 let destinationCheck;
 
 el('create-formats').innerHTML = Object.entries(postTypes).map(([key, type]) =>
-  '<button type="button" class="create-format" data-create-format="' + key + '"><strong>' + type.label +
-  '</strong><span>' + type.hint + '</span></button>').join('');
+  '<button type="button" class="create-format" data-create-format="' + key + '"><span class="create-format-icon">' +
+  icon(type.icon) + '</span><span class="create-format-text"><strong>' + type.label +
+  '</strong><span>' + type.hint + '</span></span></button>').join('');
 
 function showPostTypes() {
   destinationCheck?.abort();
@@ -630,14 +633,23 @@ async function choosePostType(key) {
     input.type = 'checkbox';
     input.value = account.format;
     input.disabled = !account.ready;
+    const platformIcon = document.createElement('span');
+    platformIcon.className = 'connection-icon ' + account.provider;
+    platformIcon.setAttribute('aria-hidden', 'true');
+    platformIcon.innerHTML = icon(account.provider);
     const text = document.createElement('span');
-    text.textContent = channels[account.provider][0] + ' · ' + (account.label || 'Not connected') +
-      (account.label && !account.ready && account.label !== 'Status unavailable' ? ' (needs attention)' : '');
-    label.append(input, text);
+    text.className = 'create-channel-text';
+    const name = document.createElement('strong');
+    name.textContent = channels[account.provider][0];
+    const detail = document.createElement('small');
+    detail.textContent = (account.label || 'Not connected') +
+      (account.label && !account.ready && account.label !== 'Status unavailable' ? ' · Needs attention' : '');
+    text.append(name, detail);
+    label.append(platformIcon, text, input);
     createChannelOptions.append(label);
   }
   const ready = accounts.filter(account => account.ready).length;
-  if (ready === 1) createChannelOptions.querySelector(':enabled').checked = true;
+  if (ready === 1) createChannelOptions.querySelector('input:enabled').checked = true;
   next.disabled = ready !== 1;
   status.replaceChildren();
   if (!ready) {
