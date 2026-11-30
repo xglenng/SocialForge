@@ -515,7 +515,10 @@ function preview(index) {
         ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>'
         : hasStory ? '<small>Includes Instagram Story</small>' : ''}
       <button class="primary" type="button" id="post-now">Post now</button>
-      <small id="post-now-status" role="status"></small>
+      <div class="post-now-feedback">
+        <progress id="post-now-progress" aria-label="Instagram publishing progress" hidden></progress>
+        <small id="post-now-status" role="status"></small>
+      </div>
     </div>` : postChannels(index).includes('instagram')
     ? '<button class="post-immediately-link" type="button" id="set-immediate">Post immediately</button>' : '';
   const instagramPost = assets[index][6] !== 'story' && postChannels(index).includes('instagram');
@@ -575,15 +578,18 @@ async function publishInstagramNow(button, index) {
   if (!button || button.disabled) return;
   const expectedVersion = version;
   const status = el('post-now-status');
+  const progress = el('post-now-progress');
   const storyCheckbox = el('post-now-story');
   const includeStory = Boolean(storyCheckbox?.checked);
   if (storyCheckbox) storyCheckbox.disabled = true;
   button.disabled = true;
+  progress.hidden = false;
   let complete = false;
+  let processingStory = false;
+  status.textContent = 'Submitting media to Instagram…';
   try {
     for (let attempt = 0; attempt < 12; attempt++) {
       if (attempt && (!button.isConnected || version !== expectedVersion)) break;
-      status.textContent = 'Publishing to Instagram…';
       const result = await mediaRequest('/api/instagram/publish', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({ index, version:expectedVersion, includeStory })
@@ -594,7 +600,8 @@ async function publishInstagramNow(button, index) {
         announce(result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.');
         break;
       }
-      const outcome = result.post === 'published' ? result.story : result.post;
+      processingStory = result.post === 'published';
+      const outcome = processingStory ? result.story : result.post;
       const prefix = result.post === 'published' ? 'Instagram post published. Story: ' : '';
       if (outcome !== 'processing') {
         status.textContent = prefix + ({
@@ -606,12 +613,18 @@ async function publishInstagramNow(button, index) {
         }[outcome] ?? 'Could not publish.');
         break;
       }
-      status.textContent = prefix + 'Meta is processing the media. You can check again if it takes longer.';
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      if (attempt === 11) {
+        status.textContent = prefix + 'Meta is still processing. Select Check publishing to continue.';
+        button.textContent = 'Check publishing';
+        break;
+      }
+      status.textContent = prefix + 'Meta is processing the ' + (processingStory ? 'Story' : 'post') + '…';
+      await new Promise(resolve => setTimeout(resolve, 10000));
     }
   } catch (error) {
     status.textContent = error.message;
   } finally {
+    progress.hidden = true;
     if (!complete) {
       button.disabled = false;
       if (storyCheckbox) storyCheckbox.disabled = false;

@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
+import { sendMedia } from './media.mjs';
 import { instagramCaption } from './web/caption-hashtags.js';
 import { destinationsFor } from './web/campaign-refresh.js';
 
@@ -26,9 +27,7 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
       if (Date.now() < expires) {
         const file = await store.readMedia(workspace, id);
         if (file?.type === (match[3] === 'photo.jpg' ? 'image/jpeg' : 'video/mp4')) {
-          response.writeHead(200, { 'Content-Type':file.type, 'Content-Length':file.bytes.length,
-            'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' });
-          return response.end(request.method === 'HEAD' ? undefined : file.bytes);
+          return sendMedia(request, response, file);
         }
       }
     }
@@ -45,6 +44,7 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
       const err = new Error('Instagram Graph request failed');
       err.rejected = response.status >= 400 && response.status < 500 && Boolean(data.error);
       err.code = data.error?.code;
+      err.subcode = data.error?.error_subcode;
       throw err;
     }
     return data;
@@ -87,13 +87,18 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
         return 'published';
       }
       if (status === 'ERROR' || status === 'EXPIRED') {
+        console.warn('Instagram container ended', { part:part.story ? 'story' : 'post', status });
         if (job.publish_requested) return 'check-instagram';
         job.container_id = null;
         await checkpoint();
         return 'media-error';
       }
       if (job.publish_requested) return 'check-instagram';
-      if (status !== 'FINISHED') return 'processing';
+      if (status === 'IN_PROGRESS') return 'processing';
+      if (status !== 'FINISHED') {
+        console.warn('Instagram container status unrecognized', { part:part.story ? 'story' : 'post' });
+        return 'failed';
+      }
       job.publish_requested = true;
       await checkpoint();
       let result;
@@ -111,6 +116,11 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
       await checkpoint();
       return 'published';
     } catch (error) {
+      console.warn('Instagram publishing request failed', {
+        part:part.story ? 'story' : 'post', stage:job.container_id ? 'container' : 'create',
+        code:Number.isInteger(error.code) ? error.code : undefined,
+        subcode:Number.isInteger(error.subcode) ? error.subcode : undefined
+      });
       if ([10,190,200,102].includes(error.code)) return 'permission';
       return job.publish_requested ? 'check-instagram' : 'failed';
     } finally {
