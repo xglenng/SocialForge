@@ -359,14 +359,33 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   .workspace.workspace-switcher { display: flex; margin: 0; }
 }
 
-.campaign-options { display: grid; gap: 6px; justify-items: start; margin-block: 12px; }
-.campaign-options select {
-  max-width: 100%;
-  padding: 7px 10px;
+#campaign-options-dialog { width: min(580px, calc(100% - 26px)); }
+#campaign-options-dialog .dialog-inner { padding: clamp(16px, 5vw, 28px); }
+#campaign-options-title { margin: 0; }
+#generate-form { display: grid; gap: 14px; }
+#generate-form .draft-actions { justify-content: flex-end; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.campaign-options { padding: 0; border: 0; margin: 0; min-width: 0; }
+.campaign-options legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
+.campaign-length-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.campaign-length-grid label, .campaign-image-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  min-height: 54px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
+  border-radius: 9px;
+  cursor: pointer;
 }
-.campaign-options p { margin: 0; }
+.campaign-length-grid label:has(input:checked), .campaign-image-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+#generate-form input { flex: none; margin: 0; accent-color: var(--accent); }
+.campaign-length-grid small, .campaign-image-option small { display: block; color: var(--muted); }
+.campaign-credit-summary { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); }
+.campaign-credit-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.campaign-credit-heading h3 { font-size: 15px; }
+.campaign-credit-summary dl { display: grid; gap: 4px; margin: 8px 0; }
+.campaign-credit-summary dl div { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.campaign-credit-summary dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }

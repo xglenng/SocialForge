@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=campaign-options-dialog">
-<script type="module" src="app.js?v=campaign-options-dialog"></script>
+<link rel="stylesheet" href="styles.css?v=campaign-credit-summary">
+<script type="module" src="app.js?v=campaign-credit-summary"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -143,12 +143,26 @@
   <div class="dialog-inner">
     <h2 id="campaign-options-title">Generate campaign</h2>
     <form id="generate-form">
-    <div class="campaign-options">
-      <label for="campaign-period">Campaign length</label>
-      <select id="campaign-period"><option value="week">1 week · up to 5 posts</option><option value="month">1 month · up to 20 posts</option></select>
-      <label class="campaign-credit-option"><input type="checkbox" id="campaign-suggest-images"> Add suggested images · 5 credits per image saved</label>
-      <p id="campaign-credit-cost" class="date" role="status">25 credits for campaign copy.</p>
-    </div>
+      <fieldset class="campaign-options">
+        <legend>Campaign length</legend>
+        <div class="campaign-length-grid">
+          <label><input type="radio" name="period" value="week" checked><span><strong>1 week</strong><small>Up to 5 posts</small></span></label>
+          <label><input type="radio" name="period" value="month"><span><strong>1 month</strong><small>Up to 20 posts</small></span></label>
+        </div>
+      </fieldset>
+      <label class="campaign-image-option">
+        <input type="checkbox" id="campaign-suggest-images">
+        <span><strong>Add suggested images</strong><small>5 credits per image saved</small></span>
+      </label>
+      <section class="campaign-credit-summary" aria-labelledby="campaign-credit-heading">
+        <div class="campaign-credit-heading"><h3 id="campaign-credit-heading">Credit usage</h3><a class="credit-link" href="/billing#credits">Manage credits</a></div>
+        <dl>
+          <div><dt>Available now</dt><dd id="campaign-credit-balance">—</dd></div>
+          <div><dt>Campaign cost</dt><dd id="campaign-credit-estimate">25</dd></div>
+          <div><dt>After generation</dt><dd id="campaign-credit-after">—</dd></div>
+        </dl>
+        <p class="date" id="campaign-credit-cost" role="status">25 credits for campaign copy.</p>
+      </section>
       <p class="date" id="campaign-replace-warning" hidden>Generating a campaign replaces unapproved generated drafts. Approved and manually created posts are kept.</p>
       <div class="draft-actions">
         <button class="secondary" type="button" id="cancel-generate">Cancel</button>

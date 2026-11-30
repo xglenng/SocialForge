@@ -151,7 +151,8 @@ function setStorageMode(mode, message) {
 }
 
 const campaignOptionsDialog = el('campaign-options-dialog');
-const campaignLength = el('campaign-period');
+const campaignOptionsForm = el('generate-form');
+const campaignLength = campaignOptionsForm.elements.period;
 const campaignImages = el('campaign-suggest-images');
 const selectedCampaignPeriod = () => campaignPeriods[campaignLength.value];
 
@@ -167,6 +168,15 @@ function updateCampaignQuote() {
   } else if (generationUsage && generationUsage.creditsRemaining < maxCost) {
     quote += ' Only the images your balance can cover will be generated.';
   }
+  const balance = generationUsage?.creditsRemaining;
+  const canGenerate = Number.isFinite(balance) && balance >= credits;
+  const affordableImages = campaignImages.checked && canGenerate
+    ? Math.min(drafts, Math.floor((balance - credits) / imageCost)) : 0;
+  const count = new Intl.NumberFormat();
+  el('campaign-credit-balance').textContent = Number.isFinite(balance) ? count.format(balance) : '—';
+  el('campaign-credit-estimate').textContent = (campaignImages.checked ? 'Up to ' : '') + count.format(maxCost);
+  el('campaign-credit-after').textContent = canGenerate
+    ? (affordableImages ? 'At least ' : '') + count.format(balance - credits - affordableImages * imageCost) : '—';
   el('campaign-credit-cost').textContent = quote;
   el('campaign-replace-warning').hidden = !assets.some((draft, index) => !draft[8] &&
     !campaign.approved?.includes(index) && !campaign.media?.[index]?.approved && !campaign.bundles?.[index]);
@@ -178,7 +188,7 @@ function updateControls() {
   document.querySelector('#open-generate-form button').disabled = generationBlocked;
   el('confirm-generate').disabled = generationBlocked ||
     generationUsage?.creditsRemaining < selectedCampaignPeriod().credits;
-  campaignLength.disabled = busy;
+  for (const option of campaignLength) option.disabled = busy;
   campaignImages.disabled = busy;
   updateCampaignQuote();
   el('retry-campaign-media').disabled = blocked;
@@ -1210,8 +1220,7 @@ function showSource() {
   else if (media?.status === 'unavailable') status.append(' · Suggested images unavailable. You can attach files from the Media Library.');
 }
 
-campaignLength.addEventListener('change', updateControls);
-campaignImages.addEventListener('change', updateControls);
+campaignOptionsForm.addEventListener('change', updateControls);
 
 el('open-generate-form').addEventListener('submit', event => {
   event.preventDefault();
@@ -1230,7 +1239,7 @@ el('open-generate-form').addEventListener('submit', event => {
 });
 el('cancel-generate').addEventListener('click', () => campaignOptionsDialog.close());
 
-el('generate-form').addEventListener('submit', async event => {
+campaignOptionsForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (el('confirm-generate').disabled || !campaignOptionsDialog.open) return;
   const status = el('generation-status');
