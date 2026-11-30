@@ -199,7 +199,7 @@ function updateControls() {
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
   el('schedule').disabled = blocked || assets.every((_, index) => isImmediate(index) || isScheduled(index));
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now']) {
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now', 'set-immediate']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -505,6 +505,7 @@ function preview(index) {
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
   const hasStory = Boolean(campaign.instagramStories?.[index]);
+  const campaignDraft = Boolean(campaign.drafts?.[index]) && assets[index][7] !== 'manual';
   const storyParent = instagramStoryParent(campaign, index);
   const immediateAction = isImmediate(index) && storyParent !== null
     ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>`
@@ -515,7 +516,8 @@ function preview(index) {
         : hasStory ? '<small>Includes Instagram Story</small>' : ''}
       <button class="primary" type="button" id="post-now">Post now</button>
       <small id="post-now-status" role="status"></small>
-    </div>` : '';
+    </div>` : postChannels(index).includes('instagram')
+    ? '<button class="post-immediately-link" type="button" id="set-immediate">Post immediately</button>' : '';
   const instagramPost = assets[index][6] !== 'story' && postChannels(index).includes('instagram');
   const captionLabel = instagramPost ? 'Instagram caption' : channel === 'email' ? 'Email copy' : 'Caption';
   const caption = instagramPost ? instagramCaption(copy, title, profile ?? undefined) : copy;
@@ -554,16 +556,33 @@ function preview(index) {
       </div>
       <footer class="draft-actions post-preview-footer">
         <button class="secondary" id="edit-asset">Edit draft</button>
-        <button class="primary" id="approve-asset">${isApproved(index) ? 'Remove copy approval' : 'Approve copy'}</button>
+        ${campaignDraft ? '' : `<button class="primary" id="approve-asset">${isApproved(index) ? 'Remove copy approval' : 'Approve copy'}</button>`}
         <button class="secondary" id="schedule-asset">${icon(scheduled ? 'close' : 'calendar')}${scheduled ? 'Remove from plan' : 'Add to plan'}</button>
         <button class="secondary" id="reschedule-asset">Set date</button>
         ${immediateAction}
       </footer>
     </div>`;
+  el('post-now-story')?.addEventListener('change', event => {
+    el('story-destination').hidden = !event.target.checked;
+  });
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
     previewDialog.showModal();
+  }
+}
+async function setImmediateTiming(index) {
+  const group = campaignTimingGroup(campaign, index);
+  const immediate = { ...campaign.immediate };
+  const planDates = { ...campaign.planDates };
+  for (const member of group) {
+    immediate[member] = true;
+    delete planDates[member];
+  }
+  if (await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => !group.includes(item)) }) &&
+      el('preview').open && activeAsset === index) {
+    preview(index);
+    (el('post-now') ?? el('preview').querySelector('[data-asset]'))?.focus();
   }
 }
 function showReschedule() {
@@ -595,16 +614,7 @@ function showReschedule() {
     const immediate = { ...campaign.immediate };
     const group = campaignTimingGroup(campaign, index);
     if (timing?.value === 'immediate') {
-      const planDates = { ...campaign.planDates };
-      for (const member of group) {
-        immediate[member] = true;
-        delete planDates[member];
-      }
-      if (await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => !group.includes(item)) }) && el('preview').open) {
-        render();
-        preview(index);
-        el('post-now')?.focus();
-      }
+      await setImmediateTiming(index);
       return;
     }
     for (const member of group) delete immediate[member];
@@ -635,14 +645,26 @@ function imagePreviewButton(id, label) {
 }
 
 function renderDestinations(index) {
-  if (campaign.destinations?.[index]) return '<section class="attachments"><h3>Destinations</h3>' + channelIcons(index) +
-    '<p class="date">' + safe(channelLabel(index)) + ' · ' +
-    (isImmediate(index) ? 'Ready for Post now' : isScheduled(index) ? 'Planned for manual publishing' : 'Choose a date to plan this draft') + '</p></section>';
-  if (storageMode !== 'shared' || !canBundle(assets[index])) return '';
-  return '<section class="attachments"><h3>Destinations</h3><p class="date">Plan one organic post with the same caption, media, and time for both channels. Publishing is handled separately.</p>' +
-    '<div class="draft-actions"><button type="button" class="secondary" id="toggle-bundle" aria-pressed="' + isBundled(index) + '">Bundle Instagram and Facebook</button>' +
-    (isBundled(index) ? '<button type="button" class="secondary" id="copy-shared-caption">Copy caption</button>' +
-      '<a class="secondary" href="https://business.facebook.com/" target="_blank" rel="noopener noreferrer">Open Meta Business Suite</a>' : '') + '</div></section>';
+  const hasStory = Boolean(campaign.instagramStories?.[index]);
+  const instagram = postChannels(index).includes('instagram');
+  const canSelectStory = instagram && isImmediate(index) && assets[index][6] !== 'story';
+  const canChooseBundle = !campaign.destinations?.[index] && storageMode === 'shared' && canBundle(assets[index]);
+  if (!campaign.destinations?.[index] && !instagram && !canChooseBundle) return '';
+  const destinations = instagram || campaign.destinations?.[index]
+    ? channelIcons(index) + '<p class="date">' + safe(channelLabel(index)) + ' · ' +
+      (isImmediate(index) ? 'Ready for Post now' : isScheduled(index) ? 'Planned for manual publishing' : 'Choose a date to plan this draft') + '</p>'
+    : '';
+  const story = hasStory || canSelectStory
+    ? '<div class="story-destination" id="story-destination"' + (hasStory ? '' : ' hidden') +
+      '><span class="instagram-story-icon" aria-hidden="true">+</span> Instagram Story</div>'
+    : '';
+  const bundle = canChooseBundle
+    ? '<div class="draft-actions"><button type="button" class="secondary" id="toggle-bundle" aria-pressed="' + isBundled(index) + '">Bundle Instagram and Facebook</button>' +
+      (isBundled(index) ? '<button type="button" class="secondary" id="copy-shared-caption">Copy caption</button>' +
+        '<a class="secondary" href="https://business.facebook.com/" target="_blank" rel="noopener noreferrer">Open Meta Business Suite</a>' : '') + '</div>'
+    : '';
+  return '<section class="attachments"><h3>Destinations</h3>' + destinations + story + bundle + '</section>';
+
 }
 
 function renderAttachment(index) {
@@ -1138,6 +1160,8 @@ document.addEventListener('click', async event => {
     preview(Number(button.dataset.asset));
   } else if (button.hasAttribute('data-close')) {
     el('preview').close();
+  } else if (button.id === 'set-immediate') {
+    await setImmediateTiming(activeAsset);
   } else if (button.id === 'post-now') {
     const index = activeAsset;
     const expectedVersion = version;

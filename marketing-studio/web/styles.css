@@ -483,6 +483,14 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   .post-preview-layout:has([value="caption"]:checked) [data-pane="caption"],
   .post-preview-layout:has([value="details"]:checked) [data-pane="details"] { display: block; }
 }
+.story-destination:not([hidden]) { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.post-immediately-link {
+  margin-inline-start: auto;
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+  text-decoration: underline;
+}
 .post-now-action {
   display: flex;
   align-items: center;
