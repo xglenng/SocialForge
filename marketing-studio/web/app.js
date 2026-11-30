@@ -1505,6 +1505,9 @@ async function initializeWorkspace() {
       const account = await response.json();
       workspace = account.workspace;
       profile = account.profile;
+      const email = el('workspace-email');
+      email.textContent = account.email || '';
+      email.hidden = !account.email;
       el('workspace-avatar').disabled = false;
       el('workspace-more').disabled = false;
       el('invite-business').hidden = !account.canInvite;

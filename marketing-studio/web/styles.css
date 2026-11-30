@@ -275,3 +275,5 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .dated-gallery h4{margin:0 0 10px;font-size:1rem}
 .dated-gallery-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px}
 .gallery-copy .post-channel-icons{margin-block:4px}
+
+.account-menu-identity{margin:0;padding:8px 9px;border-bottom:1px solid var(--line);font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}

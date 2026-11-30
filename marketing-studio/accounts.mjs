@@ -61,21 +61,30 @@ export function createAccounts(store, username, password, localSetup = false, em
     const url = new URL(emailConfig.publicUrl);
     if (url.protocol === 'https:' && !url.username && !url.password) publicOrigin = url.origin;
   } catch { /* Account email requires a configured HTTPS URL. */ }
-  async function identify(request) {
+  function sessionClaims(request) {
     const token = request.headers.cookie?.split(';').map(part => part.trim())
       .find(part => part.startsWith(cookieName + '='))?.split('=')[1];
-    const [workspace, expiry, proof] = token?.split('.') ?? [];
-    if (([ownerWorkspace, maiaWorkspace].includes(workspace) || isBusiness(workspace)) && Number(expiry) > Date.now() &&
-        proof && equal(proof, signature(workspace + '.' + expiry))) {
-      const issuedAt = Number(expiry) - sessionSeconds * 1000;
-      if (workspace === ownerWorkspace || !await store?.sessionRevoked(workspace, issuedAt)) return workspace;
-    }
+    const parts = token?.split('.') ?? [];
+    if (parts.length !== 3 && parts.length !== 4) return null;
+    const proof = parts.pop();
+    const [workspace, expiry, identity] = parts;
+    if (!([ownerWorkspace, maiaWorkspace].includes(workspace) || isBusiness(workspace)) ||
+        !(Number(expiry) > Date.now()) || !equal(proof, signature(parts.join('.')))) return null;
+    const email = identity ? Buffer.from(identity, 'base64url').toString('utf8') : '';
+    return { workspace, issuedAt: Number(expiry) - sessionSeconds * 1000, email: validEmail(email) ? email : null };
+  }
 
+  async function identify(request) {
+    const claims = sessionClaims(request);
+    if (claims && (claims.workspace === ownerWorkspace || !await store?.sessionRevoked(claims.workspace, claims.issuedAt))) {
+      return claims.workspace;
+    }
     return null;
   }
 
-  function cookie(response, workspace, secure, issuedAt = Date.now()) {
-    const data = workspace + '.' + (issuedAt + sessionSeconds * 1000);
+  function cookie(response, workspace, secure, issuedAt = Date.now(), login = '') {
+    const identity = validEmail(login) ? '.' + Buffer.from(login).toString('base64url') : '';
+    const data = workspace + '.' + (issuedAt + sessionSeconds * 1000) + identity;
     const value = workspace ? data + '.' + signature(data) : '';
     response.setHeader('Set-Cookie', cookieName + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
       (workspace ? sessionSeconds : 0) + (secure ? '; Secure' : ''));
@@ -92,7 +101,7 @@ export function createAccounts(store, username, password, localSetup = false, em
       if (!workspace) return respond(response, 401, { error: 'Sign in to SocialForge.' });
       const profile = await readProfile(workspace);
       if (workspace !== ownerWorkspace && !profile) return respond(response, 401, { error: 'This workspace is unavailable.' });
-      return respond(response, 200, { workspace, profile, canInvite: workspace === ownerWorkspace && Boolean(store), canEmailInvite: workspace === ownerWorkspace && Boolean(emailConfig.key && emailConfig.from) });
+      return respond(response, 200, { workspace, profile, email: sessionClaims(request)?.email ?? null, canInvite: workspace === ownerWorkspace && Boolean(store), canEmailInvite: workspace === ownerWorkspace && Boolean(emailConfig.key && emailConfig.from) });
     }
     if (!['POST', 'DELETE'].includes(request.method) || request.headers.origin !== origin) {
       return respond(response, 403, { error: 'Open SocialForge to sign in or out.' });
@@ -132,7 +141,7 @@ export function createAccounts(store, username, password, localSetup = false, em
     }
     if (!signedIn) return respond(response, 401, { error: 'Incorrect username or password.' });
     attempts.delete(address);
-    cookie(response, signedIn, origin.startsWith('https:'), now);
+    cookie(response, signedIn, origin.startsWith('https:'), now, login);
     return respond(response, 200, { workspace: signedIn });
   }
 
@@ -186,7 +195,7 @@ export function createAccounts(store, username, password, localSetup = false, em
     if (!await store.createMaia(profile, login, salt, hash)) {
       return respond(response, 409, { error: 'An account already exists. Sign in instead.' });
     }
-    cookie(response, maiaWorkspace, origin.startsWith('https:'));
+    cookie(response, maiaWorkspace, origin.startsWith('https:'), Date.now(), login);
     return respond(response, 201, { profile, configured: true });
   }
 
@@ -359,7 +368,7 @@ export function createAccounts(store, username, password, localSetup = false, em
     if (target === 'signup' && emailConfig.key && emailConfig.from && publicOrigin) {
       void sendAccountEmail(email, signupEmail(new URL('/account', publicOrigin).href, profile.name));
     }
-    cookie(response, nextWorkspace, origin.startsWith('https:'));
+    cookie(response, nextWorkspace, origin.startsWith('https:'), Date.now(), email);
     return respond(response, 201, { workspace: nextWorkspace });
   }
 
