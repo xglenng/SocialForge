@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=mobile-login">
-<script src="/account.js?v=check-email" defer></script>
+<link rel="stylesheet" href="/styles.css?v=onboarding-hints">
+<script src="/account.js?v=onboarding-hints" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -95,12 +95,32 @@
       <label>Target audience<textarea name="audience" maxlength="500" required></textarea></label>
       </div>
       <div class="form-stack profile-step" data-profile-step="1">
-      <label>Marketing goal<textarea name="goal" maxlength="500" required></textarea></label>
-      <label>Brand voice<textarea name="voice" maxlength="500" required></textarea></label>
-      <label>Content themes <span class="date">Optional</span><textarea name="themes" maxlength="500" rows="3" placeholder="Product demos, common questions, behind the scenes"></textarea><small>Tell SocialForge which topics to revisit when creating AI posts and images.</small></label>
+      <div class="profile-field">
+        <label for="profile-goal">Marketing goal</label>
+        <details class="field-hint"><summary aria-label="Help with marketing goal">?</summary><p>What should this month’s posts accomplish? For example, “Get more tattoo studio owners to book a demo.”</p></details>
+        <textarea id="profile-goal" name="goal" maxlength="500" required></textarea>
+      </div>
+      <div class="profile-field">
+        <label for="profile-voice">Brand voice</label>
+        <details class="field-hint"><summary aria-label="Help with brand voice">?</summary><p>Describe how your business should sound. Try “Warm, direct, and practical, with little jargon.”</p></details>
+        <textarea id="profile-voice" name="voice" maxlength="500" required></textarea>
+      </div>
+      <div class="profile-field">
+        <label for="profile-themes">Content themes <span class="date">Optional</span></label>
+        <details class="field-hint"><summary aria-label="Help with content themes">?</summary><p>List topics you want to revisit, such as booking tips, product demos, or common customer questions. This field is optional.</p></details>
+        <textarea id="profile-themes" name="themes" maxlength="500" rows="3" placeholder="Product demos, common questions, behind the scenes"></textarea>
+      </div>
       <div class="form-grid">
-        <label>Call to action<input name="cta" maxlength="500" required></label>
-        <label>Call-to-action link<input name="ctaUrl" type="url" maxlength="500" required></label>
+        <div class="profile-field">
+        <label for="profile-cta">Call to action</label>
+        <details class="field-hint"><summary aria-label="Help with call to action">?</summary><p>Choose one action you want readers to take, such as “Book a consultation” or “Watch the demo.”</p></details>
+        <input id="profile-cta" name="cta" maxlength="500" required>
+      </div>
+        <div class="profile-field">
+        <label for="profile-ctaUrl">Call-to-action link</label>
+        <details class="field-hint"><summary aria-label="Help with call-to-action link">?</summary><p>Paste the full HTTPS address where readers can take that action, such as https://example.com/book.</p></details>
+        <input id="profile-ctaUrl" name="ctaUrl" type="url" maxlength="500" required>
+      </div>
       </div>
       </div>
       </div>

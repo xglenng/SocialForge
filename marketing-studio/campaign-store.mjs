@@ -834,6 +834,11 @@ export async function createCampaignStore(connectionString) {
       await pool.query(`INSERT INTO socialforge_business_invites (token_hash, email, expires_at, target)
         VALUES ($1, $2, now() + interval '7 days', $3)`, [tokenHash, email, target]);
     },
+    async signupEmailForToken(tokenHash) {
+      const { rows: [signup] } = await pool.query(`SELECT email FROM socialforge_business_invites
+        WHERE token_hash = $1 AND target = 'signup' AND redeemed_at IS NULL AND expires_at > now()`, [tokenHash]);
+      return signup?.email;
+    },
     async inviteTarget(tokenHash, email) {
       const result = await pool.query(`SELECT target FROM socialforge_business_invites
         WHERE token_hash = $1 AND email = $2 AND redeemed_at IS NULL AND expires_at > now()`, [tokenHash, email]);

@@ -277,3 +277,11 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .gallery-copy .post-channel-icons{margin-block:4px}
 
 .account-menu-identity{margin:0;padding:8px 9px;border-bottom:1px solid var(--line);font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+
+.profile-field{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;min-width:0}
+.profile-field>input,.profile-field>textarea{grid-column:1/-1}
+.field-hint{display:contents}
+.field-hint summary{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line);border-radius:50%;color:var(--accent);font-weight:700;cursor:pointer;list-style:none}
+.field-hint summary::-webkit-details-marker{display:none}
+.field-hint[open] summary{background:var(--soft)}
+.field-hint p{grid-column:1/-1;margin:0 0 4px;font-size:.85rem}

@@ -299,9 +299,9 @@ export function createAccounts(store, username, password, localSetup = false, em
 
     let input;
     try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid invitation request.' }); }
-    const email = emailInput(input?.email);
-    if (!validEmail(email)) return respond(response, 400, { error: 'Enter a valid email address.' });
+    let email = emailInput(input?.email);
     if (!redeem) {
+      if (!validEmail(email)) return respond(response, 400, { error: 'Enter a valid email address.' });
       if (email === username.toLowerCase() || email === (await store.readMaia())?.username || await store.readBusinessLogin(email)) {
         return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
       }
@@ -345,6 +345,12 @@ export function createAccounts(store, username, password, localSetup = false, em
     }
 
     const tokenHash = inviteHash(token);
+    if (input?.signup === true) {
+      email = await store.signupEmailForToken(tokenHash);
+      if (!email) return respond(response, 400, { error: 'This verification link has expired or was already used. Start signup again to request a new link.' });
+    } else if (!validEmail(email)) {
+      return respond(response, 400, { error: 'Enter a valid email address.' });
+    }
     const target = await store.inviteTarget(tokenHash, email);
     if (!target) {
       return respond(response, 400, { error: 'This invitation is expired, used, or belongs to another email address.' });

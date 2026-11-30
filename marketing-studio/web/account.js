@@ -54,8 +54,9 @@ function showProfileStep(index, focus = false) {
   el('profile-next').hidden = index === profileSteps.length - 1;
   profileSteps.forEach((step, position) => { step.hidden = position !== index; });
   for (const id of ['invite-email-field', 'maia-password', 'invite-confirmation-field']) {
-    el(id).hidden = index === 0;
-    el(id).querySelector('input').disabled = index === 0;
+    const inactive = index === 0 || (isSignupInvite && id === 'invite-email-field');
+    el(id).hidden = inactive;
+    el(id).querySelector('input').disabled = inactive;
   }
   profileForm.querySelector('button[type=submit]').hidden = index === 0;
   if (focus) profileSteps[index].querySelector('input,textarea').focus();
@@ -178,13 +179,9 @@ if (billingStep) {
     fields.hidden = true;
     fields.querySelectorAll('input,textarea').forEach(field => { field.disabled = true; });
   }
-  el('invite-email-field').hidden = false;
-  if (isSignupInvite) {
-    const emailField = el('invite-email-field');
-    emailField.firstChild.textContent = 'Email address';
-  }
+  el('invite-email-field').hidden = isSignupInvite;
   el('invite-confirmation-field').hidden = false;
-  for (const name of ['email', 'confirmation', 'password']) {
+  for (const name of isSignupInvite ? ['confirmation', 'password'] : ['email', 'confirmation', 'password']) {
     profileForm.elements[name].disabled = false;
     profileForm.elements[name].required = true;
   }
@@ -269,7 +266,7 @@ profileForm.addEventListener('submit', event => {
     return;
   }
   if (inviteToken) {
-    send(profileForm, '/api/business-invites/accept', 'POST', { token: inviteToken, email, password, profile }, openWorkspace);
+    send(profileForm, '/api/business-invites/accept', 'POST', { token: inviteToken, signup: isSignupInvite, email, password, profile }, openWorkspace);
   } else {
     send(profileForm, '/api/business', 'PUT', { profile, email, password }, openWorkspace);
   }
