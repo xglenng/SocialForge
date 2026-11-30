@@ -1,3 +1,4 @@
+import { instagramCaption } from './caption-hashtags.js?v=1';
 import { campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=companion-story-timing';
 
 const icons = {
@@ -515,7 +516,9 @@ function preview(index) {
       <button class="primary" type="button" id="post-now">Post now</button>
       <small id="post-now-status" role="status"></small>
     </div>` : '';
-  const captionLabel = channel === 'email' ? 'Email copy' : 'Caption';
+  const instagramPost = assets[index][6] !== 'story' && postChannels(index).includes('instagram');
+  const captionLabel = instagramPost ? 'Instagram caption' : channel === 'email' ? 'Email copy' : 'Caption';
+  const caption = instagramPost ? instagramCaption(copy, title, profile ?? undefined) : copy;
   const detailsLabel = ['video', 'instagram'].includes(channel) ? 'Storyboard' : 'Creative details';
   const dateLabel = isImmediate(index) ? '' : formatDate(assets[index], index) + ' · ';
   el('preview-content').innerHTML = `
@@ -542,7 +545,7 @@ function preview(index) {
         </div>
         <section class="post-preview-pane" data-pane="caption" aria-labelledby="preview-caption-title" tabindex="0">
           <h3 id="preview-caption-title">${captionLabel}</h3>
-          <p class="copy">${safe(copy)}</p>
+          <p class="copy">${safe(caption)}</p>
         </section>
         ${details ? `<section class="post-preview-pane" data-pane="details" aria-labelledby="preview-details-title" tabindex="0">
           <h3 id="preview-details-title">${detailsLabel}</h3>

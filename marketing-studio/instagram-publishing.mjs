@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
+import { instagramCaption } from './web/caption-hashtags.js';
 import { destinationsFor } from './web/campaign-refresh.js';
 
 export const instagramMediaPath = '/api/instagram/publish-media/';
@@ -117,7 +118,7 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
     }
   }
 
-  async function publish(request, response, url, workspace) {
+  async function publish(request, response, url, workspace, profile) {
     if (request.method !== 'POST') return respond(response, 405, { error:'Method not allowed.' });
     if (!mediaKey || url.origin !== callback.origin || request.headers.origin !== url.origin) {
       return respond(response, 403, { error:'Open SocialForge on its configured domain to publish.' });
@@ -144,9 +145,10 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
       return respond(response, 400, { error:video ? 'Attach an MP4 before publishing.' :
         carousel ? 'Attach a photo carousel before publishing.' : 'Attach a JPEG before publishing.' });
     }
-    const caption = campaign.edits?.[index]?.[1] ?? draft[3];
+    const edit = campaign.edits?.[index];
+    const caption = story ? '' : instagramCaption(edit?.[1] ?? draft[3], edit?.[0] ?? draft[2], profile);
     if (!story && !existingPost?.container_id && Array.from(caption).length > 2200) {
-      return respond(response, 400, { error:'Shorten the Instagram caption to 2,200 characters before publishing.' });
+      return respond(response, 400, { error:'Shorten the Instagram caption so the copy and hashtags fit within 2,200 characters.' });
     }
     const storyId = campaign.instagramStories?.[index];
     const storyIndex = storyId ? campaign.drafts.findIndex(item => item[6] === 'story' && item[8] === storyId) : -1;

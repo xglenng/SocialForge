@@ -153,7 +153,7 @@ createServer(async (request, response) => {
       return;
     }
     if (['/api/instagram', '/api/instagram/start', '/api/instagram/callback', instagramPublishPath].includes(url.pathname)) {
-      await instagram(request, response, url, workspace);
+      await instagram(request, response, url, workspace, profile);
       return;
     }
     if (/^\/api\/image-generation(?:\/[^/]+)?$/.test(url.pathname)) {

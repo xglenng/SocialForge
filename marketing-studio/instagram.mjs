@@ -112,10 +112,10 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
     }
   });
 
-  return async function instagram(request, response, url, workspace) {
+  return async function instagram(request, response, url, workspace, profile) {
     const { pathname, origin, searchParams } = url;
     if (pathname.startsWith(instagramMediaPath)) return publishing.serveMedia(request, response, url);
-    if (pathname === instagramPublishPath) return publishing.publish(request, response, url, workspace);
+    if (pathname === instagramPublishPath) return publishing.publish(request, response, url, workspace, profile);
     if (pathname === '/api/instagram' && request.method === 'GET') {
       const account = await store?.readInstagram(workspace);
       const connection = account ? {
