@@ -30,7 +30,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   if (!previous || !previousDrafts?.length) return next;
 
   const protectedDrafts = previousDrafts.map((draft, index) => ({ draft, index }))
-    .filter(({ draft, index }) => draft[8] || previous.approved?.includes(index) || previous.media?.[index]?.approved || previous.bundles?.[index]);
+    .filter(({ draft, index }) => draft[8] || previous.approved?.includes(index) || previous.media?.[index]?.approved || previous.bundles?.[index] || previous.immediate?.[index]);
   if (!protectedDrafts.length) return next;
 
   const bySlot = new Map(protectedDrafts.map(entry => [draftSlot(entry.draft), entry]));
@@ -41,7 +41,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   const dates = new Map(previousDrafts.map((draft, index) => [draftSlot(draft), previous.planDates?.[index]]));
   const incoming = new Map(next.drafts.map((draft, index) => [draftSlot(draft), index]));
   const nextScheduled = new Set(next.scheduled);
-  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {}, destinations: {} };
+  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {}, destinations: {}, immediate: {} };
   const links = { ...next.source.links };
   drafts.forEach((draft, index) => {
     const destination = draft[5];
@@ -60,6 +60,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
     if (previous.approved?.includes(oldIndex)) result.approved.push(index);
     if (previous.edits?.[oldIndex]) result.edits[index] = previous.edits[oldIndex];
     if (previous.destinations?.[oldIndex]) result.destinations[index] = previous.destinations[oldIndex];
+    if (previous.immediate?.[oldIndex]) result.immediate[index] = true;
     if (previous.bundles?.[oldIndex]) result.bundles[index] = true;
     if (previous.media?.[oldIndex]) result.media[index] = previous.media[oldIndex];
     if (previous.source?.links[destination]) links[destination] = previous.source.links[destination];

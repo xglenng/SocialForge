@@ -1,4 +1,4 @@
-import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=campaign-period';
+import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=post-detail-controls';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -179,7 +179,7 @@ function updateCampaignQuote() {
     ? (affordableImages ? 'At least ' : '') + count.format(balance - credits - affordableImages * imageCost) : '—';
   el('campaign-credit-cost').textContent = quote;
   el('campaign-replace-warning').hidden = !assets.some((draft, index) => !draft[8] &&
-    !campaign.approved?.includes(index) && !campaign.media?.[index]?.approved && !campaign.bundles?.[index]);
+    !campaign.approved?.includes(index) && !campaign.media?.[index]?.approved && !campaign.bundles?.[index] && !campaign.immediate?.[index]);
 }
 
 function updateControls() {
@@ -195,8 +195,8 @@ function updateControls() {
   el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
-  el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date']) {
+  el('schedule').disabled = blocked || assets.every((_, index) => campaign.immediate?.[index] || isScheduled(index));
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -501,7 +501,9 @@ function preview(index) {
   const link = (campaign.source?.links ?? studioLinks)[destination];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
-  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + channelLabel(index) + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderDestinations(index) + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '<div class="draft-actions"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button></div></div>';
+  const immediateAction = campaign.immediate?.[index] && postChannels(index).includes('instagram')
+    ? '<div class="post-now-action"><button class="primary" type="button" id="post-now" aria-describedby="post-now-help">Post now</button><small id="post-now-help">Opens Instagram. Publish there.</small></div>' : '';
+  el('preview-content').innerHTML = '<div class="dialog-inner scrollable-dialog post-preview-layout"><div class="dialog-top scrollable-dialog-header"><span class="eyebrow">' + channelLabel(index) + '</span><button class="secondary" type="button" data-close aria-label="Close preview">' + icon('close') + '</button></div><div class="post-preview-body" tabindex="0" role="region" aria-label="Post content"><h2 id="preview-title">' + safe(title) + '</h2><div class="date">' + safe(campaign.immediate?.[index] ? 'Post immediately' : formatDate(assets[index], index)) + ' · ' + statusLabel(index) + '</div>' + renderDestinations(index) + renderAttachment(index) + '<div class="creative"><small>' + safe(business()) + '</small><strong>' + safe(title) + '</strong>' + (link ? '<a href="' + safe(link) + '" target="_blank" rel="noopener noreferrer">Open campaign link</a>' : '') + '</div><strong>' + (channel === 'email' ? 'Email copy' : 'Caption') + '</strong><p class="copy">' + safe(copy) + '</p>' + (details ? '<strong>' + (channel === 'video' || channel === 'instagram' ? 'Storyboard' : 'Creative details') + '</strong><p class="copy">' + safe(details) + '</p>' : '') + '</div><div class="draft-actions post-preview-footer"><button class="secondary" id="edit-asset">Edit draft</button><button class="primary" id="approve-asset">' + (isApproved(index) ? 'Remove copy approval' : 'Approve copy') + '</button><button class="secondary" id="schedule-asset">' + icon(scheduled ? 'close' : 'calendar') + (scheduled ? 'Remove from plan' : 'Add to plan') + '</button><button class="secondary" id="reschedule-asset">Set date</button>' + immediateAction + '</div></div>';
   updateControls();
   if (!previewDialog.open) {
     previewDialog.setAttribute('aria-labelledby', 'preview-title');
@@ -514,19 +516,46 @@ function showReschedule() {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   el('preview-content').innerHTML = '<div class="dialog-inner"><h2 id="preview-title">Set plan date</h2>' +
     '<p class="date">Times are shown in ' + safe(timezone) + '.</p><form id="reschedule-form" class="form-stack">' +
-    '<label>Date and time<input name="when" type="datetime-local" value="' + current + '" required></label>' +
+    (postChannels(index).includes('instagram') ? '<label>When<select name="timing"><option value="scheduled">Choose a date and time</option><option value="immediate">Post immediately</option></select></label>' : '') +
+    '<label id="plan-date-field">Date and time<input name="when" type="datetime-local" value="' + current + '" required></label>' +
     '<div class="draft-actions"><button class="primary" id="save-date" type="submit">Save plan date</button>' +
     '<button type="button" class="secondary" id="cancel-edit">Cancel</button></div></form></div>';
   const form = el('reschedule-form');
-  form.elements.when.focus();
+  const timing = form.elements.timing;
+  function updateTiming() {
+    const immediately = timing?.value === 'immediate';
+    form.elements.when.disabled = immediately;
+    el('plan-date-field').hidden = immediately;
+    el('save-date').textContent = immediately ? 'Save immediate option' : 'Save plan date';
+  }
+  if (timing) {
+    timing.value = campaign.immediate?.[index] ? 'immediate' : 'scheduled';
+    timing.addEventListener('change', updateTiming);
+  }
+  updateTiming();
+  (timing ?? form.elements.when).focus();
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    const immediate = { ...campaign.immediate };
+    if (timing?.value === 'immediate') {
+      immediate[index] = true;
+      const planDates = { ...campaign.planDates };
+      delete planDates[index];
+      if (await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => item !== index) }) && el('preview').open) {
+        render();
+        preview(index);
+        el('post-now')?.focus();
+      }
+      return;
+    }
+    delete immediate[index];
     const date = new Date(form.elements.when.value);
     if (!Number.isFinite(date.getTime()) || localInputValue(date) !== form.elements.when.value) {
       announce('Choose a valid local date and time.');
       return;
     }
     const saved = await updateCampaign({
+      immediate,
       scheduled: [...new Set([...campaign.scheduled,index])],
       planDates: { ...campaign.planDates, [index]: date.toISOString() }
     });
@@ -605,7 +634,7 @@ function editDraft() {
 el('website').value = defaultHost;
 const createDialog = el('create-dialog');
 const createForm = el('create-draft');
-const storyOption = createForm.elements.alsoStory;
+const storyOption = el('create-also-story');
 const postTypes = {
   photo: { label:'Image', icon:'image', hint:'A single image and caption', destinations:{ instagram:'photo', facebook:'facebook', tiktok:'tiktokPhoto' } },
   carousel: { label:'Carousel', icon:'layers', hint:'A swipeable sequence of images', destinations:{ instagram:'carousel', tiktok:'tiktokCarousel' } },
@@ -634,6 +663,8 @@ function showPostTypes() {
   composerDraftRequest?.abort();
   composerAIStatus.textContent = '';
   destinationType = null;
+  storyOption.checked = false;
+  storyOption.disabled = true;
   createForm.hidden = true;
   createDestinations.hidden = true;
   el('create-formats').hidden = false;
@@ -654,10 +685,6 @@ createDialog.addEventListener('close', () => {
 
 function showCreateEditor(keys) {
   chosenFormats = keys.map(key => createFormats[key]);
-  const instagramPost = chosenFormats.some(format => format.channel === 'instagram' && format.format !== 'story');
-  el('composer-story-option').hidden = !instagramPost;
-  storyOption.disabled = !instagramPost;
-  if (!instagramPost) storyOption.checked = false;
   el('create-format-label').textContent = chosenFormats.map(format => format.label).join(' · ');
   el('create-formats').hidden = true;
   createDestinations.hidden = true;
@@ -708,6 +735,9 @@ async function choosePostType(key, refresh = false) {
   const selected = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:checked')].map(input => input.value) : []);
   const previouslyAvailable = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:enabled')].map(input => input.value) : []);
   if (!refresh) {
+    storyOption.checked = false;
+    storyOption.disabled = true;
+    el('composer-story-option').hidden = true;
     authorizationTab = null;
     authorizingProvider = null;
     replacingComposerAccount = false;
@@ -789,7 +819,7 @@ async function choosePostType(key, refresh = false) {
   }
   const ready = accounts.filter(account => account.ready).length;
   if (!refresh && ready === 1) createChannelOptions.querySelector('input:enabled').checked = true;
-  next.disabled = !createChannelOptions.querySelector('input:checked');
+  updateComposerDestinations();
   if (authorizationTab?.closed) authorizationTab = null;
   status.replaceChildren();
   if (refresh && authorizationTab && !authorizationTab.closed && !replacingComposerAccount && accounts.some(account => !account.ready && account.configured)) {
@@ -809,9 +839,16 @@ el('create-channel-back').addEventListener('click', () => {
   showPostTypes();
   el('create-formats').querySelector('button').focus();
 });
-createChannelOptions.addEventListener('change', () => {
-  el('create-channel-next').disabled = !createChannelOptions.querySelector(':checked');
-});
+function updateComposerDestinations() {
+  const instagramFormat = postTypes[destinationType]?.destinations.instagram;
+  const eligible = Boolean(instagramFormat && instagramFormat !== 'story');
+  const selected = [...createChannelOptions.querySelectorAll('input:checked')];
+  el('composer-story-option').hidden = !eligible;
+  storyOption.disabled = !eligible || !selected.some(input => input.value === instagramFormat);
+  if (storyOption.disabled) storyOption.checked = false;
+  el('create-channel-next').disabled = !selected.length;
+}
+createChannelOptions.addEventListener('change', updateComposerDestinations);
 el('create-channel-next').addEventListener('click', () => {
   const selected = [...createChannelOptions.querySelectorAll(':checked')].map(input => input.value);
   if (selected.length) showCreateEditor(selected);
@@ -1030,6 +1067,14 @@ document.addEventListener('click', async event => {
     preview(Number(button.dataset.asset));
   } else if (button.hasAttribute('data-close')) {
     el('preview').close();
+  } else if (button.id === 'post-now') {
+    window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+    try {
+      await navigator.clipboard.writeText(assets[activeAsset][3]);
+      announce('Caption copied. Finish publishing in Instagram.');
+    } catch {
+      announce('Instagram opened. Copy the caption from the draft if needed.');
+    }
   } else if (button.id === 'reschedule-asset') {
     showReschedule();
   } else if (button.id === 'open-library') {
@@ -1090,7 +1135,9 @@ document.addEventListener('click', async event => {
     const scheduled = isScheduled(activeAsset);
     const index = activeAsset;
     const next = scheduled ? campaign.scheduled.filter(item => item !== index) : [...campaign.scheduled, index];
-    if (!await updateCampaign({ scheduled: next })) return;
+    const immediate = { ...campaign.immediate };
+    if (!scheduled) delete immediate[index];
+    if (!await updateCampaign({ scheduled: next, immediate })) return;
     if (el('preview').open && activeAsset === index) {
       preview(index);
       el('schedule-asset').focus();
@@ -1099,8 +1146,9 @@ document.addEventListener('click', async event => {
   } else if (button.id === 'export') {
     exportCalendar();
   } else if (button.id === 'schedule') {
-    const count = assets.length - campaign.scheduled.length;
-    if (await updateCampaign({ scheduled: assets.map((_, index) => index) })) {
+    const scheduled = assets.flatMap((_, index) => campaign.immediate?.[index] ? [] : [index]);
+    const count = scheduled.length - campaign.scheduled.length;
+    if (await updateCampaign({ scheduled })) {
       announce(count + ' items added to the campaign plan.');
     }
   }
@@ -1440,6 +1488,15 @@ let imagePoll;
 let imagePanel = 0;
 
 function updateImageGenerationControls() {
+  const progress = el('image-generation-progress');
+  const running = !generationStarting && imageJob?.status === 'running';
+  progress.hidden = !generationStarting && !running;
+  if (running && imageJob.outputIds.length) {
+    progress.max = imageJob.total;
+    progress.value = imageJob.outputIds.length;
+  } else {
+    progress.removeAttribute('value');
+  }
   imageForm.querySelector('button').disabled = generationStarting || !generationEnabled ||
     imageJob?.status === 'running' || Number(imageForm.elements.count.value) * 5 > (generationUsage?.creditsRemaining ?? Infinity);
   imageForm.querySelector('button[type=submit]').textContent = 'Generate images · ' + Number(imageForm.elements.count.value) * 5 + ' credits';
@@ -1531,7 +1588,7 @@ imageForm.addEventListener('submit', async event => {
   if (!asset) return;
   const panel = imagePanel;
   generationStarting = true;
-  imageForm.querySelector('button').disabled = true;
+  updateImageGenerationControls();
   el('generation-job-status').textContent = 'Starting image generation…';
   try {
     const draftKey = await imageDraftKey(mediaTargets[0]);
