@@ -119,10 +119,19 @@ el('setup-form').addEventListener('submit', event => {
 el('account-link-form').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
-  send(form, isSignup ? '/api/account/signup' : '/api/account/password-reset', 'POST', userValues(form), () => {
+  const { email } = userValues(form);
+  send(form, isSignup ? '/api/account/signup' : '/api/account/password-reset', 'POST', { email }, () => {
     form.hidden = true;
-    status.textContent = isSignup ? 'If this email can sign up, we’ll send a link to create your account.'
-      : 'If this email has an account, we’ll send a password reset link.';
+    if (!isSignup) {
+      status.textContent = 'If this email has an account, we’ll send a password reset link.';
+      return;
+    }
+    const heading = el('account-link-heading');
+    heading.textContent = 'Check your email';
+    el('account-link-instructions').textContent = 'Look for “Confirm your SocialForge email” at ' + email.trim() +
+      '. Open the email and select Confirm email to verify your address and finish setting up your account.';
+    el('signup-email-help').hidden = false;
+    heading.focus();
   });
 });
 
@@ -188,7 +197,7 @@ if (billingStep) {
   el('signup-forgot').hidden = !isSignup;
   el('forgot-signup').hidden = !isForgot;
   el('account-link-heading').textContent = isSignup ? 'Create a business account' : 'Reset your password';
-  el('account-link-instructions').textContent = isSignup ? 'Enter your email to get a link to set up your business workspace.'
+  el('account-link-instructions').textContent = isSignup ? 'Enter your email. You’ll verify your address before setting up your business workspace.'
     : 'Enter the email you use to sign in.';
 } else if (isInvite) {
   request('/api/session').then(account => {
