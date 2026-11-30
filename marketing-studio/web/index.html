@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=reel-duration-credits">
-<script type="module" src="app.js?v=reel-duration-credits"></script>
+<link rel="stylesheet" href="styles.css?v=reel-mp4-selection">
+<script type="module" src="app.js?v=reel-mp4-selection"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -213,10 +213,10 @@
     <button class="secondary" type="submit">Upload files</button>
   </form>
   <section id="image-generator" class="attachments" hidden>
-    <h3>Generate media</h3>
-    <p class="date">SocialForge uses your draft and business profile. Review the images before attaching them.</p>
+    <h3 id="image-generator-heading">Generate media</h3>
+    <p class="date" id="image-generator-help">SocialForge uses your draft and business profile. Review the images before attaching them.</p>
     <form id="generate-images" class="form-stack">
-      <label>Images<select name="count"><option value="1">One photo</option><option value="2">Two carousel slides</option><option value="3">Three carousel slides</option><option value="4">Four carousel slides</option></select></label>
+      <label id="image-count-field">Images<select name="count"><option value="1">One photo</option><option value="2">Two carousel slides</option><option value="3">Three carousel slides</option><option value="4">Four carousel slides</option></select></label>
       <details id="image-advanced" class="image-advanced">
         <summary>Advanced options</summary>
         <label for="image-brief">Creative prompt <span class="date">Optional</span></label>
@@ -245,6 +245,7 @@
     <button class="secondary" type="button" id="reel-generate-source" aria-controls="image-generator" aria-expanded="false">Generate a source image</button>
     <p class="account-status" id="reel-status" role="status"></p>
     <video id="rendered-reel" playsinline controls preload="metadata" hidden></video>
+    <button id="use-rendered-reel" class="secondary" type="button" hidden>Attach generated MP4</button>
   </section>
   <p class="date" id="media-help">JPEG up to 8 MB, MP4 up to 24 MB per file.</p>
   <form id="attach-media" class="form-stack" hidden>

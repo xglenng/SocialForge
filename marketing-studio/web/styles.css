@@ -498,3 +498,5 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 #post-now { flex: none; min-width: 96px; }
 #post-now-status { flex-basis: 100%; text-align: right; }
 #post-now-status:empty { display: none; }
+
+#use-rendered-reel { margin-top: 8px; }

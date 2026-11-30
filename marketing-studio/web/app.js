@@ -1454,6 +1454,8 @@ const mediaDialog = el('media-dialog');
 const attachForm = el('attach-media');
 const reelForm = el('build-reel-form');
 const reelPreview = el('rendered-reel');
+const useRenderedReel = el('use-rendered-reel');
+let renderedReelId;
 el('review-image').addEventListener('error', () => { el('image-preview-error').hidden = false; });
 let library = [];
 let mediaTargets = [];
@@ -1496,6 +1498,12 @@ function updateLibraryControls() {
   button.textContent = 'Render Reel · ' + cost + ' credits';
   button.disabled = libraryBusy || !reelForm.elements.sourceId.value || generationUsage?.creditsRemaining < cost;
   el('reel-generate-source').disabled = libraryBusy;
+  useRenderedReel.disabled = libraryBusy;
+  if (!el('reel-builder').hidden) {
+    const sourceAction = el('use-generated');
+    sourceAction.textContent = 'Render MP4 from this image · ' + cost + ' credits';
+    sourceAction.disabled = libraryBusy || generationUsage?.creditsRemaining < cost;
+  }
   el('reel-usage').textContent = generationUsage ? generationUsage.creditsRemaining + ' credits available.' : '';
   el('upload-media').querySelector('button').disabled = libraryBusy;
   attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
@@ -1550,10 +1558,17 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
   reelForm.elements.hook.value = showReel ? assets[targets[0]][2].slice(0, 80) : '';
   reelForm.elements.closing.value = (profile?.cta || 'Learn more').slice(0, 60);
   el('reel-status').textContent = '';
+  renderedReelId = null;
+  useRenderedReel.hidden = true;
   reelPreview.hidden = true;
   reelPreview.removeAttribute('src');
   reelPreview.load();
   imageForm.reset();
+  el('image-generator-heading').textContent = showReel ? 'Generate a Reel source image' : 'Generate media';
+  el('image-generator-help').textContent = showReel
+    ? 'Generate a JPEG to use as the visual for your Reel. Then render the selected Reel length to create the publishable MP4.'
+    : 'SocialForge uses your draft and business profile. Review the images before attaching them.';
+  el('image-count-field').hidden = showReel;
   if (showGenerator && assets[targets[0]][6] === 'carousel') imageForm.elements.count.value = '3';
   const mediaBrief = (showGenerator || showReel) && draft ? (campaign.draftBriefs?.[targets[0]] || draft[4]?.trim() || '') : '';
   const briefField = imageForm.elements.brief;
@@ -1644,7 +1659,12 @@ function showImageJob() {
   if (previews.innerHTML !== thumbnails) previews.innerHTML = thumbnails;
   previews.hidden = !outputs.length;
   el('use-generated').hidden = !outputs.length || job.status === 'running';
-  el('use-generated').textContent = el('reel-builder').hidden ? 'Select generated images' : 'Use first image as Reel source';
+  if (el('reel-builder').hidden) {
+    el('use-generated').textContent = 'Select generated images';
+    el('use-generated').disabled = false;
+  } else {
+    updateLibraryControls();
+  }
   if (!job) {
     message.textContent = generationLoadError ||
       (generationEnabled === null ? 'Checking image generation…' :
@@ -1765,6 +1785,7 @@ el('use-generated').addEventListener('click', () => {
       reelForm.elements.sourceId.value = outputs[0];
       updateLibraryControls();
       reelForm.elements.sourceId.focus();
+      reelForm.requestSubmit();
     }
     return;
   }
@@ -1861,16 +1882,26 @@ reelForm.addEventListener('submit', async event => {
     library.unshift(item);
     chosenMedia = [item.id];
     attachForm.elements.format.value = 'reel';
+    renderedReelId = item.id;
     reelPreview.src = '/api/media/' + item.id;
     reelPreview.hidden = false;
+    useRenderedReel.hidden = false;
     void loadGenerationUsage();
-    status.textContent = 'Reel saved to the Media Library. Preview it, then save the attachment to use it on this draft.';
+    status.textContent = 'Your MP4 is ready. Preview it, then attach it to the Reel draft.';
   } catch (error) {
     status.textContent = error.message;
   } finally {
     libraryBusy = false;
     renderLibrary();
+    if (!useRenderedReel.hidden) useRenderedReel.focus();
   }
+});
+
+useRenderedReel.addEventListener('click', () => {
+  if (libraryBusy || !renderedReelId || !library.some(item => item.id === renderedReelId && item.type === 'video/mp4')) return;
+  chosenMedia = [renderedReelId];
+  attachForm.elements.format.value = 'reel';
+  attachForm.requestSubmit();
 });
 
 attachForm.addEventListener('submit', async event => {
