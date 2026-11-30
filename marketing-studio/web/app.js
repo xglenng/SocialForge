@@ -503,11 +503,13 @@ function preview(index) {
   const previewDialog = el('preview');
   const hasStory = Boolean(campaign.instagramStories?.[index]);
   const immediateAction = campaign.immediate?.[index] && postChannels(index).includes('instagram')
-    ? '<div class="post-now-action"><button class="primary" type="button" id="post-now" aria-describedby="post-now-help">Post now</button><small id="post-now-help">' +
-      (hasStory ? 'Publishes to Instagram and then publishes the companion Story.' : 'Publishes directly to Instagram.') +
-      '</small>' + (!hasStory && assets[index][6] !== 'story'
-        ? '<label><input type="checkbox" id="post-now-story"> Also share to Instagram Story</label>' : '') +
-      '<small id="post-now-status" role="status"></small></div>' : '';
+    ? `<div class="post-now-action">
+      ${!hasStory && assets[index][6] !== 'story'
+        ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>'
+        : hasStory ? '<small>Includes Instagram Story</small>' : ''}
+      <button class="primary" type="button" id="post-now">Post now</button>
+      <small id="post-now-status" role="status"></small>
+    </div>` : '';
   const captionLabel = channel === 'email' ? 'Email copy' : 'Caption';
   const detailsLabel = ['video', 'instagram'].includes(channel) ? 'Storyboard' : 'Creative details';
   const dateLabel = campaign.immediate?.[index] ? 'Post immediately' : formatDate(assets[index], index);
@@ -1140,9 +1142,9 @@ document.addEventListener('click', async event => {
           body:JSON.stringify({ index, version:expectedVersion, includeStory })
         });
         if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
-          status.textContent = result.hasStory ? 'Post and Story published.' : 'Published to Instagram.';
-          button.textContent = 'Published';
           complete = true;
+          if (button.isConnected && el('preview').open) el('preview').close();
+          announce(result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.');
           break;
         }
         const outcome = result.post === 'published' ? result.story : result.post;
@@ -1592,7 +1594,9 @@ function updateImageGenerationControls() {
   }
   imageForm.querySelector('button').disabled = generationStarting || !generationEnabled ||
     imageJob?.status === 'running' || Number(imageForm.elements.count.value) * 5 > (generationUsage?.creditsRemaining ?? Infinity);
-  imageForm.querySelector('button[type=submit]').textContent = 'Generate images · ' + Number(imageForm.elements.count.value) * 5 + ' credits';
+  const count = Number(imageForm.elements.count.value);
+  const verb = imageJob?.hasPrevious || imageJob?.outputIds.length ? 'Regenerate' : 'Generate';
+  imageForm.querySelector('button[type=submit]').textContent = verb + (count === 1 ? ' image' : ' images') + ' · ' + count * 5 + ' credits';
 }
 
 imageForm.elements.count.addEventListener('change', updateImageGenerationControls);
@@ -1617,7 +1621,7 @@ function showImageJob() {
   if (job.status === 'running') {
     message.textContent = job.outputIds.length + ' of ' + job.total + ' images saved. You can close this window and return.';
   } else if (job.status === 'completed') {
-    message.textContent = job.outputIds.length + ' images saved to Media Library.';
+    message.textContent = job.outputIds.length + (job.outputIds.length === 1 ? ' image saved' : ' images saved') + ' to Media Library.';
   } else {
     message.textContent = job.error;
   }

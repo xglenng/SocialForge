@@ -1,4 +1,6 @@
 import { campaignMediaIndices } from './web/campaign-refresh.js';
+import { spawn } from 'node:child_process';
+import ffmpeg from 'ffmpeg-static';
 import { createHash, randomUUID } from 'node:crypto';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
@@ -7,6 +9,14 @@ const validDraftKey = /^[a-f0-9]{64}$/;
 const maxJpegBytes = 8 * 1024 * 1024;
 const directions = ['a close-up with a strong focal point', 'a wide scene with a clear visual story',
   'a layered editorial composition', 'a minimal composition with intentional negative space'];
+const alternateConcepts = [
+  'A clean overhead flat lay on a studio surface, with real objects as the focal point and no people.',
+  'A wide environmental photograph with a candid subject, natural light, and an off-center composition.',
+  'A graphic editorial collage with bold color blocking, cut-paper shapes, and a single large visual metaphor.',
+  'A minimalist three-dimensional still life, with sculptural objects, soft shadows, and generous negative space.',
+  'A dramatic macro photograph with tactile textures and a tightly cropped subject.',
+  'An illustrated scene with hand-drawn textures and a strong diagonal composition.'
+];
 const slideIdeas = [
   'Introduce the subject with a clear hook and a strong focal point.',
   'Illustrate the central idea with a distinct close-up or example.',
@@ -14,7 +24,7 @@ const slideIdeas = [
   'Finish with an uncluttered visual that can accompany the call to action.'
 ];
 
-function promptFor({ brief, title, copy, details, profile, count, index, direction, channel = 'instagram' }) {
+function promptFor({ brief, title, copy, details, profile, count, index, direction, alternate, channel = 'instagram' }) {
   const brand = profile ? [profile.name, profile.offer, profile.audience, profile.voice].filter(Boolean).join(' | ')
     : 'Embellished Studios, a tattoo and piercing studio in St. George, Utah.';
   return [
@@ -28,6 +38,7 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
     details ? 'Storyboard for context (do not print it): ' + details : '',
     'Make the main subject, setting, and composition specific to this draft. Keep recurring brand elements and avoid generic brand imagery that could fit any post.',
     'When consistent with the brief, compose this image as ' + direction + '.',
+    alternate ? 'This is a regeneration. Keep the message and brand voice, but treat the storyboard’s visual layout as inspiration and make a distinctly different image. Change the subject framing, composition, and visual treatment. New art direction: ' + alternate : '',
     'Creative brief: ' + (brief || 'Create an editorial illustration that supports the caption.'),
     count > 1 ? 'This is slide ' + (index + 1) + ' of ' + count +
       ' in a set. Use a consistent editorial illustration style, charcoal ink, warm cream, and restrained emerald accents unless the brief specifies another palette. ' +
@@ -66,21 +77,61 @@ async function generateImage(apiKey, workspace, prompt) {
   return bytes;
 }
 
-async function runJob(store, apiKey, workspace, job, input) {
+function imageSample(bytes) {
+  if (!ffmpeg) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const decoder = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-threads', '1',
+      '-f', 'mjpeg', '-i', 'pipe:0', '-vf', 'scale=16:16:flags=area', '-frames:v', '1',
+      '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+    { stdio:['pipe','pipe','ignore'], timeout:5000 });
+    const chunks = [];
+    decoder.stdout.on('data', chunk => chunks.push(chunk));
+    decoder.stdin.on('error', () => {});
+    decoder.on('error', () => resolve(null));
+    decoder.on('close', code => {
+      const data = Buffer.concat(chunks);
+      resolve(code === 0 && data.length === 16 * 16 * 3 ? data : null);
+    });
+    decoder.stdin.end(bytes);
+  });
+}
+
+function visuallySimilar(left, right) {
+  if (!left || !right) return false;
+  let distance = 0;
+  for (let index = 0; index < left.length; index++) distance += Math.abs(left[index] - right[index]);
+  return distance / left.length <= 8;
+}
+
+async function runJob(store, apiKey, workspace, draftKey, job, input) {
   try {
+    const history = await store.imageGenerationHistory(workspace, draftKey);
+    const samples = [];
+    for (const id of history.ids) {
+      const file = await store.readMedia(workspace, id);
+      if (file?.type === 'image/jpeg') samples.push(await imageSample(file.bytes));
+    }
     for (let index = 0; index < job.total; index++) {
       const directionIndex = (parseInt(job.id.slice(0, 4), 16) + index) % directions.length;
-      const prompt = promptFor({ ...input, count: job.total, index, direction: directions[directionIndex] });
-      const name = 'AI · ' + input.title.slice(0, 70) + (job.total > 1 ? ' · Slide ' + (index + 1) : '') + '.jpg';
+      const conceptIndex = Math.max(0, history.count - 1) % alternateConcepts.length;
+      const prompt = alternate => promptFor({ ...input, count: job.total, index, direction: directions[directionIndex], alternate });
+      const name = 'AI · ' + input.title.slice(0, 70) + (history.count ? ' · Variation ' + history.count : '') +
+        (job.total > 1 ? ' · Slide ' + (index + 1) : '') + '.jpg';
       const save = async instruction => {
+        if (!await store.touchImageJob(workspace, job.id)) return 'unavailable';
         const bytes = await generateImage(apiKey, workspace, instruction);
-        return store.saveGeneratedImage(workspace, job.id, randomUUID(), { name, type: 'image/jpeg', bytes });
+        const sample = await imageSample(bytes);
+        if (samples.some(previous => visuallySimilar(sample, previous))) return 'duplicate';
+        const result = await store.saveGeneratedImage(workspace, job.id, randomUUID(), { name, type: 'image/jpeg', bytes });
+        if (result === 'saved') samples.push(sample);
+        return result;
       };
-      let result = await save(prompt);
+      let result = await save(prompt(history.count ? alternateConcepts[conceptIndex] : ''));
       if (result === 'duplicate') {
-        result = await save(prompt + '\nUse a different camera angle, focal point, and arrangement. The previous output duplicated an existing image.');
+        result = await save(prompt(alternateConcepts[(conceptIndex + 2) % alternateConcepts.length]) +
+          '\nThe last result was too similar to an image already saved for this post. Change the main subject and layout substantially.');
       }
-      if (result === 'duplicate') throw new Error('The generated image duplicated an existing image. Try a more specific creative prompt.');
+      if (result === 'duplicate') throw new Error('The generated image was too similar to an existing image. Try a different creative brief.');
       if (result !== 'saved') {
         throw new Error('The workspace media limit was reached or this job expired. Images already saved are still in the library.');
       }
@@ -167,7 +218,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, job, { title, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
+    void runJob(store, apiKey, workspace, draftKey, job, { title, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }

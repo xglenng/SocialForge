@@ -685,11 +685,20 @@ export async function createCampaignStore(connectionString) {
     async readImageJob(workspace, draftKey, id) {
       return await lockedMedia(workspace, async client => {
         await expireImageJobs(client, workspace);
+        const fields = imageJobFields + `, EXISTS(SELECT 1 FROM socialforge_image_jobs history
+          WHERE history.workspace = $1 AND history.draft_key = $2 AND cardinality(history.output_ids) > 0) AS "hasPrevious"`;
         const result = id
-          ? await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 AND draft_key = $2 AND id = $3`, [workspace, draftKey, id])
-          : await client.query(`SELECT ${imageJobFields} FROM socialforge_image_jobs WHERE workspace = $1 AND draft_key = $2 ORDER BY created_at DESC LIMIT 1`, [workspace, draftKey]);
+          ? await client.query(`SELECT ${fields} FROM socialforge_image_jobs WHERE workspace = $1 AND draft_key = $2 AND id = $3`, [workspace, draftKey, id])
+          : await client.query(`SELECT ${fields} FROM socialforge_image_jobs WHERE workspace = $1 AND draft_key = $2 ORDER BY created_at DESC LIMIT 1`, [workspace, draftKey]);
         return result.rows[0] ?? null;
       });
+    },
+    async imageGenerationHistory(workspace, draftKey) {
+      const { rows } = await pool.query(`SELECT output_ids, count(*) OVER ()::integer AS total
+        FROM socialforge_image_jobs
+        WHERE workspace = $1 AND draft_key = $2 AND status <> 'running' AND cardinality(output_ids) > 0
+        ORDER BY created_at DESC LIMIT 4`, [workspace, draftKey]);
+      return { count: rows[0]?.total ?? 0, ids: rows.flatMap(row => row.output_ids).slice(0, 8) };
     },
     async startImageJob(workspace, draftKey, id, count) {
       return await lockedMedia(workspace, async client => {
@@ -708,6 +717,11 @@ export async function createCampaignStore(connectionString) {
           VALUES ($1, $2, $3, $4) RETURNING ${imageJobFields}`, [workspace, draftKey, id, count]);
         return { job: created.rows[0], started: true };
       });
+    },
+    async touchImageJob(workspace, id) {
+      const { rowCount } = await pool.query(`UPDATE socialforge_image_jobs SET updated_at = now()
+        WHERE workspace = $1 AND id = $2 AND status = 'running'`, [workspace, id]);
+      return rowCount === 1;
     },
     async saveGeneratedImage(workspace, jobId, id, item) {
       return await lockedMedia(workspace, async client => {
