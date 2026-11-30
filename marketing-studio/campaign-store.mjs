@@ -11,8 +11,9 @@ const paths = {
   contact: '/contact/'
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
-const monthlyImageLimit = 10;
-const monthlyPostDraftLimit = 10;
+export const creditCosts = { post: 1, image: 3, reel: 5, campaign: 20 };
+export const creditPlans = { starter: 100, growth: 250, studio: 600 };
+export const creditPack = 100;
 const currentMonth = "date_trunc('month', now() AT TIME ZONE 'America/Denver')::date";
 const jobIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const empty = { version: 0, campaign: null };
@@ -263,6 +264,19 @@ export async function createCampaignStore(connectionString) {
         PRIMARY KEY (workspace, week)
       )
     `);
+    await client.query('ALTER TABLE socialforge_monthly_usage ADD COLUMN IF NOT EXISTS credits_used integer NOT NULL DEFAULT 0');
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_credit_wallets (
+      workspace text PRIMARY KEY, balance integer NOT NULL DEFAULT 0 CHECK (balance >= 0)
+    )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_credit_reservations (
+      workspace text NOT NULL, id uuid NOT NULL, month date NOT NULL,
+      monthly integer NOT NULL, purchased integer NOT NULL, expires_at timestamptz,
+      PRIMARY KEY (workspace, id)
+    )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_credit_purchases (
+      checkout_id text PRIMARY KEY, workspace text NOT NULL, credits integer NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -305,10 +319,58 @@ export async function createCampaignStore(connectionString) {
     }
   }
 
+  let resolveCreditPlan = async () => 'starter';
+  async function monthlyAllowance(client, workspace) {
+    if (!workspace.startsWith('biz-')) return creditPlans.starter;
+    const { rows: [account] } = await client.query(
+      'SELECT billing_subscription_id FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
+    if (!account?.billing_subscription_id) return creditPlans.starter;
+    return creditPlans[await resolveCreditPlan(account.billing_subscription_id)] ?? 0;
+  }
+
+  async function settleCredits(client, workspace, id, spent) {
+    const { rows: [hold] } = await client.query(`DELETE FROM socialforge_credit_reservations
+      WHERE workspace = $1 AND id = $2 RETURNING month, monthly, purchased`, [workspace, id]);
+    if (!hold) return false;
+    const usedMonthly = Math.min(hold.monthly, spent);
+    const monthlyRefund = hold.monthly - usedMonthly;
+    const purchasedRefund = hold.purchased - Math.min(hold.purchased, spent - usedMonthly);
+    if (monthlyRefund) await client.query(`UPDATE socialforge_monthly_usage SET credits_used = credits_used - $3
+      WHERE workspace = $1 AND month = $2`, [workspace, hold.month, monthlyRefund]);
+    if (purchasedRefund) await client.query('UPDATE socialforge_credit_wallets SET balance = balance + $2 WHERE workspace = $1', [workspace, purchasedRefund]);
+    return true;
+  }
+
+  async function expireCreditHolds(client, workspace) {
+    const { rows } = await client.query(`SELECT id FROM socialforge_credit_reservations
+      WHERE workspace = $1 AND expires_at <= now()`, [workspace]);
+    for (const {id} of rows) await settleCredits(client, workspace, id, 0);
+  }
+
+  async function reserveCredits(client, workspace, id, amount, lifetime = '10 minutes') {
+    await expireCreditHolds(client, workspace);
+    const allowance = await monthlyAllowance(client, workspace);
+    await ensureUsage(client, workspace);
+    const { rows: [balance] } = await client.query(`SELECT u.credits_used, COALESCE(w.balance, 0) AS purchased, u.month
+      FROM socialforge_monthly_usage u LEFT JOIN socialforge_credit_wallets w USING (workspace)
+      WHERE u.workspace = $1 AND u.month = ${currentMonth}`, [workspace]);
+    const monthly = Math.min(amount, Math.max(0, allowance - balance.credits_used));
+    const purchased = amount - monthly;
+    if (purchased > balance.purchased) return false;
+    await client.query(`INSERT INTO socialforge_credit_reservations (workspace,id,month,monthly,purchased,expires_at)
+      VALUES ($1,$2,$3,$4,$5,now() + $6::interval)`, [workspace,id,balance.month,monthly,purchased,lifetime]);
+    if (monthly) await client.query('UPDATE socialforge_monthly_usage SET credits_used = credits_used + $3 WHERE workspace = $1 AND month = $2',
+      [workspace, balance.month, monthly]);
+    if (purchased) await client.query('UPDATE socialforge_credit_wallets SET balance = balance - $2 WHERE workspace = $1', [workspace,purchased]);
+    return true;
+  }
+
   const imageJobFields = 'id, total, output_ids AS "outputIds", status, error';
   async function expireImageJobs(client, workspace) {
-    await client.query(`UPDATE socialforge_image_jobs SET status = 'failed', error = 'Generation was interrupted. Saved images are still in the library.'
-      WHERE workspace = $1 AND status = 'running' AND updated_at < now() - interval '3 minutes'`, [workspace]);
+    const { rows } = await client.query(`UPDATE socialforge_image_jobs SET status = 'failed', error = 'Generation was interrupted. Saved images are still in the library.'
+      WHERE workspace = $1 AND status = 'running' AND updated_at < now() - interval '3 minutes'
+      RETURNING id, cardinality(output_ids) AS produced`, [workspace]);
+    for (const job of rows) await settleCredits(client, workspace, job.id, job.produced * creditCosts.image);
   }
 
   async function mediaUsage(client, workspace) {
@@ -331,14 +393,21 @@ export async function createCampaignStore(connectionString) {
   }
 
   async function currentUsage(workspace) {
-    const { rows: [usage] } = await pool.query(`
-      SELECT COALESCE(u.campaign_used, false) AS used, COALESCE(u.images, 0) AS images, COALESCE(u.post_drafts, 0) AS post_drafts,
-        COALESCE(u.expires_at > now(), false) AS pending,
-        ((${currentMonth} + interval '1 month') AT TIME ZONE 'America/Denver') AS "resetAt"
-      FROM (SELECT 1) scope LEFT JOIN socialforge_monthly_usage u ON u.workspace = $1 AND u.month = ${currentMonth}
-    `, [workspace]);
-    return { campaignsRemaining: usage.used ? 0 : 1, imagesRemaining: monthlyImageLimit - usage.images,
-      postDraftsRemaining: monthlyPostDraftLimit - usage.post_drafts, campaignPending: !usage.used && usage.pending, resetAt: usage.resetAt };
+    return lockedMedia(workspace, async client => {
+      await expireImageJobs(client, workspace);
+      await expireCreditHolds(client, workspace);
+      const allowance = await monthlyAllowance(client, workspace);
+      const { rows: [usage] } = await client.query(`
+        SELECT COALESCE(u.credits_used, 0) AS used, COALESCE(w.balance, 0) AS purchased,
+          COALESCE(u.expires_at > now(), false) AS pending,
+          ((${currentMonth} + interval '1 month') AT TIME ZONE 'America/Denver') AS "resetAt"
+        FROM (SELECT $1::text AS workspace) scope
+        LEFT JOIN socialforge_monthly_usage u ON u.workspace = scope.workspace AND u.month = ${currentMonth}
+        LEFT JOIN socialforge_credit_wallets w ON w.workspace = scope.workspace`, [workspace]);
+      const monthly = Math.max(0, allowance - usage.used);
+      return { monthly, allowance, purchased:usage.purchased, creditsRemaining:monthly + usage.purchased,
+        campaignPending:usage.pending, resetAt:usage.resetAt, costs:creditCosts };
+    });
   }
 
   async function ensureUsage(client, workspace) {
@@ -377,26 +446,30 @@ export async function createCampaignStore(connectionString) {
 
     const shouldPrepare = payload.prepareMedia === true && campaign.drafts?.length;
     const token = payload.generationToken;
-    if (shouldPrepare && (typeof token !== 'string' || !jobIdPattern.test(token))) {
+    const generated = Boolean(token) || shouldPrepare;
+    if (generated && (typeof token !== 'string' || !jobIdPattern.test(token))) {
       return respond(response, 400, { error: 'Refresh SocialForge before generating a campaign.' });
     }
     const result = await lockedMedia(rowKey, async client => {
       const { rows: [current] } = await client.query('SELECT version, campaign FROM socialforge_campaign_state WHERE workspace = $1', [rowKey]);
       if ((current?.version ?? 0) !== version) {
-        if (shouldPrepare) await client.query('UPDATE socialforge_monthly_usage SET campaign_token = NULL, expires_at = NULL WHERE workspace = $1 AND campaign_token = $2', [rowKey, token]);
+        if (generated) {
+          await client.query('UPDATE socialforge_monthly_usage SET campaign_token = NULL, expires_at = NULL WHERE workspace = $1 AND campaign_token = $2', [rowKey, token]);
+          await settleCredits(client, rowKey, token, 0);
+        }
         return { rowCount: 0 };
       }
-      if (shouldPrepare) {
+      if (generated) {
         const allowed = await client.query(`SELECT 1 FROM socialforge_monthly_usage
-          WHERE workspace = $1 AND campaign_token = $2 AND NOT campaign_used AND expires_at > now()`, [rowKey, token]);
+          WHERE workspace = $1 AND campaign_token = $2 AND expires_at > now()`, [rowKey, token]);
         if (!allowed.rowCount) return { expired: true };
       }
       const previous = current?.campaign.mediaPreparation;
       delete campaign.mediaPreparation;
-      if (shouldPrepare) {
+      if (generated) {
         campaign = preserveApprovedPosts(current?.campaign, current?.campaign.drafts, campaign);
         if (!validCampaign(campaign, rowKey, profile)) return null;
-        campaign.mediaPreparation = {
+        if (shouldPrepare) campaign.mediaPreparation = {
           id: randomUUID(), total: campaign.drafts.length, processed: 0, attached: 0, fulfilled: [], retries: 0,
           status: prepareMedia ? 'running' : 'unavailable', updatedAt: Date.now()
         };
@@ -419,7 +492,8 @@ export async function createCampaignStore(connectionString) {
           UPDATE socialforge_campaign_state SET version = version + 1, campaign = $2::jsonb
           WHERE workspace = $1 AND version = $3 RETURNING version, campaign
         `, [rowKey, JSON.stringify(campaign), version]);
-      if (shouldPrepare && saved.rowCount) {
+      if (generated && saved.rowCount) {
+        await settleCredits(client, rowKey, token, creditCosts.campaign);
         await client.query(`UPDATE socialforge_monthly_usage
           SET campaign_used = true, campaign_token = NULL, expires_at = NULL
           WHERE workspace = $1 AND campaign_token = $2`, [rowKey, token]);
@@ -442,7 +516,7 @@ export async function createCampaignStore(connectionString) {
     }
   }
 
-  async function commitSuggestedMedia(workspace, batchId, index, item, stop = false) {
+  async function commitSuggestedMedia(workspace, batchId, index, item, stop = false, reservation) {
     return lockedMedia(workspace, async client => {
       const { rows: [row] } = await client.query('SELECT campaign FROM socialforge_campaign_state WHERE workspace = $1', [workspace]);
       const campaign = row?.campaign;
@@ -456,6 +530,7 @@ export async function createCampaignStore(connectionString) {
           campaign.media ??= {};
           campaign.media[index] = { format: 'photo', ids: [id], approved: false };
           progress.attached++;
+          if (reservation) await settleCredits(client, workspace, reservation, creditCosts.image);
           result = 'saved';
         } else {
           stop = true;
@@ -480,32 +555,42 @@ export async function createCampaignStore(connectionString) {
   }
 
   return {
-    async reservePostDraft(workspace) {
-      const { rows: [usage] } = await pool.query(`INSERT INTO socialforge_monthly_usage (workspace, month, post_drafts)
-        VALUES ($1, ${currentMonth}, 1) ON CONFLICT (workspace, month) DO UPDATE
-        SET post_drafts = socialforge_monthly_usage.post_drafts + 1
-        WHERE socialforge_monthly_usage.post_drafts < $2 RETURNING month::text`, [workspace, monthlyPostDraftLimit]);
-      return usage?.month;
+    setCreditPlanResolver(resolve) { resolveCreditPlan = resolve; },
+    async reserveGeneration(workspace, amount) {
+      const id = randomUUID();
+      return lockedMedia(workspace, async client => await reserveCredits(client, workspace, id, amount) ? id : null);
     },
-    async releasePostDraft(workspace, month) {
-      await pool.query(`UPDATE socialforge_monthly_usage SET post_drafts = greatest(0, post_drafts - 1)
-        WHERE workspace = $1 AND month = $2`, [workspace, month]);
+    async settleGeneration(workspace, id, spent) {
+      return lockedMedia(workspace, client => settleCredits(client, workspace, id, spent));
+    },
+    async grantPurchasedCredits(workspace, checkoutId) {
+      return lockedMedia(workspace, async client => {
+        const result = await client.query(`INSERT INTO socialforge_credit_purchases VALUES ($1,$2,$3,now())
+          ON CONFLICT (checkout_id) DO NOTHING`, [checkoutId, workspace, creditPack]);
+        if (result.rowCount) await client.query(`INSERT INTO socialforge_credit_wallets VALUES ($1,$2)
+          ON CONFLICT (workspace) DO UPDATE SET balance = socialforge_credit_wallets.balance + EXCLUDED.balance`, [workspace, creditPack]);
+        return Boolean(result.rowCount);
+      });
     },
     currentUsage,
     async reserveCampaign(workspace) {
       return lockedMedia(workspace, async client => {
-        await ensureUsage(client, workspace);
+        const pending = await client.query(`SELECT 1 FROM socialforge_monthly_usage
+          WHERE workspace = $1 AND month = ${currentMonth} AND expires_at > now()`, [workspace]);
+        if (pending.rowCount) return null;
         const token = randomUUID();
-        const result = await client.query(`UPDATE socialforge_monthly_usage
-          SET campaign_token = $2, expires_at = now() + interval '3 minutes'
-          WHERE workspace = $1 AND month = ${currentMonth} AND NOT campaign_used
-            AND (expires_at IS NULL OR expires_at <= now())`, [workspace, token]);
-        return result.rowCount ? token : null;
+        if (!await reserveCredits(client, workspace, token, creditCosts.campaign, '3 minutes')) return null;
+        await client.query(`UPDATE socialforge_monthly_usage SET campaign_token = $2, expires_at = now() + interval '3 minutes'
+          WHERE workspace = $1 AND month = ${currentMonth}`, [workspace, token]);
+        return token;
       });
     },
     async releaseCampaign(workspace, token) {
-      await lockedMedia(workspace, client => client.query(`UPDATE socialforge_monthly_usage
-        SET campaign_token = NULL, expires_at = NULL WHERE workspace = $1 AND campaign_token = $2`, [workspace, token]));
+      await lockedMedia(workspace, async client => {
+        await client.query(`UPDATE socialforge_monthly_usage SET campaign_token = NULL, expires_at = NULL
+          WHERE workspace = $1 AND campaign_token = $2`, [workspace, token]);
+        await settleCredits(client, workspace, token, 0);
+      });
     },
     async retryCampaignMedia(workspace) {
       return lockedMedia(workspace, async client => {
@@ -602,10 +687,7 @@ export async function createCampaignStore(connectionString) {
         }
         const usage = await mediaUsage(client, workspace);
         if (usage.count + count > 30 || usage.size >= 96 * 1024 * 1024) return { job: null };
-        await ensureUsage(client, workspace);
-        const allowance = await client.query(`UPDATE socialforge_monthly_usage SET images = images + $2
-          WHERE workspace = $1 AND month = ${currentMonth} AND images + $2 <= ${monthlyImageLimit}`, [workspace, count]);
-        if (!allowance.rowCount) return { quotaReached: true };
+        if (!await reserveCredits(client, workspace, id, count * creditCosts.image, null)) return { quotaReached: true };
         const created = await client.query(`INSERT INTO socialforge_image_jobs (workspace, draft_key, id, total)
           VALUES ($1, $2, $3, $4) RETURNING ${imageJobFields}`, [workspace, draftKey, id, count]);
         return { job: created.rows[0], started: true };
@@ -625,8 +707,10 @@ export async function createCampaignStore(connectionString) {
     },
     async finishImageJob(workspace, jobId, error) {
       await lockedMedia(workspace, async client => {
-        await client.query(`UPDATE socialforge_image_jobs SET status = $3, error = $4, updated_at = now()
-          WHERE workspace = $1 AND id = $2 AND status = 'running'`, [workspace, jobId, error ? 'failed' : 'completed', error]);
+        const { rows: [job] } = await client.query(`UPDATE socialforge_image_jobs SET status = $3, error = $4, updated_at = now()
+          WHERE workspace = $1 AND id = $2 AND status = 'running' RETURNING cardinality(output_ids) AS produced`,
+        [workspace, jobId, error ? 'failed' : 'completed', error]);
+        if (job) await settleCredits(client, workspace, jobId, job.produced * creditCosts.image);
       });
     },
     async deleteMedia(workspace, id) {

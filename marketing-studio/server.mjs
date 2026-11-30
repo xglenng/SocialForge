@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app, { generateComposerDraft } from './dist/server/index.js';
 import { compatibleChannels } from './web/campaign-refresh.js';
-import { createCampaignStore, readJson, respond } from './campaign-store.mjs';
+import { createCampaignStore, creditCosts, readJson, respond } from './campaign-store.mjs';
 import { createSignupBilling } from './signup-billing.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
 import { createTikTok } from './tiktok.mjs';
@@ -21,6 +21,7 @@ if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSW
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
 const signupBilling = createSignupBilling(campaignStore, process.env);
+campaignStore?.setCreditPlanResolver(signupBilling.creditPlan);
 const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, billingEnabled: signupBilling.enabled, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
 
 const instagram = createInstagram(campaignStore, {
@@ -90,7 +91,9 @@ createServer(async (request, response) => {
     const accountAction = accountActions.get(url.pathname);
     if (accountAction) return await accounts.accountLink(request, response, origin.origin, accountAction);
 
+    if (url.pathname === '/api/billing/credits/webhook') return await signupBilling.creditWebhook(request, response);
     const workspace = await accounts.identify(request);
+    if (url.pathname === '/api/billing/credits') return await signupBilling.credits(request, response, origin.origin, workspace);
     if (url.pathname === '/api/billing/manage') return await signupBilling.manage(request, response, origin.origin, workspace);
     if (url.pathname === '/api/billing/signup') return await signupBilling.handle(request, response, origin.origin, workspace);
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
@@ -178,14 +181,15 @@ createServer(async (request, response) => {
           !existing || !['title','copy','details'].every(field => typeof existing[field] === 'string' && existing[field].length <= 8000)) {
         return respond(response, 400, { error: 'Choose a compatible post format and keep your prompt under 1,200 characters.' });
       }
-      const month = await campaignStore.reservePostDraft(workspace);
-      if (!month) return respond(response, 429, { error: 'All 10 AI post drafts for this month have been used.' });
+      const reservation = await campaignStore.reserveGeneration(workspace, creditCosts.post);
+      if (!reservation) return respond(response, 429, { error: 'You need 1 credit to generate this draft.' });
       try {
         const draft = await generateComposerDraft(OPENAI_API_KEY, profile, { format, channels, brief: brief.trim(),
           existing: { title: existing.title, copy: existing.copy, details: existing.details } });
+        await campaignStore.settleGeneration(workspace, reservation, creditCosts.post);
         return respond(response, 200, draft);
       } catch (error) {
-        await campaignStore.releasePostDraft(workspace, month);
+        await campaignStore.settleGeneration(workspace, reservation, 0);
         console.warn('Composer drafting failed:', error.name);
         return respond(response, 502, { error: 'AI could not finish this draft. Try again or keep writing it yourself.' });
       }
@@ -211,7 +215,7 @@ createServer(async (request, response) => {
         const usage = await campaignStore.currentUsage(workspace);
         return respond(response, 429, { error: usage.campaignPending
           ? 'A campaign is already being generated. Try again in a few minutes.'
-          : 'Your workspace has used its campaign generation for this month.', ...usage });
+          : 'You need 20 credits to generate a campaign.', ...usage });
       }
       let keepReservation = false;
       try {

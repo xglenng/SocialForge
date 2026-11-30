@@ -1,4 +1,5 @@
-import { readJson, respond } from './campaign-store.mjs';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { creditPack, readJson, respond } from './campaign-store.mjs';
 
 const stripeApi = 'https://api.stripe.com/v1';
 const checkoutPath = '/checkout/sessions';
@@ -17,6 +18,8 @@ function threeMonthsFromNow() {
 export function createSignupBilling(store, env) {
   const key = env.STRIPE_SECRET_KEY;
   const price = env.SOCIALFORGE_STRIPE_PRICE_ID;
+  const topupPrice = env.SOCIALFORGE_STRIPE_CREDIT_PACK_PRICE_ID;
+  const webhookSecret = env.SOCIALFORGE_STRIPE_CREDIT_WEBHOOK_SECRET;
   const portalConfiguration = env.SOCIALFORGE_STRIPE_PORTAL_CONFIGURATION_ID;
   const portalEnabled = /^bpc_[A-Za-z0-9]+$/.test(portalConfiguration ?? '');
   const promoEnabled = env.SOCIALFORGE_THREE_MONTH_PROMO_ENABLED === 'true';
@@ -137,5 +140,111 @@ export function createSignupBilling(store, env) {
     }
   }
 
-  return { enabled, handle, manage };
+  const creditCheckoutEnabled = Boolean(store && key && publicOrigin && /^price_[A-Za-z0-9]+$/.test(topupPrice ?? '') && webhookSecret?.startsWith('whsec_'));
+  const planIds = new Map();
+  for (const plan of ['starter','growth','studio']) {
+    for (const suffix of ['PRICE_ID','ANNUAL_PRICE_ID']) {
+      const id = env['SOCIALFORGE_STRIPE_' + plan.toUpperCase() + '_' + suffix];
+      if (id) planIds.set(id, plan);
+    }
+  }
+  if (price && !planIds.has(price)) planIds.set(price, 'starter');
+  const planCache = new Map();
+
+  async function creditPlan(subscriptionId) {
+    const cached = planCache.get(subscriptionId);
+    if (cached?.until > Date.now()) return cached.plan;
+    if (!key) throw new Error('Stripe plan verification unavailable');
+    const subscription = await stripe('/subscriptions/' + encodeURIComponent(subscriptionId));
+    const plan = ['active','trialing'].includes(subscription.status)
+      ? planIds.get(subscription.items?.data?.[0]?.price?.id) ?? 'starter' : null;
+    if (planCache.size >= 1000) planCache.clear();
+    planCache.set(subscriptionId, { plan, until:Date.now() + 60000 });
+    return plan;
+  }
+
+  const validWorkspace = value => value === 'embellished-studios' || value === 'maia' ||
+    (typeof value === 'string' && /^biz-[a-f0-9-]{36}$/.test(value));
+  const validCheckout = value => typeof value === 'string' && /^cs_(test|live)_[A-Za-z0-9]+$/.test(value);
+  async function fulfillCredits(id, expectedWorkspace) {
+    const session = await stripe(checkoutPath + '/' + encodeURIComponent(id) + '?expand[]=line_items');
+    const workspace = session.metadata?.workspace;
+    const items = session.line_items?.data ?? [];
+    if (!validWorkspace(workspace) || (expectedWorkspace && workspace !== expectedWorkspace) ||
+        session.client_reference_id !== workspace || session.metadata?.purpose !== 'socialforge_credit_pack_v1' ||
+        session.mode !== 'payment' || items.length !== 1 || items[0].quantity !== 1 ||
+        items[0].price?.id !== topupPrice || !Number.isSafeInteger(session.amount_total) || session.amount_total <= 0 ||
+        session.status !== 'complete' || session.payment_status !== 'paid') return false;
+    await store.grantPurchasedCredits(workspace, id);
+    return true;
+  }
+
+  async function credits(request, response, origin, workspace) {
+    if (!validWorkspace(workspace)) return respond(response, 401, { error: 'Sign in to manage credits.' });
+    if (request.method === 'GET' && !creditCheckoutEnabled) return respond(response, 200, { enabled:false });
+    if (!creditCheckoutEnabled) return respond(response, 503, { error: 'Credit purchases are not configured.' });
+    if (request.method === 'POST' && (request.headers.origin !== origin || origin !== publicOrigin)) {
+      return respond(response, 403, { error: 'Open SocialForge at its billing address.' });
+    }
+    try {
+      if (request.method === 'GET') {
+        const pack = await stripe('/prices/' + encodeURIComponent(topupPrice));
+        if (!pack.active || pack.type !== 'one_time' || !Number.isInteger(pack.unit_amount) || pack.unit_amount <= 0) {
+          return respond(response, 200, { enabled:false });
+        }
+        return respond(response, 200, { enabled:true, credits:creditPack, amount:pack.unit_amount, currency:pack.currency });
+      }
+      if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
+      let input;
+      try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid credit purchase request.' }); }
+      if (input?.action === 'verify') {
+        if (!validCheckout(input.id)) return respond(response, 400, { error: 'Invalid checkout reference.' });
+        return respond(response, 200, { credited:await fulfillCredits(input.id, workspace) });
+      }
+      if (input?.action !== 'buy') return respond(response, 400, { error: 'Choose a credit purchase action.' });
+      const checkout = await stripe(checkoutPath, new URLSearchParams({
+        mode:'payment', client_reference_id:workspace,
+        'metadata[workspace]':workspace, 'metadata[purpose]':'socialforge_credit_pack_v1',
+        'line_items[0][price]':topupPrice, 'line_items[0][quantity]':'1',
+        success_url:publicOrigin + '/billing?credits=complete&session_id={CHECKOUT_SESSION_ID}',
+        cancel_url:publicOrigin + '/billing'
+      }));
+      return respond(response, 200, { url:checkout.url });
+    } catch {
+      return respond(response, 503, { error: 'Stripe credit checkout is temporarily unavailable.' });
+    }
+  }
+
+  async function creditWebhook(request, response) {
+    if (!creditCheckoutEnabled || request.method !== 'POST') return respond(response, 404, { error:'Not found.' });
+    const signature = request.headers['stripe-signature'];
+    if (typeof signature !== 'string') return respond(response, 400, { error:'Missing signature.' });
+    const parts = signature.split(',');
+    const time = parts.find(part => part.startsWith('t='))?.slice(2);
+    if (!/^\d+$/.test(time ?? '') || Math.abs(Date.now()/1000 - Number(time)) > 300) {
+      return respond(response, 400, { error:'Invalid signature timestamp.' });
+    }
+    const chunks = [];
+    let size = 0;
+    try {
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 256 * 1024) return respond(response, 413, { error:'Event too large.' });
+        chunks.push(chunk);
+      }
+      const body = Buffer.concat(chunks);
+      const expected = createHmac('sha256',webhookSecret).update(time + '.').update(body).digest();
+      if (!parts.some(part => /^v1=[a-f0-9]{64}$/.test(part) &&
+        timingSafeEqual(expected, Buffer.from(part.slice(3),'hex')))) return respond(response, 400, { error:'Invalid signature.' });
+      const event = JSON.parse(body);
+      const session = event.data?.object;
+      if (['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type) &&
+          session?.metadata?.purpose === 'socialforge_credit_pack_v1' && validCheckout(session.id)) await fulfillCredits(session.id);
+      return respond(response, 200, { received:true });
+    } catch {
+      return respond(response, 503, { error:'Could not process Stripe event.' });
+    }
+  }
+
+  return { enabled, handle, manage, creditPlan, credits, creditWebhook };
 }

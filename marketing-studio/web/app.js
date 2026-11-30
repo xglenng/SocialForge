@@ -153,7 +153,7 @@ function setStorageMode(mode, message) {
 function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
   document.querySelector('#generate-form button').disabled = blocked || storageMode !== 'shared' ||
-    generationUsage?.campaignsRemaining === 0 || Boolean(generationUsage?.campaignPending);
+    generationUsage?.creditsRemaining < 20 || Boolean(generationUsage?.campaignPending);
   el('retry-campaign-media').disabled = blocked;
   el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
   el('adapt-ad').disabled = el('create-post').disabled;
@@ -789,6 +789,7 @@ composerAI.addEventListener('click', async () => {
     if (controller.signal.aborted) return;
     const updated = fields.filter(field => createForm.elements[field].value === existing[field]);
     for (const field of updated) createForm.elements[field].value = draft[field];
+    void loadGenerationUsage();
     composerAIStatus.textContent = updated.length === fields.length
       ? 'Draft filled in. Review or edit it before saving.'
       : 'Draft generated. Fields you edited while it was writing were kept.';
@@ -1085,11 +1086,14 @@ async function loadGenerationUsage() {
     clearTimeout(usageRefreshTimer);
     if (generationUsage.campaignPending) usageRefreshTimer = setTimeout(loadGenerationUsage, 15000);
     const reset = new Intl.DateTimeFormat('en-US', { dateStyle:'medium', timeZone:'America/Denver' }).format(new Date(generationUsage.resetAt));
-    el('generation-usage').textContent = generationUsage.campaignsRemaining + ' of 1 campaign and ' +
-      generationUsage.imagesRemaining + ' of 10 extra images available. Resets ' + reset + ' (Mountain Time).';
-    el('image-usage').textContent = generationUsage.imagesRemaining + ' extra images left this month. Each slide uses one.';
+    el('generation-usage').textContent = generationUsage.creditsRemaining + ' credits available (' +
+      generationUsage.monthly + ' monthly, ' + generationUsage.purchased + ' purchased). Monthly credits reset ' + reset + '.';
+    el('image-usage').textContent = generationUsage.creditsRemaining + ' credits available. Each image or carousel slide costs 3.';
     updateControls();
-    if (mediaDialog.open && !el('image-generator').hidden) updateImageGenerationControls();
+    if (mediaDialog.open) {
+      updateLibraryControls();
+      if (!el('image-generator').hidden) updateImageGenerationControls();
+    }
   } catch { /* Existing server limits still apply if the allowance cannot be displayed. */ }
 }
 
@@ -1197,7 +1201,7 @@ el('generate-form').addEventListener('submit', async event => {
     const next = { ...result, approved: [], edits: {} };
     delete next.generationToken;
     const refreshed = preserveApprovedPosts(campaign, originalDrafts(), next);
-    if (await save(refreshed, true, result.generationToken)) {
+    if (await save(refreshed, el('campaign-suggest-images').checked, result.generationToken)) {
       selectedItems.clear();
       filter = 'all';
       display = 'list';
@@ -1256,7 +1260,7 @@ async function mediaRequest(path, options = {}) {
 
 function updateLibraryControls() {
   el('close-media').disabled = libraryBusy && !libraryLoading;
-  reelForm.querySelector('button').disabled = libraryBusy || !reelForm.elements.sourceId.value;
+  reelForm.querySelector('button').disabled = libraryBusy || !reelForm.elements.sourceId.value || generationUsage?.creditsRemaining < 5;
   el('upload-media').querySelector('button').disabled = libraryBusy;
   attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
   el('media-items').querySelectorAll('input,button').forEach(control => { control.disabled = libraryBusy; });
@@ -1364,7 +1368,8 @@ let imagePanel = 0;
 
 function updateImageGenerationControls() {
   imageForm.querySelector('button').disabled = generationStarting || !generationEnabled ||
-    imageJob?.status === 'running' || Number(imageForm.elements.count.value) > (generationUsage?.imagesRemaining ?? Infinity);
+    imageJob?.status === 'running' || Number(imageForm.elements.count.value) * 3 > (generationUsage?.creditsRemaining ?? Infinity);
+  imageForm.querySelector('button[type=submit]').textContent = 'Generate images · ' + Number(imageForm.elements.count.value) * 3 + ' credits';
 }
 
 imageForm.elements.count.addEventListener('change', updateImageGenerationControls);
@@ -1577,6 +1582,7 @@ reelForm.addEventListener('submit', async event => {
     attachForm.elements.format.value = 'reel';
     reelPreview.src = '/api/media/' + item.id;
     reelPreview.hidden = false;
+    void loadGenerationUsage();
     status.textContent = 'Reel saved to the Media Library. Preview it, then save the attachment to use it on this draft.';
   } catch (error) {
     status.textContent = error.message;

@@ -45,12 +45,59 @@ billingRequest().then(data => {
   message.textContent = error.message;
 });
 
-fetch('/api/generation-usage', { cache:'no-store' }).then(async response => {
-  if (!response.ok) return;
+async function loadCredits() {
+  const response = await fetch('/api/generation-usage', { cache:'no-store' });
+  if (!response.ok) throw new Error('Credit balance unavailable.');
   const data = await response.json();
-  el('billing-usage').textContent = data.campaignsRemaining + ' campaigns and ' + data.imagesRemaining +
-    ' extra AI images remaining · Resets ' + formatDate(Date.parse(data.resetAt) / 1000);
-}).catch(() => {});
+  const reset = new Intl.DateTimeFormat(undefined, { dateStyle:'medium', timeZone:'America/Denver' });
+  el('billing-usage').textContent = data.creditsRemaining + ' credits available · ' + data.monthly + ' of ' + data.allowance +
+    ' monthly credits · ' + data.purchased + ' purchased credits · Monthly reset ' + reset.format(new Date(data.resetAt));
+}
+
+const buyCredits = el('buy-credits');
+const creditStatus = el('credit-status');
+async function creditRequest(payload) {
+  const response = await fetch('/api/billing/credits', payload ? {
+    method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(payload)
+  } : { cache:'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Credit checkout is temporarily unavailable.');
+  return data;
+}
+async function initializeCredits() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('credits') === 'complete') {
+    try {
+      const result = await creditRequest({ action:'verify', id:params.get('session_id') });
+      creditStatus.textContent = result.credited ? 'Credits added to your balance.' : 'Stripe is still confirming your payment.';
+      if (result.credited) history.replaceState(null, '', '/billing#credits');
+    } catch (error) { creditStatus.textContent = error.message; }
+  }
+  await Promise.allSettled([
+    loadCredits().catch(error => { el('billing-usage').textContent = error.message; }),
+    creditRequest().then(data => {
+      if (!data.enabled) {
+        if (!creditStatus.textContent) creditStatus.textContent = 'Credit purchases are unavailable.';
+        return;
+      }
+      const formatter = new Intl.NumberFormat(undefined, { style:'currency', currency:data.currency });
+      const denominator = 10 ** formatter.resolvedOptions().maximumFractionDigits;
+      buyCredits.textContent = 'Buy ' + data.credits + ' credits · ' + formatter.format(data.amount / denominator);
+      buyCredits.hidden = false;
+    }).catch(error => { if (!creditStatus.textContent) creditStatus.textContent = error.message; })
+  ]);
+}
+void initializeCredits();
+buyCredits.addEventListener('click', async () => {
+  buyCredits.disabled = true;
+  try {
+    const data = await creditRequest({ action:'buy' });
+    location.assign(data.url);
+  } catch (error) {
+    creditStatus.textContent = error.message;
+    buyCredits.disabled = false;
+  }
+});
 
 actions.addEventListener('click', async event => {
   const action = event.target.closest('[data-billing-action]')?.dataset.billingAction;

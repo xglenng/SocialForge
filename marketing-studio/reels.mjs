@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import ffmpeg from 'ffmpeg-static';
 import { Resvg } from '@resvg/resvg-js';
-import { readJson, respond } from './campaign-store.mjs';
+import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
 const run = promisify(execFile);
 const maxVideoBytes = 24 * 1024 * 1024;
@@ -105,10 +105,17 @@ export async function handleReels(request, response, url, workspace, store) {
     if (!source || !['image/jpeg', 'video/mp4'].includes(source.type)) {
       return respond(response, 404, { error: 'Choose a JPEG or MP4 from this workspace’s Media Library.' });
     }
-    const bytes = await renderReel(source, input);
-    const item = await store.addMedia(workspace, randomUUID(), {
-      name: 'Reel · ' + input.hook.slice(0, 70) + '.mp4', type: 'video/mp4', bytes
-    });
+    const reservation = await store.reserveGeneration(workspace, creditCosts.reel);
+    if (!reservation) return respond(response, 429, { error: 'You need 5 credits to render a Reel.' });
+    let item;
+    try {
+      const bytes = await renderReel(source, input);
+      item = await store.addMedia(workspace, randomUUID(), {
+        name: 'Reel · ' + input.hook.slice(0, 70) + '.mp4', type: 'video/mp4', bytes
+      });
+    } finally {
+      await store.settleGeneration(workspace, reservation, item ? creditCosts.reel : 0);
+    }
     if (!item) return respond(response, 409, { error: 'Make room in the Media Library before building another Reel.' });
     return respond(response, 201, { item });
   } catch (error) {

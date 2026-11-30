@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readJson, respond } from './campaign-store.mjs';
+import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
 const validJobId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const validDraftKey = /^[a-f0-9]{64}$/;
@@ -110,11 +110,16 @@ export async function prepareCampaignMedia(store, apiKey, workspace, campaign, p
       brief: (channel === 'video' || channel === 'tiktok' || (channel === 'instagram' && (!draft[6] || draft[6] === 'reel'))) ? 'Create a still concept image that can be used as a cover or replaced with final media.' : '',
       profile, count: 1, index: 0, direction: directions[index % directions.length], channel
     });
+    const reservation = await store.reserveGeneration(workspace, creditCosts.image);
+    if (!reservation) {
+      await store.commitSuggestedMedia(workspace, id, index, null, true);
+      return;
+    }
     const save = async instruction => {
       const bytes = await generateImage(apiKey, workspace, instruction);
       return store.commitSuggestedMedia(workspace, id, index, {
         bytes, name: 'AI · ' + title.slice(0, 70) + '.jpg', type: 'image/jpeg'
-      });
+      }, false, reservation);
     };
     let result;
     try {
@@ -123,6 +128,8 @@ export async function prepareCampaignMedia(store, apiKey, workspace, campaign, p
     } catch (error) {
       const stop = /unavailable for the configured OpenAI project|Check the project limits/.test(error.message);
       result = await store.commitSuggestedMedia(workspace, id, index, null, stop);
+    } finally {
+      if (result !== 'saved') await store.settleGeneration(workspace, reservation, 0);
     }
     if (result === 'duplicate') result = await store.commitSuggestedMedia(workspace, id, index, null);
     if (result === 'stopped') return;
@@ -154,7 +161,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   }
 
   const { job, started, blocked, quotaReached } = await store.startImageJob(workspace, draftKey, requestId, count);
-  if (quotaReached) return respond(response, 429, { error: 'This request exceeds your remaining extra images for the month.' });
+  if (quotaReached) return respond(response, 429, { error: 'You don’t have enough credits for these images.' });
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
