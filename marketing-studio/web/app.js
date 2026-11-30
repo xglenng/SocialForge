@@ -1086,6 +1086,13 @@ async function loadGenerationUsage() {
     clearTimeout(usageRefreshTimer);
     if (generationUsage.campaignPending) usageRefreshTimer = setTimeout(loadGenerationUsage, 15000);
     const reset = new Intl.DateTimeFormat('en-US', { dateStyle:'medium', timeZone:'America/Denver' }).format(new Date(generationUsage.resetAt));
+    const { creditsRemaining, monthly, allowance, purchased } = generationUsage;
+    const count = new Intl.NumberFormat();
+    el('dashboard-credit-total').textContent = count.format(creditsRemaining) +
+      (creditsRemaining === 1 ? ' credit available' : ' credits available');
+    el('dashboard-credit-breakdown').textContent = count.format(monthly) + ' / ' +
+      count.format(allowance) + ' monthly left' + (purchased ? ' · ' + count.format(purchased) + ' purchased' : '');
+    el('dashboard-credit-balance').hidden = false;
     el('generation-usage').textContent = generationUsage.creditsRemaining + ' credits available (' +
       generationUsage.monthly + ' monthly, ' + generationUsage.purchased + ' purchased). Monthly credits reset ' + reset + '.';
     el('image-usage').textContent = generationUsage.creditsRemaining + ' credits available. Each image or carousel slide costs 3.';

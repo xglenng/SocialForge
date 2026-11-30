@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=workspace-credits">
-<script type="module" src="app.js?v=workspace-credits"></script>
+<link rel="stylesheet" href="styles.css?v=dashboard-credits">
+<script type="module" src="app.js?v=dashboard-credits"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -39,7 +39,12 @@
   </button>
 </aside>
 <div class="shell">
-<header class="topbar"><span id="breadcrumb">Workspace <span>/</span> Overview</span><div class="topbar-actions"><a class="secondary auto-overview-link" href="/auto-posting">Auto Posting</a><span class="demo" id="storage-status" role="status"><i></i> Checking storage</span></div></header>
+<header class="topbar"><span id="breadcrumb">Workspace <span>/</span> Overview</span><div class="topbar-actions">
+  <a class="dashboard-credit-balance" id="dashboard-credit-balance" href="/billing#credits" hidden>
+    <strong id="dashboard-credit-total"></strong>
+    <small id="dashboard-credit-breakdown"></small>
+  </a>
+  <a class="secondary auto-overview-link" href="/auto-posting">Auto Posting</a><span class="demo" id="storage-status" role="status"><i></i> Checking storage</span></div></header>
 <main>
 <section class="intro" id="intro">
   <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your business.</p></div>
