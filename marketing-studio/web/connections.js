@@ -52,10 +52,21 @@ function renderConnection(provider, label, { configured, connection }, name, det
   if (!connection) manage.open = false;
   el(provider + '-name').textContent = name;
   const avatar = el(provider + '-avatar');
-  const isMaia = profile?.name?.trim().toLowerCase() === 'maia front desk' &&
-    ['@get.maia', 'maia front desk'].includes(name.trim().toLowerCase());
-  avatar.classList.toggle('connection-avatar-maia', isMaia);
-  avatar.textContent = isMaia ? '' : name.replace(/^@/, '').slice(0, 1).toUpperCase();
+  const accountName = name.trim().toLowerCase();
+  const workspaceName = profile?.name?.trim().toLowerCase();
+  const isMaia = workspaceName === 'maia front desk' && ['@get.maia', 'maia front desk'].includes(accountName);
+  const isSocialForge = (provider === 'instagram' && accountName === '@get.socialforge') ||
+    (provider === 'facebook' && accountName === 'socialforge' && workspaceName === 'socialforge');
+  avatar.replaceChildren();
+  if (connection && (isMaia || isSocialForge)) {
+    const image = document.createElement('img');
+    image.src = isMaia ? '/maia-account-avatar.png' : '/socialforge-icon.svg';
+    image.alt = '';
+    avatar.append(image);
+  } else if (connection) {
+    const platformIcon = account.closest('.connection-card').querySelector('.connection-icon');
+    avatar.append(platformIcon.cloneNode(true));
+  }
   el((provider === 'instagram' ? 'connection' : provider) + '-description').textContent = detail;
   el(provider + '-setup').hidden = configured;
   if (connect.parentElement !== actionGroup) actionGroup.prepend(connect);
@@ -71,6 +82,12 @@ function render() {
     ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(connection.expiresAt)) : null;
   const label = connection?.expired ? 'Authorization expired' : expiry ? 'Authorization expires ' + expiry : 'Connected through Meta';
   renderConnection('instagram', 'Instagram', current, connection ? '@' + connection.username : '', label, profile);
+  const hint = el('instagram-signin-hint');
+  hint.hidden = !current.configured || !current.facebookLogin;
+  const placement = connection && !connection.expired ? el('instagram-manage') : el('instagram-account');
+  if (placement === el('instagram-manage')) placement.append(hint);
+  else placement.before(hint);
+  connect.setAttribute('aria-describedby', hint.hidden ? 'connection-state' : hint.id);
   disconnect.disabled = false;
 }
 

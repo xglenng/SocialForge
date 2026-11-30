@@ -107,7 +107,7 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
         expiresAt: account.expires_at,
         expired: Boolean(account.expires_at && account.expires_at <= new Date())
       } : null;
-      return respond(response, 200, { configured: configured && origin === callback.origin, connection });
+      return respond(response, 200, { configured: configured && origin === callback.origin, facebookLogin: unified, connection });
     }
 
     if (pathname === callbackPath && request.method === 'GET') {

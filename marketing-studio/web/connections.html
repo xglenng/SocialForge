@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=connection-health">
-<script src="/connections.js?v=tiktok-profile-confirm" defer></script>
+<link rel="stylesheet" href="/styles.css?v=connection-identity">
+<script src="/connections.js?v=connection-identity" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell connections-shell">
@@ -24,6 +24,9 @@
         <span class="badge" id="connection-state">Checking</span>
         <div id="instagram-primary"></div>
       </div>
+      <p class="connection-signin-hint" id="instagram-signin-hint" hidden>
+        If Meta asks how to sign in, choose <strong>Facebook</strong> when your Instagram account is managed through Meta Business Suite. Then select the Instagram account you want to connect.
+      </p>
       <div class="connection-account" id="instagram-account" hidden>
         <span class="connection-avatar" id="instagram-avatar" aria-hidden="true"></span>
         <div><strong id="instagram-name"></strong><p id="connection-description"></p></div>
