@@ -497,15 +497,21 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 5px 10px;
-  margin-inline-start: auto;
+  flex: 1 1 100%;
   max-width: 100%;
 }
 .post-now-action label { display: flex; align-items: center; gap: 5px; font-size: 13px; }
 .post-now-action input { accent-color: var(--accent); }
 .post-now-action small { color: var(--muted); }
 #post-now { flex: none; min-width: 96px; }
-#post-now-status { flex-basis: 100%; text-align: right; }
-#post-now-status:empty { display: none; }
+#post-now-status {
+  flex: 0 0 100%;
+  block-size: 3em;
+  line-height: 1.5;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 
 #use-rendered-reel { margin-top: 8px; }
 

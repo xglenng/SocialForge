@@ -1536,6 +1536,25 @@ const storyReelCards = [...storyReelDialog.querySelectorAll('.story-reel-clip')]
 }));
 let storyReel;
 
+function storyReelTiming(clips, samples, now) {
+  const active = clips.filter(clip => clip.running);
+  if (!active.length) return '';
+  const estimates = active.map(clip => {
+    const sample = samples.get(clip.attempt);
+    if (!sample || clip.progress === null || clip.progress - sample.progress < 0.05) return null;
+    return (now - sample.time) / (clip.progress - sample.progress) * (1 - clip.progress) / 1000;
+  });
+  const ready = clips.filter(clip => clip.url && !clip.running).length;
+  const elapsed = Math.max(0, Math.floor((now - Math.min(...active.map(clip => Date.parse(clip.startedAt)))) / 1000));
+  const summary = ready + ' of ' + clips.length + ' clips ready';
+  if (estimates.every(seconds => Number.isFinite(seconds) && seconds > 0)) {
+    const seconds = Math.max(15, Math.ceil(Math.max(...estimates) / 15) * 15);
+    return summary + ' · About ' + (seconds >= 60 ? Math.ceil(seconds / 60) + ' min' : seconds + ' sec') + ' remaining';
+  }
+  const time = elapsed >= 60 ? Math.floor(elapsed / 60) + 'm ' + elapsed % 60 + 's' : elapsed + 's';
+  return summary + (Number.isFinite(elapsed) ? ' · ' + time + ' elapsed' : '');
+}
+
 function renderStoryReel(state) {
   const data = state.data;
   const running = data?.clips.some(clip => clip.running);
@@ -1548,6 +1567,7 @@ function renderStoryReel(state) {
   el('story-reel-save').disabled = locked || !data?.clips.every(clip => clip.url);
   el('story-reel-attach').hidden = !state.item;
   el('story-reel-attach').disabled = locked;
+  el('story-reel-timing').textContent = data && !state.stale ? storyReelTiming(data.clips, state.samples, state.observedAt) : '';
   el('story-reel-progress').hidden = !state.busy && (!running || state.stale);
   el('story-reel-check').hidden = !state.retry;
   el('story-reel-check').disabled = state.busy;
@@ -1582,6 +1602,7 @@ function renderStoryReel(state) {
 
 async function refreshStoryReel(state) {
   clearTimeout(state.timer);
+  const balanceRefresh = loadGenerationUsage().finally(() => { if (storyReel === state) renderStoryReel(state); });
   try {
     const data = await mediaRequest('/api/video-reels?index=' + state.index);
     if (storyReel !== state) return;
@@ -1592,13 +1613,21 @@ async function refreshStoryReel(state) {
       return;
     }
     if (!state.data) storyReelCards.forEach(({prompt},slot) => { prompt.value = data.prompts[slot]; });
+    state.observedAt = Date.now();
+    for (const clip of data.clips) {
+      if (clip.running && clip.progress !== null && !state.samples.has(clip.attempt)) {
+        state.samples.set(clip.attempt, { progress:clip.progress, time:state.observedAt });
+      }
+    }
     state.data = data;
+    if (state.retry) state.message = '';
     state.retry = false;
     if (!data.enabled) state.message = 'Runway video generation is unavailable.';
     if (data.enabled && data.clips.some(clip => clip.running)) {
       state.timer = setTimeout(() => void refreshStoryReel(state),6000);
-    } else {
-      void loadGenerationUsage().finally(() => { if (storyReel === state) renderStoryReel(state); });
+    } else if (data.clips.some(clip => clip.error)) {
+      await balanceRefresh;
+      if (storyReel === state) await loadGenerationUsage();
     }
   } catch (error) {
     if (storyReel !== state) return;
@@ -1610,7 +1639,7 @@ async function refreshStoryReel(state) {
 
 function openStoryReel(index) {
   if (storyReelDialog.open || storageMode !== 'shared') return;
-  const state = { index, message:'Loading storyboard clips…' };
+  const state = { index, samples:new Map(), message:'Loading storyboard clips…' };
   storyReel = state;
   for (const card of storyReelCards) card.details.open = false;
   renderStoryReel(state);

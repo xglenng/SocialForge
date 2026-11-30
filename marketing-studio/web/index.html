@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=storyboard-reel">
-<script type="module" src="app.js?v=storyboard-reel"></script>
+<link rel="stylesheet" href="styles.css?v=reel-progress-balance">
+<script type="module" src="app.js?v=reel-progress-balance"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -209,7 +209,7 @@
 <dialog id="story-reel-dialog" aria-labelledby="story-reel-title">
   <div class="dialog-inner scrollable-dialog">
     <header class="dialog-top scrollable-dialog-header">
-      <div><h2 id="story-reel-title">Create a video Reel</h2><p class="date">15 seconds · 3 storyboard clips</p></div>
+      <div><h2 id="story-reel-title">Create a video Reel</h2><p class="date">Three storyboard clips play in order as one 15-second Reel.</p></div>
       <form method="dialog"><button class="secondary" aria-label="Close video creator">×</button></form>
     </header>
     <div id="story-reel-clips" class="story-reel-grid" hidden>
@@ -235,6 +235,7 @@
         <button class="secondary" type="button" data-story-clip="2" hidden></button>
       </section>
     </div>
+    <p class="date" id="story-reel-timing" role="status"></p>
     <progress id="story-reel-progress" aria-label="Reel clip generation" hidden></progress>
     <p id="story-reel-status" class="account-status" role="status"></p>
     <video id="story-reel-output" controls playsinline preload="metadata" aria-label="Finished Reel preview" hidden></video>

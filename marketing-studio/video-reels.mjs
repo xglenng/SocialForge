@@ -72,25 +72,27 @@ async function downloadClip(output) {
 }
 
 async function refreshClips(store, workspace, draftKey, clips, key) {
-  await Promise.all(clips.filter(clip => clip.task).map(async clip => {
+  return new Map(await Promise.all(clips.filter(clip => clip.task).map(async clip => {
     const scopedAttempt = workspace + ':' + clip.attempt;
-    if (syncing.has(scopedAttempt)) return syncing.get(scopedAttempt);
+    if (syncing.has(scopedAttempt)) return [clip.attempt, await syncing.get(scopedAttempt)];
     const work = (async () => {
       if (Date.now() - new Date(clip.started_at).getTime() > 23 * 60 * 60 * 1000) {
         await store.finishReelClip(workspace,draftKey,clip,null,'Runway did not finish in time. Try again.');
         return;
       }
       const task = await runway(key, '/tasks/' + clip.task);
-      if (task.status === 'FAILED' || task.status === 'CANCELED') {
+      if (['FAILED','CANCELED','CANCELLED'].includes(task.status)) {
         await store.finishReelClip(workspace,draftKey,clip,null,'Runway could not generate this clip. Try a different prompt.');
       } else if (task.status === 'SUCCEEDED') {
         const bytes = await downloadClip(task.output?.[0]);
         await store.finishReelClip(workspace,draftKey,clip,bytes,null);
       }
+      return task.status === 'RUNNING' && typeof task.progress === 'number' && task.progress >= 0 && task.progress < 1
+        ? task.progress : null;
     })();
     syncing.set(scopedAttempt, work);
-    try { await work; } finally { syncing.delete(scopedAttempt); }
-  }));
+    try { return [clip.attempt, await work]; } finally { syncing.delete(scopedAttempt); }
+  })));
 }
 
 export async function handleVideoReels(request,response,url,workspace,store,key) {
@@ -125,8 +127,9 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
     if (method === 'GET' && !action) {
       let clips = await store.reelClips(workspace,draftKey);
       let warning = '';
+      let progress = new Map();
       if (key && clips.some(clip => clip.task)) {
-        try { await refreshClips(store,workspace,draftKey,clips,key); }
+        try { progress = await refreshClips(store,workspace,draftKey,clips,key); }
         catch { warning = 'Checking Runway again shortly. Your saved previews are available.'; }
         clips = await store.reelClips(workspace,draftKey);
       }
@@ -135,7 +138,8 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
         clips: slots.map(slot => {
           const clip = clips.find(row => row.slot === slot);
           const running = Boolean(clip?.attempt && (clip.task || Date.now() - new Date(clip.started_at).getTime() < 60000));
-          return { running, error:clip?.error || (clip?.attempt && !running ? 'Runway did not confirm this clip. Try again.' : ''), url:clip?.revision
+          return { running, attempt:running ? clip.attempt : null, progress:progress.get(clip?.attempt) ?? null,
+            startedAt:running ? clip.started_at : null, error:clip?.error || (clip?.attempt && !running ? 'Runway did not confirm this clip. Try again.' : ''), url:clip?.revision
             ? '/api/video-reels/clip?draft=' + draftKey + '&slot=' + slot + '&revision=' + clip.revision : null };
         })
       });
