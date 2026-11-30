@@ -97,7 +97,7 @@ let activeAsset;
 let toastTimer;
 let calendarDate = new Date(campaignMonth);
 const selectedItems = new Set();
-const titles = { overview:'Overview', calendar:'Content calendar', library:'Content library' };
+const titles = { overview:'Overview', calendar:'Content calendar', library:'Content library', inspiration:'Inspiration library' };
 const safe = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character]);
 const eventTime = (asset, index) => new Date(campaign.planDates?.[index] ?? Date.UTC(2026, 11, asset[0], 16));
 const formatDate = (asset, index) => new Intl.DateTimeFormat('en-US', {
@@ -146,7 +146,8 @@ function updateControls() {
     generationUsage?.campaignsRemaining === 0 || Boolean(generationUsage?.campaignPending);
   el('retry-campaign-media').disabled = blocked;
   el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
-  el('overview-dashboard').querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
+  el('adapt-ad').disabled = el('create-post').disabled;
+  document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
   el('schedule').disabled = blocked || campaign.scheduled.length === assets.length;
   for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date']) {
     const button = el(id);
@@ -222,18 +223,24 @@ function announce(message) {
   toastTimer = setTimeout(() => el('toast').textContent = '', 3600);
 }
 const ideaTemplates = [
-  { format: 'reel', title: 'Show the process', preview: ['process', 'A florist trimming greenery'], hook: 'Ever wondered how it works? Here’s a quick look behind the scenes.',
+  { format: 'reel', title: 'Show the process', goal: 'work', preview: ['process', 'A florist trimming greenery'], hook: 'Ever wondered how it works? Here’s a quick look behind the scenes.',
     direction: 'Open on the end result, show three short steps, then close with the next step.' },
-  { format: 'carousel', title: 'Three things to know', preview: ['tips', 'Three numbered flower-care carousel slides'], hook: 'Start here if you’re weighing your options. Save this for later.',
+  { format: 'carousel', title: 'Three things to know', goal: 'tips', preview: ['tips', 'Three numbered flower-care carousel slides'], hook: 'Start here if you’re weighing your options. Save this for later.',
     direction: 'Use one slide per tip. Start with a question and end with a concrete action.' },
-  { format: 'photo', title: 'Before and after', preview: ['before-after', 'The same living room before and after tidying'], hook: 'Here’s what changed and how we got there.',
+  { format: 'photo', title: 'Before and after', goal: 'results', preview: ['before-after', 'The same living room before and after tidying'], hook: 'Here’s what changed and how we got there.',
     direction: 'Show a real comparison using approved visuals. Explain the change without promising identical results.' },
-  { format: 'carousel', title: 'Answer a common question', preview: ['faq', 'A question mark framed by flowers'], hook: 'We hear this question a lot. Here’s what to consider before you decide.',
+  { format: 'carousel', title: 'Answer a common question', goal: 'tips', preview: ['faq', 'A question mark framed by flowers'], hook: 'We hear this question a lot. Here’s what to consider before you decide.',
     direction: 'Put a real customer question on the cover, then give a short answer and an example.' },
-  { format: 'reel', title: 'A day behind the scenes', preview: ['behind-scenes', 'A coffee shop owner pouring a cappuccino'], hook: 'Come along for a quick look at what goes into the work.',
+  { format: 'reel', title: 'A day behind the scenes', goal: 'work', preview: ['behind-scenes', 'A coffee shop owner pouring a cappuccino'], hook: 'Come along for a quick look at what goes into the work.',
     direction: 'Capture three candid moments from a real workday. Keep customer details private.' },
-  { format: 'photo', title: 'Customer spotlight', preview: ['spotlight', 'A smiling salon customer'], hook: 'A closer look at a recent project and what mattered most to the customer.',
-    direction: 'Use an approved customer image or quote. Add details from a real project with permission.' }
+  { format: 'photo', title: 'Customer spotlight', goal: 'people', preview: ['spotlight', 'A smiling salon customer'], hook: 'A closer look at a recent project and what mattered most to the customer.',
+    direction: 'Use an approved customer image or quote. Add details from a real project with permission.' },
+  {"goal": "offers", "format": "photo", "title": "A limited-time offer", "preview": ["offer", "Skincare products on a display pedestal"], "hook": "Here’s an offer worth a closer look.", "direction": "Lead with the offer and add the real dates, terms, and booking link."},
+  {"goal": "launches", "format": "reel", "title": "Introduce a new service", "preview": ["launch", "A green coffee cup on a mint display"], "hook": "Something new is here. Take a look.", "direction": "Show the new service in action and explain how customers can book it."},
+  {"goal": "people", "format": "photo", "title": "Meet the team", "preview": ["team", "Two team members in a woodworking studio"], "hook": "Meet the people behind the work.", "direction": "Use a real team photo with permission and include one detail about each person."},
+  {"goal": "local", "format": "carousel", "title": "Plan a local event post", "preview": ["market", "An outdoor neighborhood market with lights"], "hook": "Save the date. We’d love to see you there.", "direction": "Add confirmed event details, times and location. Include practical arrival information."},
+  {"goal": "offers", "format": "photo", "title": "Fill a last-minute opening", "preview": ["opening", "An available chair in a salon"], "hook": "An appointment opened up. Here’s how to book it.", "direction": "Confirm the available time and remove or update the post when the slot fills."},
+  {"goal": "results", "format": "reel", "title": "Show a project reveal", "preview": ["project-reveal", "Renovation tools on a kitchen countertop"], "hook": "Here’s the moment the project came together.", "direction": "Open with the finished result, show two process clips and close on a real customer takeaway."},
 ];
 const ideaFormatNames = { photo: 'Image', carousel: 'Carousel', reel: 'Reel' };
 const maiaIdeaPreviews = [
@@ -241,11 +248,18 @@ const maiaIdeaPreviews = [
   ['maia-calendar', 'Maia’s demo appointment calendar'],
   ['maia-draft', 'Maia’s demo reply draft']
 ];
+const inspirationGoals = {
+  offers: 'Offers and openings', results: 'Before and after', work: 'Show your work',
+  launches: 'New services', people: 'People and customer stories', local: 'Local events', tips: 'Tips and FAQs'
+};
+let inspirationGoal = 'all';
 let dashboardIdeas = [];
 
 function renderDashboard() {
   el('overview-dashboard').hidden = view !== 'overview';
-  if (view !== 'overview') return;
+  el('inspiration-view').hidden = view !== 'inspiration';
+  el('campaign-section').hidden = view === 'inspiration';
+  if (!['overview', 'inspiration'].includes(view)) return;
   const themes = (profile?.themes || '').split(/[,;\n]+/).map(theme => theme.trim()).filter(Boolean);
   const topics = [...new Set(themes)];
   const offer = profile?.offer || 'custom tattoos and piercings';
@@ -266,9 +280,7 @@ function renderDashboard() {
     preview: workspace === 'maia' ? maiaIdeaPreviews[index] : idea.preview,
     direction: 'Topic: ' + idea.title + '\n' + idea.direction
   }));
-  const format = el('template-format').value;
-  const templates = ideaTemplates.filter(idea => format === 'all' || idea.format === format);
-  dashboardIdeas = [...personalized, ...templates].map(idea => ({
+  dashboardIdeas = [...personalized, ...ideaTemplates].map(idea => ({
     ...idea,
     title: idea.title.slice(0, 150),
     copy: idea.hook + (profile?.cta ? '\n\n' + profile.cta : ''),
@@ -283,7 +295,25 @@ function renderDashboard() {
       '</p><button type="button" class="secondary" data-idea="' + index + '">Use template</button></div></article>';
   }
   el('business-ideas').innerHTML = dashboardIdeas.slice(0, 3).map(card).join('');
-  el('idea-templates').innerHTML = dashboardIdeas.slice(3).map((idea, index) => card(idea, index + 3)).join('');
+  el('idea-templates').innerHTML = dashboardIdeas.slice(3, 6).map((idea, index) => card(idea, index + 3)).join('');
+  if (view === 'inspiration') {
+    const format = el('template-format').value;
+    const search = el('inspiration-search').value.trim().toLowerCase();
+    el('inspiration-goals').innerHTML = Object.entries({ all: 'All goals', ...inspirationGoals }).map(([key, label]) =>
+      '<button type="button" class="secondary" data-inspiration-goal="' + key + '" aria-pressed="' +
+      (key === inspirationGoal) + '">' + label + '</button>').join('');
+    const shelves = Object.entries(inspirationGoals).map(([key, label]) => {
+      if (inspirationGoal !== 'all' && inspirationGoal !== key) return '';
+      const matches = dashboardIdeas.slice(3).map((idea, index) => ({ idea, index: index + 3 })).filter(({idea}) =>
+        idea.goal === key && (format === 'all' || format === idea.format) &&
+        [idea.title, idea.hook, idea.direction, label].some(text => text.toLowerCase().includes(search)));
+      return matches.length ? '<section class="overview-panel inspiration-shelf"><h2>' + label +
+        ' <small>' + matches.length + '</small></h2><div class="idea-grid">' +
+        matches.map(({idea,index}) => card(idea,index)).join('') + '</div></section>' : '';
+    });
+    el('inspiration-results').innerHTML = shelves.join('') || '<p class="empty-state">No templates match these filters.</p>';
+    return;
+  }
 
   const now = Date.now();
   const end = now + 30 * 86400000;
@@ -509,20 +539,49 @@ el('create-formats').addEventListener('click', event => {
   const choice = event.target.closest('[data-create-format]');
   if (choice) selectCreateFormat(choice.dataset.createFormat);
 });
-el('overview-dashboard').addEventListener('click', event => {
-  const button = event.target.closest('[data-idea]');
-  if (!button || el('create-post').disabled) return;
-  const idea = dashboardIdeas[Number(button.dataset.idea)];
-  if (!idea) return;
+function openInspiredDraft(format, title, copy, details) {
+  if (el('create-post').disabled) return;
   el('create-post').click();
-  selectCreateFormat(idea.format);
-  createForm.elements.title.value = idea.title;
-  createForm.elements.copy.value = idea.copy;
-  createForm.elements.details.value = idea.details;
-});
-el('template-format').addEventListener('change', () => {
+  selectCreateFormat(format);
+  createForm.elements.title.value = title;
+  createForm.elements.copy.value = copy;
+  createForm.elements.details.value = details;
+}
+for (const container of [el('overview-dashboard'), el('inspiration-view')]) {
+  container.addEventListener('click', event => {
+    const button = event.target.closest('[data-idea]');
+    const idea = button && dashboardIdeas[Number(button.dataset.idea)];
+    if (idea) openInspiredDraft(idea.format, idea.title, idea.copy, idea.details);
+  });
+}
+function refreshInspiration() {
   renderDashboard();
   updateControls();
+}
+el('template-format').addEventListener('change', refreshInspiration);
+el('inspiration-search').addEventListener('input', refreshInspiration);
+el('inspiration-goals').addEventListener('click', event => {
+  const goal = event.target.closest('[data-inspiration-goal]');
+  if (!goal) return;
+  inspirationGoal = goal.dataset.inspirationGoal;
+  refreshInspiration();
+  el('inspiration-goals').querySelector('[aria-pressed="true"]').focus();
+});
+el('ad-inspiration-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const { reference, angle, format } = Object.fromEntries(new FormData(event.currentTarget));
+  const status = el('ad-inspiration-status');
+  const url = URL.canParse(reference) ? new URL(reference) : null;
+  if (!url || url.protocol !== 'https:' || url.username || url.password || !angle.trim() || !Object.hasOwn(createFormats, format)) {
+    status.textContent = 'Add a public HTTPS reference and describe the idea you want to adapt.';
+    return;
+  }
+  status.textContent = '';
+  const name = business();
+  openInspiredDraft(format, ('Ad-inspired idea for ' + name).slice(0, 150), profile?.cta || '',
+    'Creative angle: ' + angle.trim() + '\nReference: ' + url.href +
+    '\nAdapt this idea using your own examples and imagery.' +
+    (profile ? '\nAudience: ' + profile.audience + '\nVoice: ' + profile.voice + '\nOffer: ' + profile.offer : ''));
 });
 el('overview-calendar').addEventListener('click', () => document.querySelector('[data-view="calendar"]').click());
 el('change-create-format').addEventListener('click', () => {

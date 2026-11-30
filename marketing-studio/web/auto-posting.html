@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SocialForge · Auto Posting</title>
+<link rel="icon" href="/socialforge-icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/styles.css?v=auto-posting">
+<script src="/auto-posting.js" defer></script>
+</head>
+<body class="account-page">
+<main class="account-shell auto-posting-shell">
+  <a class="auto-back" href="/">← Back to workspace</a>
+  <header class="auto-header">
+    <div><h1>Auto Posting</h1><p>Prepare a week of drafts from your business profile and add them to the content calendar for review.</p></div>
+    <span id="auto-state" class="badge">Loading</span>
+  </header>
+  <section class="account-card" aria-labelledby="auto-settings-title">
+    <h2 id="auto-settings-title">Drafting preferences</h2>
+    <form id="auto-settings" class="form-stack">
+      <fieldset disabled id="auto-fields">
+        <legend>Schedule</legend>
+        <div class="auto-grid">
+          <label>Posts per week<select name="frequency">
+            <option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option>
+          </select></label>
+          <label>Time of day<input type="time" name="time" value="08:00" required></label>
+          <label>Time zone<select name="timezone"></select></label>
+          <label>Writing tone<select name="tone">
+            <option value="brand">From business profile</option><option value="friendly">Friendly</option>
+            <option value="professional">Professional</option><option value="bold">Bold</option>
+          </select></label>
+        </div>
+        <fieldset class="auto-options"><legend>Channels</legend>
+          <label><input type="checkbox" name="channels" value="instagram" checked> Instagram</label>
+          <label><input type="checkbox" name="channels" value="facebook"> Facebook Page</label>
+          <label><input type="checkbox" name="channels" value="tiktok"> TikTok</label>
+        </fieldset>
+        <fieldset class="auto-options"><legend>Post formats</legend>
+          <label><input type="checkbox" name="formats" value="graphic" checked> Image</label>
+          <label><input type="checkbox" name="formats" value="carousel" checked> Carousel</label>
+          <label><input type="checkbox" name="formats" value="reel" checked> Reel or short video concept</label>
+          <label><input type="checkbox" name="formats" value="story"> Story</label>
+        </fieldset>
+        <fieldset class="auto-options"><legend>Content direction</legend>
+          <label><input type="checkbox" name="directions" value="education" checked> Tips and education</label>
+          <label><input type="checkbox" name="directions" value="process" checked> Demos and behind the scenes</label>
+          <label><input type="checkbox" name="directions" value="promotion"> Offers and announcements</label>
+          <label><input type="checkbox" name="directions" value="faq" checked> Customer questions</label>
+        </fieldset>
+        <label>What should we post about?<textarea name="topics" rows="3" maxlength="500" placeholder="Leave blank to use your business profile’s content themes."></textarea></label>
+      </fieldset>
+      <div class="draft-actions"><button class="primary" id="auto-save" type="submit" disabled>Start weekly drafting</button>
+      <button class="secondary" id="auto-pause" type="button" hidden>Pause drafting</button></div>
+      <p class="account-status" id="auto-message" role="status"></p>
+    </form>
+  </section>
+  <section class="account-card" aria-labelledby="auto-week-title">
+    <h2 id="auto-week-title">Weekly plan</h2>
+    <p>New weeks are prepared on Sunday in your selected time zone. Review copy and add media before publishing manually.</p>
+    <ol class="auto-weeks" id="auto-weeks"></ol>
+  </section>
+</main>
+</body>
+</html>

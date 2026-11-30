@@ -1,8 +1,9 @@
+import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app from './dist/server/index.js';
-import { createCampaignStore, respond } from './campaign-store.mjs';
+import { createCampaignStore, readJson, respond } from './campaign-store.mjs';
 import { createSignupBilling } from './signup-billing.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
 import { createTikTok } from './tiktok.mjs';
@@ -42,6 +43,30 @@ const accountActions = new Map([
   ['/api/account/password-reset/complete', 'complete-reset']
 ]);
 
+let draftingAutoWeeks = false;
+async function draftDueAutoPostingWeeks() {
+  if (draftingAutoWeeks) return;
+  draftingAutoWeeks = true;
+  try {
+    for (const workspace of await campaignStore.autoPostingWorkspaces()) {
+      try {
+        const profile = await accounts.readProfile(workspace);
+        if (profile) await campaignStore.draftAutoPostingWeek(workspace, profile);
+      } catch (error) {
+        console.error('Auto Posting draft generation failed:', error.code ?? error.name);
+      }
+    }
+  } catch (error) {
+    console.error('Auto Posting scan failed:', error.code ?? error.name);
+  } finally {
+    draftingAutoWeeks = false;
+  }
+}
+if (campaignStore) {
+  void draftDueAutoPostingWeeks();
+  setInterval(draftDueAutoPostingWeeks, 60_000).unref();
+}
+
 createServer(async (request, response) => {
   try {
     const forwardedProtocol = request.headers['x-forwarded-proto']?.split(',')[0].trim();
@@ -67,7 +92,7 @@ createServer(async (request, response) => {
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
         !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname) &&
         !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
-      if (['/', '/connections'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting'].includes(url.pathname)) {
         return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
       }
       return respond(response, 402, { error: 'Complete billing setup to open your workspace.' });
@@ -81,7 +106,7 @@ createServer(async (request, response) => {
 
     const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
-      if (['/', '/connections'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
       } else {
         response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');
@@ -93,6 +118,21 @@ createServer(async (request, response) => {
     if (workspace !== ownerWorkspace && !profile && !publicAsset) {
       response.writeHead(401, { 'Cache-Control': 'no-store' }).end('This workspace is unavailable.');
       return;
+    }
+    if (url.pathname === '/api/auto-posting') {
+      if (!campaignStore || !profile) return respond(response, 503, { error: 'Auto Posting requires a saved business profile and shared storage.' });
+      if (request.method === 'PUT') {
+        if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to edit Auto Posting.' });
+        let settings;
+        try { settings = validateAutoPosting(await readJson(request)); } catch { /* Invalid form. */ }
+        if (!settings) return respond(response, 400, { error: 'Choose valid settings and at least one compatible format for each channel.' });
+        await campaignStore.saveAutoPosting(workspace, settings);
+        if (settings.enabled) await campaignStore.draftAutoPostingWeek(workspace, profile);
+      } else if (request.method !== 'GET') {
+        return respond(response, 405, { error: 'Method not allowed.' });
+      }
+      const setup = await campaignStore.readAutoPosting(workspace);
+      return respond(response, 200, { ...setup, upcoming: setup.settings ? upcomingAutoWeeks(setup.settings) : [] });
     }
     if (['/api/tiktok', '/api/tiktok/start', '/api/tiktok/callback'].includes(url.pathname)) {
       await tiktok(request, response, url, workspace);

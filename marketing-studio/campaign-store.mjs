@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
 
+import { appendAutoPostingWeek, upcomingAutoWeeks } from './auto-posting.mjs';
+
 const studio = 'https://www.embellishedstudios.com';
 const paths = {
   tattoo: '/tattoo-request-form/',
@@ -240,6 +242,17 @@ export async function createCampaignStore(connectionString) {
         PRIMARY KEY (workspace, month)
       )
     `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_auto_posting (
+        workspace text PRIMARY KEY, settings jsonb NOT NULL, first_week date NOT NULL
+      )
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_auto_posting_weeks (
+        workspace text NOT NULL, week date NOT NULL, draft_count integer NOT NULL,
+        PRIMARY KEY (workspace, week)
+      )
+    `);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -477,6 +490,48 @@ export async function createCampaignStore(connectionString) {
         const { rows: [saved] } = await client.query(`UPDATE socialforge_campaign_state SET campaign = $2::jsonb, version = version + 1
           WHERE workspace = $1 RETURNING campaign, version`, [workspace, JSON.stringify(campaign)]);
         return saved;
+      });
+    },
+    async readAutoPosting(workspace) {
+      const { rows: [setup] } = await pool.query('SELECT settings FROM socialforge_auto_posting WHERE workspace = $1', [workspace]);
+      const { rows: weeks } = await pool.query(`SELECT week::text AS start, draft_count AS count
+        FROM socialforge_auto_posting_weeks WHERE workspace = $1 ORDER BY week DESC LIMIT 4`, [workspace]);
+      return { settings: setup?.settings ?? null, weeks };
+    },
+    async saveAutoPosting(workspace, settings) {
+      await lockedMedia(workspace, client => client.query(`
+        INSERT INTO socialforge_auto_posting (workspace, settings, first_week) VALUES ($1, $2, $3)
+        ON CONFLICT (workspace) DO UPDATE SET settings = EXCLUDED.settings,
+          first_week = CASE WHEN socialforge_auto_posting.settings->>'enabled' = 'true'
+            THEN socialforge_auto_posting.first_week ELSE EXCLUDED.first_week END
+      `, [workspace, settings, upcomingAutoWeeks(settings)[0].start]));
+    },
+    async autoPostingWorkspaces() {
+      const { rows } = await pool.query(`SELECT a.workspace FROM socialforge_auto_posting a
+        LEFT JOIN socialforge_business_accounts b ON b.workspace = a.workspace
+        WHERE a.settings->>'enabled' = 'true' AND (a.workspace = 'maia' OR b.billing_pending = false)`);
+      return rows.map(row => row.workspace);
+    },
+    async draftAutoPostingWeek(workspace, profile, now = Date.now()) {
+      return lockedMedia(workspace, async client => {
+        const { rows: [setup] } = await client.query(`SELECT settings, first_week::text FROM socialforge_auto_posting
+          WHERE workspace = $1`, [workspace]);
+        if (!setup?.settings.enabled) return;
+        const weeks = upcomingAutoWeeks(setup.settings, now, true)
+          .filter(week => week.opens <= now && week.start >= setup.first_week);
+        const { rows: [saved] } = await client.query('SELECT campaign FROM socialforge_campaign_state WHERE workspace = $1', [workspace]);
+        let campaign = saved?.campaign;
+        for (const week of weeks) {
+          const exists = await client.query('SELECT 1 FROM socialforge_auto_posting_weeks WHERE workspace = $1 AND week = $2', [workspace, week.start]);
+          if (exists.rowCount) continue;
+          const result = appendAutoPostingWeek(campaign, profile, setup.settings, week.start, now);
+          if (!result.count || !validCampaign(result.campaign, workspace, profile)) return;
+          await client.query(`INSERT INTO socialforge_campaign_state (workspace, version, campaign) VALUES ($1, 1, $2)
+            ON CONFLICT (workspace) DO UPDATE SET version = socialforge_campaign_state.version + 1, campaign = EXCLUDED.campaign`,
+          [workspace, result.campaign]);
+          await client.query('INSERT INTO socialforge_auto_posting_weeks VALUES ($1, $2, $3)', [workspace, week.start, result.count]);
+          campaign = result.campaign;
+        }
       });
     },
     readCampaign: read,

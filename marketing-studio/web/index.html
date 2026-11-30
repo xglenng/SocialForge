@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=idea-previews">
-<script type="module" src="app.js?v=idea-previews"></script>
+<link rel="stylesheet" href="styles.css?v=inspiration-library">
+<script type="module" src="app.js?v=inspiration-library"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -26,6 +26,7 @@
   <div class="workspace-links account-menu" id="workspace-links" hidden>
     <a id="business-profile" href="/account?profile=1">Settings</a>
     <a href="/connections">Connections</a>
+    <a href="/auto-posting">Auto Posting</a>
     <a id="invite-business" href="/account?invite=1" hidden>Invite business</a>
     <button type="button" id="theme-toggle" role="switch" aria-checked="false">Dark mode</button>
     <button type="button" id="sign-out">Sign out</button>
@@ -38,7 +39,7 @@
 <header class="topbar"><span id="breadcrumb">Workspace <span>/</span> Overview</span><span class="demo" id="storage-status" role="status"><i></i> Checking storage</span></header>
 <main>
 <section class="intro" id="intro">
-  <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your business.</p></div>
+  <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your business.</p></div><a class="secondary auto-overview-link" href="/auto-posting">Auto Posting</a>
 </section>
 <div id="overview-dashboard" class="overview-dashboard" hidden>
   <section class="overview-panel" aria-labelledby="ideas-title">
@@ -52,11 +53,38 @@
     <div class="overview-channel-counts" id="overview-channel-counts"></div>
   </section>
   <section class="overview-panel" aria-labelledby="templates-title">
-    <div class="overview-heading"><h2 id="templates-title">Inspiration library</h2><label>Format <select id="template-format"><option value="all">All formats</option><option value="photo">Image</option><option value="carousel">Carousel</option><option value="reel">Reel</option></select></label></div>
-    <p>Curated social formats you can adapt to your business.</p>
+    <div class="overview-heading"><h2 id="templates-title">Inspiration library</h2><button type="button" class="secondary" data-view="inspiration">Explore library</button></div>
+    <p>Browse post ideas by what you want to promote or show.</p>
     <div id="idea-templates" class="idea-grid"></div>
   </section>
 </div>
+<section class="inspiration-view" id="inspiration-view" hidden aria-labelledby="inspiration-title">
+  <button type="button" class="secondary" data-view="overview">← Overview</button>
+  <header class="inspiration-intro"><h1 id="inspiration-title">Inspiration library</h1><p>Pick a format, study the creative angle, then make it your own.</p></header>
+  <section class="overview-panel" aria-labelledby="current-ads">
+    <div class="overview-heading"><h2 id="current-ads">Current ad examples</h2></div>
+    <p>Explore high-performing ads on TikTok or search active ads by business or keyword on Meta.</p>
+    <div class="inspiration-sources">
+      <a class="secondary" href="https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en" target="_blank" rel="noopener">TikTok Top Ads ↗</a>
+      <a class="secondary" href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener">Meta Ad Library ↗</a>
+    </div>
+    <form id="ad-inspiration-form" class="inspiration-reference">
+      <label>Ad reference URL<input name="reference" type="url" maxlength="1000" placeholder="https://…" required></label>
+      <label>What caught your eye?<input name="angle" maxlength="500" placeholder="The opening hook, before-and-after reveal…" required></label>
+      <label>Draft format<select name="format"><option value="photo">Instagram image</option><option value="carousel">Instagram carousel</option><option value="reel">Instagram Reel</option><option value="facebook">Facebook Page post</option><option value="tiktok">TikTok video</option></select></label>
+      <button type="submit" class="primary" id="adapt-ad">Adapt as draft</button>
+      <p class="account-status" id="ad-inspiration-status" role="status"></p>
+    </form>
+  </section>
+  <section aria-label="Original SocialForge templates">
+    <div class="inspiration-filters">
+      <label>Search templates<input id="inspiration-search" type="search" placeholder="Offer, testimonial, demo…"></label>
+      <label>Format<select id="template-format"><option value="all">All formats</option><option value="photo">Image</option><option value="carousel">Carousel</option><option value="reel">Reel</option></select></label>
+    </div>
+    <nav class="inspiration-goals" id="inspiration-goals" aria-label="Post goals"></nav>
+    <div id="inspiration-results"></div>
+  </section>
+</section>
 <section class="generator" id="generator" aria-labelledby="generator-title">
   <div class="generator-art" aria-hidden="true"></div>
   <div class="generator-content">
@@ -72,7 +100,7 @@
     <div class="form-status" id="generation-status" role="status"></div>
   </div>
 </section>
-<section class="campaign" aria-labelledby="campaign-title">
+<section class="campaign" id="campaign-section" aria-labelledby="campaign-title">
   <div class="section-heading"><div><div class="eyebrow"><span></span> <span id="campaign-kicker">YOUR CAMPAIGN</span></div><h2 id="campaign-title">December campaign</h2><p id="campaign-subtitle">Embellished Studios · Tattoos, piercings &amp; education</p></div><div class="campaign-actions"><button id="export" class="secondary">Export calendar</button><button id="schedule" class="secondary"><span data-icon="calendar"></span> Plan all</button></div></div>
   <div class="stats" id="stats"></div>
   <div class="content-panel">
