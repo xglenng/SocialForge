@@ -189,7 +189,7 @@ if (billingStep) {
     profileForm.elements[name].required = true;
   }
   const submit = profileForm.querySelector('button[type=submit]');
-  submit.textContent = isSignupInvite ? 'Create account' : 'Accept invite';
+  submit.textContent = isSignupInvite ? 'Finish setup' : 'Accept invite';
   submit.disabled = false;
   if (wizard) showProfileStep(0);
   if (isSignupInvite) {

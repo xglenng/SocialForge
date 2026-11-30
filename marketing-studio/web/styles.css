@@ -285,3 +285,8 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .field-hint summary::-webkit-details-marker{display:none}
 .field-hint[open] summary{background:var(--soft)}
 .field-hint p{grid-column:1/-1;margin:0 0 4px;font-size:.85rem}
+
+#profile-form .profile-step-actions{margin-top:6px;padding-top:16px;border-top:1px solid var(--line);gap:12px}
+.profile-step-actions .primary{margin-inline-start:auto;min-height:46px;min-width:138px}
+.profile-step-actions .secondary{min-height:46px}
+@media(max-width:480px){.profile-step-actions .primary{flex:1}}

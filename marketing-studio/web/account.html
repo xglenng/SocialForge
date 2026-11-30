@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=onboarding-hints">
-<script src="/account.js?v=verified-email" defer></script>
+<link rel="stylesheet" href="/styles.css?v=finish-setup">
+<script src="/account.js?v=finish-setup" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -127,11 +127,11 @@
       </div>
       <label id="maia-password">Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256"></label>
       <label id="invite-confirmation-field" hidden>Confirm password<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="256" disabled></label>
-      <div class="draft-actions" id="profile-step-actions" hidden>
+      <div class="draft-actions profile-step-actions" id="profile-step-actions">
         <button class="secondary" type="button" id="profile-previous" hidden>Back</button>
-        <button class="primary" type="button" id="profile-next">Continue</button>
+        <button class="primary" type="button" id="profile-next" hidden>Continue</button>
+        <button class="primary" type="submit" disabled>Save business profile</button>
       </div>
-      <button class="primary" type="submit" disabled>Save business profile</button>
     </form>
   </section>
   <p id="account-status" class="account-status" role="status"></p>
