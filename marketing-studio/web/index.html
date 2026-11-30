@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=workspace-switcher">
-<script type="module" src="app.js?v=workspace-switcher"></script>
+<link rel="stylesheet" href="styles.css?v=starter-credit-update">
+<script type="module" src="app.js?v=starter-credit-update"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -111,8 +111,8 @@
       <label class="website-input"><span data-icon="globe"></span><input id="website" aria-label="Business website" value="embellishedstudios.com" placeholder="yourbusiness.com" required></label>
       <button class="primary" type="submit"><span>✦</span> <span id="generate-label">Generate campaign</span></button>
     </form>
-    <label class="campaign-credit-option"><input type="checkbox" id="campaign-suggest-images" checked> Add suggested images · 3 credits per image saved</label>
-    <p id="campaign-credit-cost" class="date">20 credits for campaign copy</p>
+    <label class="campaign-credit-option"><input type="checkbox" id="campaign-suggest-images" checked> Add suggested images · 5 credits per image saved</label>
+    <p id="campaign-credit-cost" class="date">100 credits for campaign copy</p>
     <a class="credit-link" href="/billing#credits">View credits or buy more</a>
     <p id="generation-usage" class="form-status" role="status"></p>
     <button class="secondary" id="retry-campaign-media" type="button" hidden>Retry missing suggested images</button>
@@ -158,7 +158,7 @@
       <summary>Generate with AI</summary>
       <label for="create-ai-brief">What should this post be about? <span class="date">Optional</span></label>
       <textarea id="create-ai-brief" rows="3" maxlength="1200" placeholder="Example: Show how a studio can collect a deposit before booking."></textarea>
-      <button type="button" class="secondary" id="create-ai-generate">Generate draft · 1 credit</button>
+      <button type="button" class="secondary" id="create-ai-generate">Generate draft · 5 credits</button>
       <a class="credit-link" href="/billing#credits">View credits or buy more</a>
       <p id="create-ai-status" class="date" role="status"></p>
     </details>
@@ -188,7 +188,7 @@
         <p class="date" id="image-brief-help">Describe the subject, style, colors, and anything to avoid. For a carousel, you can give directions for each slide.</p>
         <textarea id="image-brief" name="brief" rows="4" maxlength="1200" aria-describedby="image-brief-help" placeholder="Example: Use a clean editorial style with cream and emerald. Show a welcoming front desk, with no people or text."></textarea>
       </details>
-      <button class="primary" type="submit" disabled>Generate images · 3 credits</button>
+      <button class="primary" type="submit" disabled>Generate images · 5 credits</button>
     </form>
     <p id="image-usage" class="date"></p>
     <p id="generation-job-status" class="account-status" role="status"></p>
@@ -203,7 +203,7 @@
       <label>Opening hook<input name="hook" maxlength="80" required></label>
       <label>On-screen caption <span class="date">Optional</span><input name="caption" maxlength="66"></label>
       <label>Closing message<input name="closing" maxlength="60" required></label>
-      <button class="primary" type="submit" disabled>Render Reel · 5 credits</button>
+      <button class="primary" type="submit" disabled>Render Reel · 25 credits</button>
     </form>
     <p class="account-status" id="reel-status" role="status"></p>
     <video id="rendered-reel" playsinline controls preload="metadata" hidden></video>

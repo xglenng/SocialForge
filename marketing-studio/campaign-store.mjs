@@ -11,9 +11,9 @@ const paths = {
   contact: '/contact/'
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
-export const creditCosts = { post: 1, image: 3, reel: 5, campaign: 20 };
-export const creditPlans = { starter: 100, growth: 250, studio: 600 };
-export const creditPack = 100;
+export const creditCosts = { post: 5, image: 5, reel: 25, campaign: 100 };
+export const creditPlans = { starter: 500, growth: 1250, studio: 3000 };
+export const creditPack = 500;
 const currentMonth = "date_trunc('month', now() AT TIME ZONE 'America/Denver')::date";
 const jobIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const empty = { version: 0, campaign: null };
@@ -328,10 +328,11 @@ export async function createCampaignStore(connectionString) {
     return creditPlans[await resolveCreditPlan(account.billing_subscription_id)] ?? 0;
   }
 
-  async function settleCredits(client, workspace, id, spent) {
+  async function settleCredits(client, workspace, id, spent, total) {
     const { rows: [hold] } = await client.query(`DELETE FROM socialforge_credit_reservations
       WHERE workspace = $1 AND id = $2 RETURNING month, monthly, purchased`, [workspace, id]);
     if (!hold) return false;
+    if (total) spent = spent * (hold.monthly + hold.purchased) / total;
     const usedMonthly = Math.min(hold.monthly, spent);
     const monthlyRefund = hold.monthly - usedMonthly;
     const purchasedRefund = hold.purchased - Math.min(hold.purchased, spent - usedMonthly);
@@ -369,8 +370,8 @@ export async function createCampaignStore(connectionString) {
   async function expireImageJobs(client, workspace) {
     const { rows } = await client.query(`UPDATE socialforge_image_jobs SET status = 'failed', error = 'Generation was interrupted. Saved images are still in the library.'
       WHERE workspace = $1 AND status = 'running' AND updated_at < now() - interval '3 minutes'
-      RETURNING id, cardinality(output_ids) AS produced`, [workspace]);
-    for (const job of rows) await settleCredits(client, workspace, job.id, job.produced * creditCosts.image);
+      RETURNING id, total, cardinality(output_ids) AS produced`, [workspace]);
+    for (const job of rows) await settleCredits(client, workspace, job.id, job.produced, job.total);
   }
 
   async function mediaUsage(client, workspace) {
@@ -708,9 +709,9 @@ export async function createCampaignStore(connectionString) {
     async finishImageJob(workspace, jobId, error) {
       await lockedMedia(workspace, async client => {
         const { rows: [job] } = await client.query(`UPDATE socialforge_image_jobs SET status = $3, error = $4, updated_at = now()
-          WHERE workspace = $1 AND id = $2 AND status = 'running' RETURNING cardinality(output_ids) AS produced`,
+          WHERE workspace = $1 AND id = $2 AND status = 'running' RETURNING total, cardinality(output_ids) AS produced`,
         [workspace, jobId, error ? 'failed' : 'completed', error]);
-        if (job) await settleCredits(client, workspace, jobId, job.produced * creditCosts.image);
+        if (job) await settleCredits(client, workspace, jobId, job.produced, job.total);
       });
     },
     async deleteMedia(workspace, id) {

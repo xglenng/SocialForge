@@ -153,7 +153,7 @@ function setStorageMode(mode, message) {
 function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
   document.querySelector('#generate-form button').disabled = blocked || storageMode !== 'shared' ||
-    generationUsage?.creditsRemaining < 20 || Boolean(generationUsage?.campaignPending);
+    generationUsage?.creditsRemaining < 100 || Boolean(generationUsage?.campaignPending);
   el('retry-campaign-media').disabled = blocked;
   el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
   el('adapt-ad').disabled = el('create-post').disabled;
@@ -1098,7 +1098,7 @@ async function loadGenerationUsage() {
     el('dashboard-credit-balance').hidden = false;
     el('generation-usage').textContent = generationUsage.creditsRemaining + ' credits available (' +
       generationUsage.monthly + ' monthly, ' + generationUsage.purchased + ' purchased). Monthly credits reset ' + reset + '.';
-    el('image-usage').textContent = generationUsage.creditsRemaining + ' credits available. Each image or carousel slide costs 3.';
+    el('image-usage').textContent = generationUsage.creditsRemaining + ' credits available. Each image or carousel slide costs 5.';
     updateControls();
     if (mediaDialog.open) {
       updateLibraryControls();
@@ -1270,7 +1270,7 @@ async function mediaRequest(path, options = {}) {
 
 function updateLibraryControls() {
   el('close-media').disabled = libraryBusy && !libraryLoading;
-  reelForm.querySelector('button').disabled = libraryBusy || !reelForm.elements.sourceId.value || generationUsage?.creditsRemaining < 5;
+  reelForm.querySelector('button').disabled = libraryBusy || !reelForm.elements.sourceId.value || generationUsage?.creditsRemaining < 25;
   el('upload-media').querySelector('button').disabled = libraryBusy;
   attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
   el('media-items').querySelectorAll('input,button').forEach(control => { control.disabled = libraryBusy; });
@@ -1378,8 +1378,8 @@ let imagePanel = 0;
 
 function updateImageGenerationControls() {
   imageForm.querySelector('button').disabled = generationStarting || !generationEnabled ||
-    imageJob?.status === 'running' || Number(imageForm.elements.count.value) * 3 > (generationUsage?.creditsRemaining ?? Infinity);
-  imageForm.querySelector('button[type=submit]').textContent = 'Generate images · ' + Number(imageForm.elements.count.value) * 3 + ' credits';
+    imageJob?.status === 'running' || Number(imageForm.elements.count.value) * 5 > (generationUsage?.creditsRemaining ?? Infinity);
+  imageForm.querySelector('button[type=submit]').textContent = 'Generate images · ' + Number(imageForm.elements.count.value) * 5 + ' credits';
 }
 
 imageForm.elements.count.addEventListener('change', updateImageGenerationControls);

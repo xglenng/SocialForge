@@ -17,7 +17,9 @@ function threeMonthsFromNow() {
 
 export function createSignupBilling(store, env) {
   const key = env.STRIPE_SECRET_KEY;
-  const price = env.SOCIALFORGE_STRIPE_PRICE_ID;
+  const price = env.SOCIALFORGE_STRIPE_STARTER_PRICE_ID || env.SOCIALFORGE_STRIPE_PRICE_ID;
+  const annualPrice = env.SOCIALFORGE_STRIPE_STARTER_ANNUAL_PRICE_ID;
+  const annualEnabled = /^price_[A-Za-z0-9]+$/.test(annualPrice ?? '');
   const topupPrice = env.SOCIALFORGE_STRIPE_CREDIT_PACK_PRICE_ID;
   const webhookSecret = env.SOCIALFORGE_STRIPE_CREDIT_WEBHOOK_SECRET;
   const portalConfiguration = env.SOCIALFORGE_STRIPE_PORTAL_CONFIGURATION_ID;
@@ -42,7 +44,7 @@ export function createSignupBilling(store, env) {
 
   async function handle(request, response, origin, workspace) {
     if (!workspace?.startsWith('biz-')) return respond(response, 401, { error: 'Sign in to your business account.' });
-    if (request.method === 'GET') return respond(response, 200, { promoEnabled: enabled && promoEnabled });
+    if (request.method === 'GET') return respond(response, 200, { promoEnabled: enabled && promoEnabled, annualEnabled: enabled && annualEnabled });
     if (request.method !== 'POST' || request.headers.origin !== origin || origin !== publicOrigin) {
       return respond(response, 403, { error: 'Open SocialForge at its billing address to continue.' });
     }
@@ -50,6 +52,11 @@ export function createSignupBilling(store, env) {
     let input;
     try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid billing request.' }); }
     const code = typeof input?.code === 'string' ? input.code.trim().toUpperCase() : '';
+    const interval = input?.interval ?? 'month';
+    if (interval !== 'month' && !(interval === 'year' && annualEnabled)) {
+      return respond(response, 400, { error: 'Choose an available billing interval.' });
+    }
+    const selectedPrice = interval === 'year' ? annualPrice : price;
     if (code && (!promoEnabled || code !== offer)) return respond(response, 400, { error: 'That offer code is invalid or unavailable.' });
     try {
       const result = await store.updateSignupBilling(workspace, async account => {
@@ -64,7 +71,8 @@ export function createSignupBilling(store, env) {
             return { completed: true, subscription: session.subscription.id };
           }
           if (session.status === 'open') {
-            if ((session.metadata?.trial_offer || '') === code || input?.verifyOnly) return { url: session.url };
+            if (input?.verifyOnly || ((session.metadata?.trial_offer || '') === code &&
+                (session.metadata?.billing_interval || 'month') === interval)) return { url: session.url };
             await stripe(checkoutPath + '/' + encodeURIComponent(account.billing_checkout_id) + '/expire', new URLSearchParams());
           }
         }
@@ -72,7 +80,8 @@ export function createSignupBilling(store, env) {
         const trialEnd = code ? threeMonthsFromNow() : '';
         const params = new URLSearchParams({
           mode: 'subscription', customer_email: account.email, client_reference_id: workspace,
-          'line_items[0][price]': price, 'line_items[0][quantity]': '1',
+          'line_items[0][price]': selectedPrice, 'line_items[0][quantity]': '1',
+          'metadata[billing_interval]': interval,
           success_url: publicOrigin + '/account?billing=complete', cancel_url: publicOrigin + '/account?billing=1',
           'payment_method_collection': 'always'
         });

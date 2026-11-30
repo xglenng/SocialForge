@@ -167,6 +167,8 @@ if (billingStep) {
   });
   request('/api/billing/signup').then(config => {
     el('billing-offer').hidden = !config.promoEnabled;
+    el('billing-interval-field').hidden = !config.annualEnabled;
+    form.elements.interval.disabled = !config.annualEnabled;
     if (billingStep === 'complete') send(form, '/api/billing/signup', 'POST', { verifyOnly: true }, checkout);
   }).catch(error => { status.textContent = error.message; });
 } else if (resetToken) {
