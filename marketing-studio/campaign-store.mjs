@@ -208,6 +208,10 @@ export async function createCampaignStore(connectionString) {
         claimed boolean NOT NULL DEFAULT false
       )
     `);
+    await client.query(`ALTER TABLE socialforge_tiktok_states
+      ADD COLUMN IF NOT EXISTS candidate_open_id text,
+      ADD COLUMN IF NOT EXISTS candidate_name text,
+      ADD COLUMN IF NOT EXISTS candidate_credential bytea`);
     await client.query(`ALTER TABLE socialforge_instagram_connections
       ALTER COLUMN expires_at DROP NOT NULL, ADD COLUMN IF NOT EXISTS business_id text`);
     await client.query(`
@@ -680,7 +684,8 @@ export async function createCampaignStore(connectionString) {
       await lockedMedia(workspace, client => client.query(`
         INSERT INTO socialforge_tiktok_states (workspace, state_hash, expires_at)
         VALUES ($1, $2, now() + interval '10 minutes')
-        ON CONFLICT (workspace) DO UPDATE SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false
+        ON CONFLICT (workspace) DO UPDATE SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false,
+          candidate_open_id = NULL, candidate_name = NULL, candidate_credential = NULL
       `, [workspace, hash]));
     },
     async claimTikTokState(workspace, hash) {
@@ -690,18 +695,29 @@ export async function createCampaignStore(connectionString) {
       `, [workspace, hash]);
       return result.rowCount === 1;
     },
-    async connectTikTok(workspace, hash, account) {
+    async stageTikTok(workspace, hash, account) {
+      const result = await pool.query(`UPDATE socialforge_tiktok_states SET
+        candidate_open_id = $3, candidate_name = $4, candidate_credential = $5, expires_at = now() + interval '10 minutes'
+        WHERE workspace = $1 AND state_hash = $2 AND claimed AND expires_at > now()`,
+      [workspace, hash, account.id, account.name, account.credential]);
+      return result.rowCount === 1;
+    },
+    async pendingTikTok(workspace) {
+      const { rows: [candidate] } = await pool.query(`SELECT state_hash AS id, candidate_name AS name
+        FROM socialforge_tiktok_states WHERE workspace = $1 AND candidate_open_id IS NOT NULL AND expires_at > now()`, [workspace]);
+      return candidate ?? null;
+    },
+    async resolveTikTok(workspace, hash, confirm) {
       return lockedMedia(workspace, async client => {
-        const result = await client.query(`
-          WITH pending AS (
-            DELETE FROM socialforge_tiktok_states WHERE workspace = $1 AND state_hash = $2
-              AND claimed AND expires_at > now() RETURNING workspace
-          )
-          INSERT INTO socialforge_tiktok_connections (workspace, open_id, name, credential)
-            SELECT workspace, $3, $4, $5 FROM pending
-          ON CONFLICT (workspace) DO UPDATE SET open_id = EXCLUDED.open_id, name = EXCLUDED.name, credential = EXCLUDED.credential
-        `, [workspace, hash, account.id, account.name, account.credential]);
-        return result.rowCount === 1;
+        const { rows: [candidate] } = await client.query(`DELETE FROM socialforge_tiktok_states
+          WHERE workspace = $1 AND state_hash = $2 AND candidate_open_id IS NOT NULL AND expires_at > now()
+          RETURNING candidate_open_id, candidate_name, candidate_credential`, [workspace, hash]);
+        if (!candidate) return false;
+        if (confirm) await client.query(`INSERT INTO socialforge_tiktok_connections (workspace, open_id, name, credential)
+          VALUES ($1, $2, $3, $4) ON CONFLICT (workspace) DO UPDATE SET
+          open_id = EXCLUDED.open_id, name = EXCLUDED.name, credential = EXCLUDED.credential`,
+        [workspace, candidate.candidate_open_id, candidate.candidate_name, candidate.candidate_credential]);
+        return true;
       });
     },
     async disconnectTikTok(workspace) {

@@ -22,8 +22,10 @@ if (Object.hasOwn(notices, result)) message.textContent = notices[result];
 const tiktokResult = connectionQuery.get('tiktok');
 if (result || facebookResult || tiktokResult) history.replaceState(null, '', '/connections');
 
-async function request(path, method = 'GET') {
-  const response = await fetch(path, { method, cache: 'no-store' });
+async function request(path, method = 'GET', body) {
+  const response = await fetch(path, { method, cache: 'no-store', ...(body ? {
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  } : {}) });
   if (response.status === 401) {
     location.replace('/account');
     throw new Error('Sign in again to manage connections.');
@@ -129,10 +131,35 @@ function setupSocialConnection(provider, label, result, notices) {
   const endpoint = '/api/' + provider;
   if (Object.hasOwn(notices, result)) message.textContent = notices[result];
 
+  let pendingProfile;
   async function refresh() {
-    const [{ configured, connection }, profile] = await Promise.all([request(endpoint), workspace]);
+    const [{ configured, connection, pending }, profile] = await Promise.all([request(endpoint), workspace]);
     renderConnection(provider, label, { configured, connection }, connection?.name || label, '', profile);
     disconnect.disabled = false;
+    if (provider === 'tiktok') {
+      pendingProfile = pending;
+      el('tiktok-pending').hidden = !pending;
+      el('tiktok-pending-name').textContent = pending?.name ?? '';
+    }
+  }
+
+  if (provider === 'tiktok') {
+    const accept = el('tiktok-confirm-profile');
+    const cancel = el('tiktok-cancel-profile');
+    for (const button of [accept, cancel]) button.addEventListener('click', async () => {
+      if (!pendingProfile) return;
+      accept.disabled = cancel.disabled = true;
+      const linking = button === accept;
+      try {
+        await request('/api/tiktok/confirm', 'POST', { id: pendingProfile.id, confirm: linking });
+        await refresh();
+        message.textContent = linking ? 'TikTok account connected.' : 'Profile skipped. Switch accounts on TikTok, then try again.';
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        accept.disabled = cancel.disabled = false;
+      }
+    });
   }
 
   connect.addEventListener('click', async () => {

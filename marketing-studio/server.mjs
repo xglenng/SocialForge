@@ -138,7 +138,7 @@ createServer(async (request, response) => {
       const channels = await campaignStore.connectedChannels(workspace);
       return respond(response, 200, { ...setup, channels, upcoming: setup.settings ? upcomingAutoWeeks(setup.settings) : [] });
     }
-    if (['/api/tiktok', '/api/tiktok/start', '/api/tiktok/callback'].includes(url.pathname)) {
+    if (['/api/tiktok', '/api/tiktok/start', '/api/tiktok/callback', '/api/tiktok/confirm'].includes(url.pathname)) {
       await tiktok(request, response, url, workspace);
       return;
     }

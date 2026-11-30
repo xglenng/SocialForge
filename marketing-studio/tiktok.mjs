@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
-import { respond } from './campaign-store.mjs';
+import { readJson, respond } from './campaign-store.mjs';
 
 const callbackPath = '/api/tiktok/callback';
 const hashState = (origin, state) => createHash('sha256').update(origin + ':' + state).digest('hex');
@@ -81,7 +81,7 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
     const ready = configured && Boolean(callback);
     if (url.pathname === '/api/tiktok' && request.method === 'GET') {
       const account = await store?.readTikTok(workspace);
-      return respond(response, 200, { configured: ready, connection: account ? await connectionStatus(workspace, account) : null });
+      return respond(response, 200, { configured: ready, connection: account ? await connectionStatus(workspace, account) : null, pending: ready ? await store.pendingTikTok(workspace) : null });
     }
     if (url.pathname === callbackPath && request.method === 'GET') {
       if (!ready) return redirect(response, 'unavailable');
@@ -105,16 +105,28 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
         const user = profile.data?.user;
         if (user?.open_id !== tokens.open_id || typeof user.display_name !== 'string' || !user.display_name.trim() ||
             user.display_name.length > 255) throw new Error('TikTok returned no usable profile');
-        const saved = await store.connectTikTok(workspace, hash, {
+        const saved = await store.stageTikTok(workspace, hash, {
           id: user.open_id, name: user.display_name, credential: encryptTokens(workspace, tokens)
         });
-        return redirect(response, saved ? 'connected' : 'expired');
+        return redirect(response, saved ? 'confirm' : 'expired');
       } catch {
         console.warn('TikTok authorization could not be completed.');
         return redirect(response, 'failed');
       }
     }
     if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to change a connection.' });
+    if (url.pathname === '/api/tiktok/confirm' && request.method === 'POST') {
+      if (!ready) return respond(response, 503, { error: 'TikTok Login Kit needs to be configured.' });
+      let input;
+      try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid confirmation.' }); }
+      if (typeof input?.id !== 'string' || !/^[a-f0-9]{64}$/.test(input.id) || typeof input.confirm !== 'boolean') {
+        return respond(response, 400, { error: 'Invalid confirmation.' });
+      }
+      if (!await store.resolveTikTok(workspace, input.id, input.confirm)) {
+        return respond(response, 409, { error: 'This TikTok authorization expired. Start again.' });
+      }
+      return respond(response, 200, { connected: input.confirm });
+    }
     if (url.pathname === '/api/tiktok' && request.method === 'DELETE') {
       await store?.disconnectTikTok(workspace);
       return respond(response, 200, { disconnected: true });
@@ -125,7 +137,7 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
     await store.startTikTokState(workspace, hashState(url.origin, state));
     const authorize = new URL('https://www.tiktok.com/v2/auth/authorize/');
     authorize.search = new URLSearchParams({ client_key: clientKey, scope: 'user.info.basic', response_type: 'code',
-      redirect_uri: callback.href, state });
+      redirect_uri: callback.href, state, disable_auto_auth: '1' });
     return respond(response, 200, { authorize: authorize.href });
   };
 }

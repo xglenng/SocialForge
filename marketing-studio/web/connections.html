@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=connection-health">
-<script src="/connections.js?v=connection-health" defer></script>
+<script src="/connections.js?v=tiktok-profile-confirm" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell connections-shell">
@@ -98,6 +98,13 @@
           <button class="secondary" type="button" id="cancel-tiktok">Cancel</button>
         </div>
       </div>
+      <section id="tiktok-pending" class="disconnect-confirm" hidden aria-labelledby="tiktok-pending-title">
+        <h3 id="tiktok-pending-title">Confirm TikTok profile</h3>
+        <p>TikTok returned <strong id="tiktok-pending-name"></strong>. Is this the profile you want to link?</p>
+        <p>To choose a different profile, cancel here and switch accounts on TikTok before trying again.</p>
+        <div class="draft-actions"><button type="button" class="primary" id="tiktok-confirm-profile">Link this profile</button>
+          <button type="button" class="secondary" id="tiktok-cancel-profile">Cancel</button></div>
+      </section>
       <p id="tiktok-message" class="account-status" role="status"></p>
     </div>
     <p class="account-status" id="connection-message" role="status"></p>
