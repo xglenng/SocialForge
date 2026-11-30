@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=instagram-caption-tags">
-<script type="module" src="app.js?v=instagram-caption-tags"></script>
+<link rel="stylesheet" href="styles.css?v=reel-duration-credits">
+<script type="module" src="app.js?v=reel-duration-credits"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -235,12 +235,14 @@
     <p class="date">Use a JPEG or an MP4 from your Media Library. The template adds text and a closing card and exports a silent vertical video.</p>
     <form id="build-reel-form" class="form-stack">
       <label>Source media<select name="sourceId" required></select></label>
-      <label>Duration<select name="seconds"><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></label>
+      <label>Reel length<select name="seconds"><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option></select></label>
       <label>Opening hook<input name="hook" maxlength="80" required></label>
       <label>On-screen caption <span class="date">Optional</span><input name="caption" maxlength="66"></label>
       <label>Closing message<input name="closing" maxlength="60" required></label>
-      <button class="primary" type="submit" disabled>Render Reel · 25 credits</button>
+      <button class="primary" type="submit" disabled>Render Reel · 15 credits</button>
     </form>
+    <p class="date" id="reel-usage"></p>
+    <button class="secondary" type="button" id="reel-generate-source" aria-controls="image-generator" aria-expanded="false">Generate a source image</button>
     <p class="account-status" id="reel-status" role="status"></p>
     <video id="rendered-reel" playsinline controls preload="metadata" hidden></video>
   </section>

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import ffmpeg from 'ffmpeg-static';
 import { Resvg } from '@resvg/resvg-js';
+import { reelCreditCost, reelDurations } from './web/campaign-refresh.js';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
 const run = promisify(execFile);
@@ -76,7 +77,7 @@ export async function renderReel(item, { hook, caption, closing, seconds }) {
       ...(still ? frameInput(source) : ['-i', source]),
       ...frameInput(hookPath), ...frameInput(captionPath), ...frameInput(closingPath),
       '-filter_complex', filter, '-map', '[out]', '-map_metadata', '-1', '-an', '-t', String(seconds),
-      '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '22', '-maxrate', '4M', '-bufsize', '8M',
+      '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '22', '-maxrate', '3M', '-bufsize', '6M',
       '-movflags', '+faststart', output
     ], { timeout: 65000, maxBuffer: 128 * 1024 });
     if ((await stat(output)).size > maxVideoBytes) throw new Error('Reel exceeds the Media Library size limit.');
@@ -95,7 +96,7 @@ export async function handleReels(request, response, url, workspace, store) {
   try {
     let input;
     try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid Reel request.' }); }
-    if (!input || typeof input.sourceId !== 'string' || !mediaId.test(input.sourceId) || ![15, 20, 30].includes(input.seconds) ||
+    if (!input || typeof input.sourceId !== 'string' || !mediaId.test(input.sourceId) || !reelDurations.includes(input.seconds) ||
         ![['hook', 80], ['caption', 66], ['closing', 60]].every(([field, limit]) =>
           typeof input[field] === 'string' && input[field].length <= limit && !/[\u0000-\u001f]/.test(input[field])) ||
         !input.hook.trim() || !input.closing.trim()) {
@@ -105,8 +106,9 @@ export async function handleReels(request, response, url, workspace, store) {
     if (!source || !['image/jpeg', 'video/mp4'].includes(source.type)) {
       return respond(response, 404, { error: 'Choose a JPEG or MP4 from this workspace’s Media Library.' });
     }
-    const reservation = await store.reserveGeneration(workspace, creditCosts.reel);
-    if (!reservation) return respond(response, 429, { error: 'You need 5 credits to render a Reel.' });
+    const cost = reelCreditCost(input.seconds, creditCosts.image);
+    const reservation = await store.reserveGeneration(workspace, cost);
+    if (!reservation) return respond(response, 429, { error: 'You need ' + cost + ' credits to render this Reel.' });
     let item;
     try {
       const bytes = await renderReel(source, input);
@@ -114,7 +116,7 @@ export async function handleReels(request, response, url, workspace, store) {
         name: 'Reel · ' + input.hook.slice(0, 70) + '.mp4', type: 'video/mp4', bytes
       });
     } finally {
-      await store.settleGeneration(workspace, reservation, item ? creditCosts.reel : 0);
+      await store.settleGeneration(workspace, reservation, item ? cost : 0);
     }
     if (!item) return respond(response, 409, { error: 'Make room in the Media Library before building another Reel.' });
     return respond(response, 201, { item });

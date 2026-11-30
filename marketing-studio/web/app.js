@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=companion-story-timing';
+import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=reel-duration-credits';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -1491,7 +1491,12 @@ async function mediaRequest(path, options = {}) {
 
 function updateLibraryControls() {
   el('close-media').disabled = libraryBusy && !libraryLoading;
-  reelForm.querySelector('button').disabled = libraryBusy || !reelForm.elements.sourceId.value || generationUsage?.creditsRemaining < 25;
+  const cost = reelCreditCost(Number(reelForm.elements.seconds.value), generationUsage?.costs?.image);
+  const button = reelForm.querySelector('button');
+  button.textContent = 'Render Reel · ' + cost + ' credits';
+  button.disabled = libraryBusy || !reelForm.elements.sourceId.value || generationUsage?.creditsRemaining < cost;
+  el('reel-generate-source').disabled = libraryBusy;
+  el('reel-usage').textContent = generationUsage ? generationUsage.creditsRemaining + ' credits available.' : '';
   el('upload-media').querySelector('button').disabled = libraryBusy;
   attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
   el('media-items').querySelectorAll('input,button').forEach(control => { control.disabled = libraryBusy; });
@@ -1531,6 +1536,14 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
   if (storageMode !== 'shared' || busy || mediaDialog.open) return;
   const panel = ++imagePanel;
   mediaTargets = targets;
+  const draft = targets.length === 1 ? assets[targets[0]] : null;
+  const reelDraft = draft?.[6] === 'reel';
+  if (reelDraft && showGenerator) {
+    showReel = true;
+    showGenerator = false;
+  }
+  el('reel-generate-source').setAttribute('aria-expanded', 'false');
+  el('reel-generate-source').textContent = 'Generate a source image';
   el('image-generator').hidden = !showGenerator;
   el('reel-builder').hidden = !showReel;
   reelForm.reset();
@@ -1542,8 +1555,7 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
   reelPreview.load();
   imageForm.reset();
   if (showGenerator && assets[targets[0]][6] === 'carousel') imageForm.elements.count.value = '3';
-  const draft = showGenerator ? assets[targets[0]] : null;
-  const mediaBrief = draft ? (campaign.draftBriefs?.[targets[0]] || draft[4]?.trim() || '') : '';
+  const mediaBrief = (showGenerator || showReel) && draft ? (campaign.draftBriefs?.[targets[0]] || draft[4]?.trim() || '') : '';
   const briefField = imageForm.elements.brief;
   briefField.value = mediaBrief.slice(0, briefField.maxLength);
   el('image-advanced').open = Boolean(briefField.value);
@@ -1560,8 +1572,9 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
     el('generate-images').querySelector('button').disabled = true;
   }
   const attachment = targets.length === 1 ? campaign.media?.[targets[0]] : null;
-  chosenMedia = attachment?.ids.slice() ?? [];
-  attachForm.elements.format.value = attachment?.format ?? 'photo';
+  const format = reelDraft || showReel ? 'reel' : attachment?.format ?? (draft?.[6] === 'carousel' ? 'carousel' : 'photo');
+  chosenMedia = attachment?.format === format ? attachment.ids.slice() : [];
+  attachForm.elements.format.value = format;
   el('media-title').textContent = showReel ? 'Build Reel' : showGenerator ? 'Generate media' : targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
   attachForm.hidden = !targets.length;
   el('upload-media').reset();
@@ -1573,8 +1586,8 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
   mediaDialog.showModal();
   if (showGenerator) {
     void loadImageJob(panel);
-    void loadGenerationUsage();
   }
+  if (showGenerator || showReel) void loadGenerationUsage();
   try {
     const { items } = await mediaRequest('/api/media');
     if (panel === imagePanel) {
@@ -1631,6 +1644,7 @@ function showImageJob() {
   if (previews.innerHTML !== thumbnails) previews.innerHTML = thumbnails;
   previews.hidden = !outputs.length;
   el('use-generated').hidden = !outputs.length || job.status === 'running';
+  el('use-generated').textContent = el('reel-builder').hidden ? 'Select generated images' : 'Use first image as Reel source';
   if (!job) {
     message.textContent = generationLoadError ||
       (generationEnabled === null ? 'Checking image generation…' :
@@ -1731,9 +1745,30 @@ imageForm.addEventListener('submit', async event => {
   }
 });
 
+el('reel-generate-source').addEventListener('click', event => {
+  const generator = el('image-generator');
+  generator.hidden = !generator.hidden;
+  event.currentTarget.setAttribute('aria-expanded', String(!generator.hidden));
+  event.currentTarget.textContent = generator.hidden ? 'Generate a source image' : 'Hide source image generator';
+  if (!generator.hidden) {
+    if (generationEnabled === null) void loadImageJob(imagePanel);
+    generator.scrollIntoView({ block:'nearest' });
+    imageForm.elements.count.focus({ preventScroll:true });
+  }
+});
+
 el('use-generated').addEventListener('click', () => {
   const available = new Set(library.map(item => item.id));
-  chosenMedia = imageJob.outputIds.filter(id => available.has(id));
+  const outputs = imageJob.outputIds.filter(id => available.has(id));
+  if (!el('reel-builder').hidden) {
+    if (outputs.length) {
+      reelForm.elements.sourceId.value = outputs[0];
+      updateLibraryControls();
+      reelForm.elements.sourceId.focus();
+    }
+    return;
+  }
+  chosenMedia = outputs;
   attachForm.elements.format.value = chosenMedia.length > 1 ? 'carousel' : 'photo';
   renderLibrary();
   attachForm.querySelector('button').focus();
@@ -1809,7 +1844,7 @@ el('upload-media').addEventListener('submit', async event => {
     renderLibrary();
   }
 });
-reelForm.elements.sourceId.addEventListener('change', updateLibraryControls);
+reelForm.addEventListener('change', updateLibraryControls);
 reelForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (libraryBusy) return;

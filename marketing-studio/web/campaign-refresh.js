@@ -1,3 +1,6 @@
+export const reelDurations = [15, 20, 30, 45];
+export const reelCreditCost = (seconds, imageCost = 5) => Math.ceil(seconds * imageCost / 5);
+
 export const campaignPeriods = { week: { drafts: 5, credits: 25 }, month: { drafts: 20, credits: 100 } };
 export const campaignPeriod = key => Object.hasOwn(campaignPeriods, key) ? campaignPeriods[key] : null;
 export const campaignMediaIndices = ({ mediaPreparation }) => mediaPreparation.indices ??
