@@ -240,3 +240,8 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .inspiration-shelf h2 small{color:var(--muted);font-size:.8rem;margin-left:4px}
 .inspiration-shelf .idea-visual{aspect-ratio:4/5}
 .inspiration-shelf .idea-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
+
+.topbar:has(.topbar-actions){height:auto;min-height:65px;gap:6px 14px;flex-wrap:wrap;padding-block:8px}
+.topbar-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%}
+.topbar-actions .auto-overview-link{min-height:36px;padding:6px 10px;white-space:nowrap}
+@media(max-width:700px){.topbar:has(.topbar-actions){min-height:48px}.topbar-actions .auto-overview-link{min-height:44px}}
