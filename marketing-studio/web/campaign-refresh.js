@@ -72,3 +72,22 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   result.source = { ...next.source, links };
   return result;
 }
+
+export function instagramStoryParent(campaign, index) {
+  const id = campaign.drafts?.[index]?.[8];
+  if (!id) return null;
+  const match = Object.entries(campaign.instagramStories ?? {}).find(([, storyId]) => storyId === id);
+  return match ? Number(match[0]) : null;
+}
+
+export function campaignTimingGroup(campaign, index) {
+  const parent = instagramStoryParent(campaign, index) ?? index;
+  const story = campaign.instagramStories?.[parent];
+  const companion = story ? campaign.drafts?.findIndex(draft => draft[8] === story) : -1;
+  return companion >= 0 && companion !== parent ? [parent, companion] : [parent];
+}
+
+export function isImmediatePost(campaign, index) {
+  const parent = instagramStoryParent(campaign, index);
+  return Boolean(campaign.immediate?.[parent ?? index] || campaign.immediate?.[index]);
+}

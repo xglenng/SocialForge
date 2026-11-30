@@ -1,4 +1,4 @@
-import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=media-draft-brief';
+import { campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=companion-story-timing';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -111,9 +111,11 @@ function localInputValue(date) {
   return shifted.toISOString().slice(0, 16);
 }
 const business = () => profile?.name ?? defaultBusiness;
-const isScheduled = index => campaign.scheduled.includes(index);
+const isImmediate = index => isImmediatePost(campaign, index);
+const plannedIndices = () => campaign.scheduled.filter(index => !isImmediate(index));
+const isScheduled = index => !isImmediate(index) && campaign.scheduled.includes(index);
 const isApproved = index => campaign.approved?.includes(index) ?? false;
-const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft', ...(isScheduled(index) ? ['Planned'] : [])].join(' · ');
+const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft', ...(isImmediate(index) ? ['Ready to post now'] : isScheduled(index) ? ['Planned'] : [])].join(' · ');
 const isBundled = index => campaign.bundles?.[index] === true;
 const postChannels = index => destinationsFor(campaign, assets[index], index);
 const channelLabel = index => postChannels(index).length > 1
@@ -195,7 +197,7 @@ function updateControls() {
   el('create-post').disabled = blocked || storageMode !== 'shared' || assets.length >= maxCampaignDrafts;
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
-  el('schedule').disabled = blocked || assets.every((_, index) => campaign.immediate?.[index] || isScheduled(index));
+  el('schedule').disabled = blocked || assets.every((_, index) => isImmediate(index) || isScheduled(index));
   for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now']) {
     const button = el(id);
     if (button) button.disabled = blocked;
@@ -365,7 +367,7 @@ function renderDashboard() {
   renderNextWeek();
   const now = Date.now();
   const end = now + 30 * 86400000;
-  const upcoming = campaign.scheduled.filter(index => assets[index] && eventTime(assets[index], index) >= now && eventTime(assets[index], index) < end);
+  const upcoming = plannedIndices().filter(index => assets[index] && eventTime(assets[index], index) >= now && eventTime(assets[index], index) < end);
   const approved = assets.filter((_, index) => isApproved(index)).length;
   const stats = [['Drafts in campaign', assets.length], ['Copy approved', approved], ['Planned next 30 days', upcoming.length]];
   el('overview-metrics').innerHTML = stats.map(([label, count]) => '<div><dt>' + label + '</dt><dd>' + count + '</dd></div>').join('');
@@ -400,11 +402,11 @@ function render() {
   el('campaign-kicker').textContent = view === 'overview' ? 'YOUR CAMPAIGN' : 'WORKSPACE';
   el('panel-title').textContent = display === 'calendar' ? new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric'}).format(calendarDate) : 'Campaign content';
   el('panel-description').textContent = display === 'calendar' ? 'Select a calendar item to preview it.' : 'Review campaign drafts and plan their dates.';
-  const ready = assets.length - campaign.scheduled.length;
-  const stats = [['layers',assets.length,'Content pieces'],['check',campaign.approved?.length ?? 0,'Approved'],['calendar',campaign.scheduled.length,'Planned'],['grid',new Set(assets.map(asset => asset[1])).size,'Content types']];
+  const ready = assets.length - plannedIndices().length;
+  const stats = [['layers',assets.length,'Content pieces'],['check',campaign.approved?.length ?? 0,'Approved'],['calendar',plannedIndices().length,'Planned'],['grid',new Set(assets.map(asset => asset[1])).size,'Content types']];
   el('stats').innerHTML = stats.map(([symbol,count,label]) => '<div class="stat"><div class="stat-icon">' + icon(symbol) + '</div><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('');
   updateControls();
-  el('export').disabled = !campaign.scheduled.length;
+  el('export').disabled = !plannedIndices().length;
   el('schedule').innerHTML = icon('calendar') + (ready ? 'Plan all' : 'All planned');
   document.querySelectorAll('[data-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.display === display)));
   el('filters').innerHTML = [['all','All content'], ...Object.entries(channels).filter(([key]) => ['instagram','facebook','tiktok'].includes(key)).map(([key,labels]) => [key,labels[0]])].map(([key,label]) => '<button data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('');
@@ -415,7 +417,7 @@ function render() {
     const [, ,title] = asset;
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
     return '<div class="row"><div class="row-title">' + pick + channelIcons(index) + '<div><strong>' + safe(title) + '</strong><small>' + channelLabel(index) + '</small></div></div><div class="date">' +
-      safe(formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
+      safe(isImmediate(index) ? 'Post immediately' : formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
       '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>';
   }).join('');
 }
@@ -432,7 +434,7 @@ function renderGalleryCard(asset, index, pick) {
   return '<article class="gallery-card"><div class="gallery-art">' + artwork +
     '<button type="button" class="gallery-open" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '"></button>' +
     (pick ? '<div class="gallery-select">' + pick + '</div>' : '') + '</div>' +
-    '<div class="gallery-copy"><strong>' + safe(title) + '</strong><small>' + (isScheduled(index) ? safe(formatDate(asset,index)) : 'No date set') + '</small>' + channelIcons(index) +
+    '<div class="gallery-copy"><strong>' + safe(title) + '</strong><small>' + (isImmediate(index) ? 'Post immediately' : isScheduled(index) ? safe(formatDate(asset,index)) : 'No date set') + '</small>' + channelIcons(index) +
     '<span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span></div></article>';
 }
 
@@ -442,7 +444,7 @@ const dayHeading = new Intl.DateTimeFormat(undefined, { weekday:'short', month:'
 function renderNextWeek() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const planned = campaign.scheduled.filter(index => assets[index]).sort(
+  const planned = plannedIndices().filter(index => assets[index]).sort(
     (a,b) => eventTime(assets[a],a) - eventTime(assets[b],b));
   el('next-week').innerHTML = Array.from({length:7}, (_, offset) => {
     const date = new Date(start);
@@ -459,7 +461,7 @@ function renderDatedGallery() {
   const visible = items().sort((a,b) =>
     eventTime(a.asset,a.index) - eventTime(b.asset,b.index));
   for (const { asset, index } of visible) {
-    const key = campaign.scheduled.includes(index) ? dayKey(eventTime(asset,index)) : '';
+    const key = isScheduled(index) ? dayKey(eventTime(asset,index)) : '';
     if (!groups.has(key)) groups.set(key, []);
     const pick = ['shared', 'browser'].includes(storageMode)
       ? '<input type="checkbox" class="row-selection" data-select="' + index + '" aria-label="Select ' + safe(asset[2]) + '"' +
@@ -502,7 +504,10 @@ function preview(index) {
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
   const hasStory = Boolean(campaign.instagramStories?.[index]);
-  const immediateAction = campaign.immediate?.[index] && postChannels(index).includes('instagram')
+  const storyParent = instagramStoryParent(campaign, index);
+  const immediateAction = isImmediate(index) && storyParent !== null
+    ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>`
+    : isImmediate(index) && postChannels(index).includes('instagram')
     ? `<div class="post-now-action">
       ${!hasStory && assets[index][6] !== 'story'
         ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>'
@@ -512,14 +517,14 @@ function preview(index) {
     </div>` : '';
   const captionLabel = channel === 'email' ? 'Email copy' : 'Caption';
   const detailsLabel = ['video', 'instagram'].includes(channel) ? 'Storyboard' : 'Creative details';
-  const dateLabel = campaign.immediate?.[index] ? 'Post immediately' : formatDate(assets[index], index);
+  const dateLabel = isImmediate(index) ? '' : formatDate(assets[index], index) + ' · ';
   el('preview-content').innerHTML = `
     <div class="post-preview-layout">
       <header class="dialog-top scrollable-dialog-header post-preview-header">
         <div>
           <div class="eyebrow">${safe(channelLabel(index))}</div>
           <h2 id="preview-title">${safe(title)}</h2>
-          <p class="date">${safe(dateLabel)} · ${safe(statusLabel(index))}</p>
+          <p class="date">${safe(dateLabel)}${safe(statusLabel(index))}</p>
         </div>
         <button class="secondary" type="button" data-close aria-label="Close preview">${icon('close')}</button>
       </header>
@@ -577,7 +582,7 @@ function showReschedule() {
     el('save-date').textContent = immediately ? 'Save immediate option' : 'Save plan date';
   }
   if (timing) {
-    timing.value = campaign.immediate?.[index] ? 'immediate' : 'scheduled';
+    timing.value = isImmediate(index) ? 'immediate' : 'scheduled';
     timing.addEventListener('change', updateTiming);
   }
   updateTiming();
@@ -585,18 +590,21 @@ function showReschedule() {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const immediate = { ...campaign.immediate };
+    const group = campaignTimingGroup(campaign, index);
     if (timing?.value === 'immediate') {
-      immediate[index] = true;
       const planDates = { ...campaign.planDates };
-      delete planDates[index];
-      if (await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => item !== index) }) && el('preview').open) {
+      for (const member of group) {
+        immediate[member] = true;
+        delete planDates[member];
+      }
+      if (await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => !group.includes(item)) }) && el('preview').open) {
         render();
         preview(index);
         el('post-now')?.focus();
       }
       return;
     }
-    delete immediate[index];
+    for (const member of group) delete immediate[member];
     const date = new Date(form.elements.when.value);
     if (!Number.isFinite(date.getTime()) || localInputValue(date) !== form.elements.when.value) {
       announce('Choose a valid local date and time.');
@@ -604,8 +612,8 @@ function showReschedule() {
     }
     const saved = await updateCampaign({
       immediate,
-      scheduled: [...new Set([...campaign.scheduled,index])],
-      planDates: { ...campaign.planDates, [index]: date.toISOString() }
+      scheduled: [...new Set([...campaign.scheduled, ...group])],
+      planDates: { ...campaign.planDates, ...Object.fromEntries(group.map(member => [member, date.toISOString()])) }
     });
     if (saved && el('preview').open) {
       calendarDate = new Date(date.getFullYear(),date.getMonth(),1);
@@ -626,7 +634,7 @@ function imagePreviewButton(id, label) {
 function renderDestinations(index) {
   if (campaign.destinations?.[index]) return '<section class="attachments"><h3>Destinations</h3>' + channelIcons(index) +
     '<p class="date">' + safe(channelLabel(index)) + ' · ' +
-    (campaign.scheduled.includes(index) ? 'Planned for manual publishing' : 'Choose a date to plan this draft') + '</p></section>';
+    (isImmediate(index) ? 'Ready for Post now' : isScheduled(index) ? 'Planned for manual publishing' : 'Choose a date to plan this draft') + '</p></section>';
   if (storageMode !== 'shared' || !canBundle(assets[index])) return '';
   return '<section class="attachments"><h3>Destinations</h3><p class="date">Plan one organic post with the same caption, media, and time for both channels. Publishing is handled separately.</p>' +
     '<div class="draft-actions"><button type="button" class="secondary" id="toggle-bundle" aria-pressed="' + isBundled(index) + '">Bundle Instagram and Facebook</button>' +
@@ -1100,7 +1108,7 @@ document.addEventListener('click', async event => {
     view = button.dataset.view;
     if (view === 'calendar') {
       const now = Date.now();
-      const first = campaign.scheduled.filter(index => assets[index])
+      const first = plannedIndices().filter(index => assets[index])
         .map(index => eventTime(assets[index],index).getTime()).filter(time => time >= now);
       calendarDate = first.length ? new Date(Math.min(...first)) : new Date();
     }
@@ -1232,9 +1240,10 @@ document.addEventListener('click', async event => {
   } else if (button.id === 'schedule-asset') {
     const scheduled = isScheduled(activeAsset);
     const index = activeAsset;
-    const next = scheduled ? campaign.scheduled.filter(item => item !== index) : [...campaign.scheduled, index];
+    const group = campaignTimingGroup(campaign, index);
+    const next = scheduled ? campaign.scheduled.filter(item => !group.includes(item)) : [...new Set([...campaign.scheduled, ...group])];
     const immediate = { ...campaign.immediate };
-    if (!scheduled) delete immediate[index];
+    if (!scheduled) for (const member of group) delete immediate[member];
     if (!await updateCampaign({ scheduled: next, immediate })) return;
     if (el('preview').open && activeAsset === index) {
       preview(index);
@@ -1244,8 +1253,8 @@ document.addEventListener('click', async event => {
   } else if (button.id === 'export') {
     exportCalendar();
   } else if (button.id === 'schedule') {
-    const scheduled = assets.flatMap((_, index) => campaign.immediate?.[index] ? [] : [index]);
-    const count = scheduled.length - campaign.scheduled.length;
+    const scheduled = assets.flatMap((_, index) => isImmediate(index) ? [] : [index]);
+    const count = scheduled.length - plannedIndices().length;
     if (await updateCampaign({ scheduled })) {
       announce(count + ' items added to the campaign plan.');
     }
@@ -1258,7 +1267,7 @@ el('preview').addEventListener('close', () => {
 function exportCalendar() {
   const escape = value => value.replaceAll('\\', '\\\\').replaceAll(';', '\\;').replaceAll(',', '\\,').replaceAll('\n', '\\n');
   const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-  const events = campaign.scheduled.flatMap(index => {
+  const events = plannedIndices().flatMap(index => {
     const asset = assets[index];
     const [day, channel, title, , , destination] = asset;
     const start = eventTime(asset,index);
