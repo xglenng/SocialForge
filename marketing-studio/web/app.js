@@ -681,6 +681,7 @@ el('website').value = defaultHost;
 const createDialog = el('create-dialog');
 const createForm = el('create-draft');
 const storyOption = el('create-also-story');
+const storyOptionRow = el('composer-story-option');
 const postTypes = {
   photo: { label:'Image', icon:'image', hint:'A single image and caption', destinations:{ instagram:'photo', facebook:'facebook', tiktok:'tiktokPhoto' } },
   carousel: { label:'Carousel', icon:'layers', hint:'A swipeable sequence of images', destinations:{ instagram:'carousel', tiktok:'tiktokCarousel' } },
@@ -778,12 +779,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function choosePostType(key, refresh = false) {
-  const selected = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:checked')].map(input => input.value) : []);
-  const previouslyAvailable = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:enabled')].map(input => input.value) : []);
+  const selected = new Set(refresh ? [...createChannelOptions.querySelectorAll('input[data-destination]:checked')].map(input => input.value) : []);
+  const previouslyAvailable = new Set(refresh ? [...createChannelOptions.querySelectorAll('input[data-destination]:enabled')].map(input => input.value) : []);
   if (!refresh) {
     storyOption.checked = false;
     storyOption.disabled = true;
-    el('composer-story-option').hidden = true;
+    storyOptionRow.hidden = true;
     authorizationTab = null;
     authorizingProvider = null;
     replacingComposerAccount = false;
@@ -823,6 +824,7 @@ async function choosePostType(key, refresh = false) {
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.value = account.format;
+    input.dataset.destination = account.provider;
     input.disabled = !account.ready;
     input.checked = account.ready && (selected.has(account.format) || (refresh && !previouslyAvailable.has(account.format)));
     const platformIcon = document.createElement('span');
@@ -861,10 +863,14 @@ async function choosePostType(key, refresh = false) {
       action.setAttribute('aria-label', canSwitch ? 'Switch TikTok account' : action.textContent + ' ' + name);
       row.append(action);
     }
+    if (account.provider === 'instagram' && account.format !== 'story') {
+      row.classList.add('create-channel-with-story');
+      row.append(storyOptionRow);
+    }
     createChannelOptions.append(row);
   }
   const ready = accounts.filter(account => account.ready).length;
-  if (!refresh && ready === 1) createChannelOptions.querySelector('input:enabled').checked = true;
+  if (!refresh && ready === 1) createChannelOptions.querySelector('input[data-destination]:enabled').checked = true;
   updateComposerDestinations();
   if (authorizationTab?.closed) authorizationTab = null;
   status.replaceChildren();
@@ -888,15 +894,15 @@ el('create-channel-back').addEventListener('click', () => {
 function updateComposerDestinations() {
   const instagramFormat = postTypes[destinationType]?.destinations.instagram;
   const eligible = Boolean(instagramFormat && instagramFormat !== 'story');
-  const selected = [...createChannelOptions.querySelectorAll('input:checked')];
-  el('composer-story-option').hidden = !eligible;
+  const selected = [...createChannelOptions.querySelectorAll('input[data-destination]:checked')];
+  storyOptionRow.hidden = !eligible;
   storyOption.disabled = !eligible || !selected.some(input => input.value === instagramFormat);
   if (storyOption.disabled) storyOption.checked = false;
   el('create-channel-next').disabled = !selected.length;
 }
 createChannelOptions.addEventListener('change', updateComposerDestinations);
 el('create-channel-next').addEventListener('click', () => {
-  const selected = [...createChannelOptions.querySelectorAll(':checked')].map(input => input.value);
+  const selected = [...createChannelOptions.querySelectorAll('input[data-destination]:checked')].map(input => input.value);
   if (selected.length) showCreateEditor(selected);
 });
 
