@@ -507,7 +507,7 @@ function preview(index) {
   const hasStory = Boolean(campaign.instagramStories?.[index]);
   const campaignDraft = Boolean(campaign.drafts?.[index]) && assets[index][7] !== 'manual';
   const storyParent = instagramStoryParent(campaign, index);
-  const immediateAction = isImmediate(index) && storyParent !== null
+  const immediateAction = storyParent !== null
     ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>`
     : isImmediate(index) && postChannels(index).includes('instagram')
     ? `<div class="post-now-action">
@@ -571,6 +571,53 @@ function preview(index) {
     previewDialog.showModal();
   }
 }
+async function publishInstagramNow(button, index) {
+  if (!button || button.disabled) return;
+  const expectedVersion = version;
+  const status = el('post-now-status');
+  const storyCheckbox = el('post-now-story');
+  const includeStory = Boolean(storyCheckbox?.checked);
+  if (storyCheckbox) storyCheckbox.disabled = true;
+  button.disabled = true;
+  let complete = false;
+  try {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      if (attempt && (!button.isConnected || version !== expectedVersion)) break;
+      status.textContent = 'Publishing to Instagram…';
+      const result = await mediaRequest('/api/instagram/publish', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ index, version:expectedVersion, includeStory })
+      });
+      if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
+        complete = true;
+        if (button.isConnected && el('preview').open) el('preview').close();
+        announce(result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.');
+        break;
+      }
+      const outcome = result.post === 'published' ? result.story : result.post;
+      const prefix = result.post === 'published' ? 'Instagram post published. Story: ' : '';
+      if (outcome !== 'processing') {
+        status.textContent = prefix + ({
+          permission:'Reconnect Instagram and grant publishing access.',
+          'check-instagram':'Meta has not confirmed publication. Check Instagram before retrying.',
+          'account-changed':'This draft already started publishing to another Instagram account.',
+          'media-error':'Meta could not process the attachment. Check the format and try again.',
+          failed:'Instagram could not publish this media. Check the account and attachment.'
+        }[outcome] ?? 'Could not publish.');
+        break;
+      }
+      status.textContent = prefix + 'Meta is processing the media. You can check again if it takes longer.';
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    if (!complete) {
+      button.disabled = false;
+      if (storyCheckbox) storyCheckbox.disabled = false;
+    }
+  }
+}
 async function setImmediateTiming(index) {
   const group = campaignTimingGroup(campaign, index);
   const immediate = { ...campaign.immediate };
@@ -579,11 +626,12 @@ async function setImmediateTiming(index) {
     immediate[member] = true;
     delete planDates[member];
   }
-  if (await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => !group.includes(item)) }) &&
-      el('preview').open && activeAsset === index) {
+  const saved = await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => !group.includes(item)) });
+  if (saved && el('preview').open && activeAsset === index) {
     preview(index);
     (el('post-now') ?? el('preview').querySelector('[data-asset]'))?.focus();
   }
+  return saved;
 }
 function showReschedule() {
   const index = activeAsset;
@@ -1161,53 +1209,15 @@ document.addEventListener('click', async event => {
   } else if (button.hasAttribute('data-close')) {
     el('preview').close();
   } else if (button.id === 'set-immediate') {
-    await setImmediateTiming(activeAsset);
-  } else if (button.id === 'post-now') {
     const index = activeAsset;
-    const expectedVersion = version;
-    const status = el('post-now-status');
-    const storyCheckbox = el('post-now-story');
-    const includeStory = Boolean(storyCheckbox?.checked);
-    if (storyCheckbox) storyCheckbox.disabled = true;
-    button.disabled = true;
-    let complete = false;
-    try {
-      for (let attempt = 0; attempt < 12; attempt++) {
-        if (attempt && (!button.isConnected || version !== expectedVersion)) break;
-        status.textContent = 'Publishing to Instagram…';
-        const result = await mediaRequest('/api/instagram/publish', {
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({ index, version:expectedVersion, includeStory })
-        });
-        if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
-          complete = true;
-          if (button.isConnected && el('preview').open) el('preview').close();
-          announce(result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.');
-          break;
-        }
-        const outcome = result.post === 'published' ? result.story : result.post;
-        const prefix = result.post === 'published' ? 'Instagram post published. Story: ' : '';
-        if (outcome !== 'processing') {
-          status.textContent = prefix + ({
-            permission:'Reconnect Instagram and grant publishing access.',
-            'check-instagram':'Meta has not confirmed publication. Check Instagram before retrying.',
-            'account-changed':'This draft already started publishing to another Instagram account.',
-            'media-error':'Meta could not process the attachment. Check the format and try again.',
-            failed:'Instagram could not publish this media. Check the account and attachment.'
-          }[outcome] ?? 'Could not publish.');
-          break;
-        }
-        status.textContent = prefix + 'Meta is processing the media. You can check again if it takes longer.';
-        await new Promise(resolve => setTimeout(resolve, 3000));
-      }
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      if (!complete) {
-        button.disabled = false;
-        if (storyCheckbox) storyCheckbox.disabled = false;
-      }
+    const destination = campaign.instagramStories?.[index] ? 'the post and Story to Instagram'
+      : assets[index][6] === 'story' ? 'this Story to Instagram' : 'this post to Instagram';
+    if (window.confirm('Publish ' + destination + ' now?') && await setImmediateTiming(index) &&
+        el('preview').open && activeAsset === index) {
+      await publishInstagramNow(el('post-now'), index);
     }
+  } else if (button.id === 'post-now') {
+    await publishInstagramNow(button, activeAsset);
   } else if (button.id === 'reschedule-asset') {
     showReschedule();
   } else if (button.id === 'open-library') {
