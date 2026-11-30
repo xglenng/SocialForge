@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=post-detail-actions">
-<script type="module" src="app.js?v=post-detail-actions"></script>
+<link rel="stylesheet" href="styles.css?v=reel-render-progress">
+<script type="module" src="app.js?v=reel-render-progress"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -240,10 +240,11 @@
       <label>On-screen caption <span class="date">Optional</span><input name="caption" maxlength="66"></label>
       <label>Closing message<input name="closing" maxlength="60" required></label>
       <button class="primary" type="submit" disabled>Render Reel · 15 credits</button>
+      <progress id="reel-render-progress" aria-label="Rendering Reel" hidden></progress>
+      <p class="account-status" id="reel-status" role="status"></p>
     </form>
     <p class="date" id="reel-usage"></p>
     <button class="secondary" type="button" id="reel-generate-source" aria-controls="image-generator" aria-expanded="false">Generate a source image</button>
-    <p class="account-status" id="reel-status" role="status"></p>
     <video id="rendered-reel" playsinline controls preload="metadata" hidden></video>
     <button id="use-rendered-reel" class="secondary" type="button" hidden>Attach generated MP4</button>
   </section>

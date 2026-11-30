@@ -1525,8 +1525,8 @@ function updateLibraryControls() {
   useRenderedReel.disabled = libraryBusy;
   if (!el('reel-builder').hidden) {
     const sourceAction = el('use-generated');
-    sourceAction.textContent = 'Render MP4 from this image · ' + cost + ' credits';
-    sourceAction.disabled = libraryBusy || generationUsage?.creditsRemaining < cost;
+    sourceAction.textContent = 'Use this image as source';
+    sourceAction.disabled = libraryBusy;
   }
   el('reel-usage').textContent = generationUsage ? generationUsage.creditsRemaining + ' credits available.' : '';
   el('upload-media').querySelector('button').disabled = libraryBusy;
@@ -1809,7 +1809,6 @@ el('use-generated').addEventListener('click', () => {
       reelForm.elements.sourceId.value = outputs[0];
       updateLibraryControls();
       reelForm.elements.sourceId.focus();
-      reelForm.requestSubmit();
     }
     return;
   }
@@ -1895,9 +1894,12 @@ reelForm.addEventListener('submit', async event => {
   if (libraryBusy) return;
   const { sourceId, seconds, hook, caption, closing } = Object.fromEntries(new FormData(reelForm));
   const status = el('reel-status');
+  const progress = el('reel-render-progress');
   libraryBusy = true;
   updateLibraryControls();
   status.textContent = 'Rendering your Reel. This may take a minute…';
+  progress.hidden = false;
+  progress.scrollIntoView({ block:'nearest' });
   try {
     const { item } = await mediaRequest('/api/reels', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -1915,9 +1917,10 @@ reelForm.addEventListener('submit', async event => {
   } catch (error) {
     status.textContent = error.message;
   } finally {
+    progress.hidden = true;
     libraryBusy = false;
     renderLibrary();
-    if (!useRenderedReel.hidden) useRenderedReel.focus();
+    status.scrollIntoView({ block:'nearest' });
   }
 });
 
