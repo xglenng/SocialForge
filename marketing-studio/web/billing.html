@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SocialForge · Plans &amp; billing</title>
+<link rel="icon" href="/socialforge-icon.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/theme.js"></script><link rel="stylesheet" href="/styles.css?v=billing-plans">
+<script src="/billing.js" defer></script>
+</head>
+<body class="account-page">
+<main class="account-shell auto-posting-shell billing-shell">
+  <a class="auto-back" href="/">← Back to workspace</a>
+  <header class="auto-header"><div><h1>Plans &amp; billing</h1><p>View your subscription and compare plans.</p></div></header>
+  <section class="account-card">
+    <h2 id="billing-current">Current plan</h2>
+    <p id="billing-summary">Checking subscription…</p>
+    <p id="billing-usage" class="date"></p>
+    <div class="draft-actions" id="billing-actions" hidden>
+      <button type="button" class="primary" data-billing-action="change" hidden>Change or upgrade plan</button>
+      <button type="button" class="secondary" data-billing-action="manage" hidden>Payments and invoices</button>
+      <button type="button" class="secondary" data-billing-action="cancel" hidden>Cancel subscription</button>
+    </div>
+    <p id="billing-message" class="account-status" role="status"></p>
+  </section>
+  <section class="account-card">
+    <h2>Compare SocialForge plans</h2>
+    <p>Planned prices in USD. Annual plans are paid upfront.</p>
+    <div class="idea-grid billing-plans">
+      <article class="idea-card idea-copy"><h3>Starter</h3><strong>$58 / month</strong><p>$348 / year</p><p>1 workspace · 1 campaign and 10 extra AI images per month</p></article>
+      <article class="idea-card idea-copy"><h3>Growth</h3><strong>$118 / month</strong><p>$708 / year</p><p>1 workspace · 2 campaigns and 30 extra AI images per month</p></article>
+      <article class="idea-card idea-copy"><h3>Studio</h3><strong>$198 / month</strong><p>$1,188 / year</p><p>Up to 3 workspaces · 1 campaign and 20 extra AI images per workspace per month</p></article>
+    </div>
+  </section>
+</main>
+</body>
+</html>

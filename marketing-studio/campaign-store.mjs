@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
+import { compatibleChannels, canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
 
 import { appendAutoPostingWeek, upcomingAutoWeeks } from './auto-posting.mjs';
 
@@ -40,7 +40,7 @@ function validCampaign(campaign, workspace, profile) {
   if (!campaign || !Array.isArray(campaign.scheduled) ||
       (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
-  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {} } = campaign;
+  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {}, destinations = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > maxCampaignDrafts ||
       !drafts.every(row => Array.isArray(row) && (row.length === 6 || ((row.length === 8 || (row.length === 9 && row[7] === 'manual' &&
         typeof row[8] === 'string' && jobIdPattern.test(row[8]))) &&
@@ -63,7 +63,11 @@ function validCampaign(campaign, workspace, profile) {
     (item.format === 'carousel' ? item.ids.length >= 2 && item.ids.length <= 10 : item.ids.length === 1);
   const bundlesValid = validMap(bundles, value => value === true) &&
     (!drafts || Object.keys(bundles).every(index => canBundle(drafts[index])));
-  return bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
+  const destinationsValid = destinations && typeof destinations === 'object' && !Array.isArray(destinations) && (drafts ? Object.entries(destinations).every(([index, list]) =>
+    String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(list) && list.length > 0 &&
+    new Set(list).size === list.length && list.includes(drafts[index][1]) &&
+    compatibleChannels(list, drafts[index][6]).length === list.length) : !Object.keys(destinations).length);
+  return destinationsValid && bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
     typeof edits === 'object' && Object.entries(edits).every(([index, edit]) =>
       String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(edit) && edit.length === 3 &&
       edit.every(value => typeof value === 'string' && value.length <= 8000));
@@ -269,6 +273,14 @@ export async function createCampaignStore(connectionString) {
       preparation.status = 'interrupted';
     }
     return saved;
+  }
+
+  async function connectedChannels(workspace, client = pool) {
+    const { rows } = await client.query(`
+      SELECT 'instagram' AS channel FROM socialforge_instagram_connections WHERE workspace = $1 AND (expires_at IS NULL OR expires_at > now())
+      UNION ALL SELECT 'facebook' FROM socialforge_facebook_connections WHERE workspace = $1
+      UNION ALL SELECT 'tiktok' FROM socialforge_tiktok_connections WHERE workspace = $1`, [workspace]);
+    return rows.map(row => row.channel);
   }
 
   async function lockedMedia(workspace, action) {
@@ -492,6 +504,7 @@ export async function createCampaignStore(connectionString) {
         return saved;
       });
     },
+    connectedChannels,
     async readAutoPosting(workspace) {
       const { rows: [setup] } = await pool.query('SELECT settings FROM socialforge_auto_posting WHERE workspace = $1', [workspace]);
       const { rows: weeks } = await pool.query(`SELECT week::text AS start, draft_count AS count
@@ -517,6 +530,8 @@ export async function createCampaignStore(connectionString) {
         const { rows: [setup] } = await client.query(`SELECT settings, first_week::text FROM socialforge_auto_posting
           WHERE workspace = $1`, [workspace]);
         if (!setup?.settings.enabled) return;
+        const channels = (await connectedChannels(workspace, client)).filter(channel => setup.settings.channels.includes(channel));
+        if (!channels.length) return;
         const weeks = upcomingAutoWeeks(setup.settings, now, true)
           .filter(week => week.opens <= now && week.start >= setup.first_week);
         const { rows: [saved] } = await client.query('SELECT campaign FROM socialforge_campaign_state WHERE workspace = $1', [workspace]);
@@ -524,7 +539,7 @@ export async function createCampaignStore(connectionString) {
         for (const week of weeks) {
           const exists = await client.query('SELECT 1 FROM socialforge_auto_posting_weeks WHERE workspace = $1 AND week = $2', [workspace, week.start]);
           if (exists.rowCount) continue;
-          const result = appendAutoPostingWeek(campaign, profile, setup.settings, week.start, now);
+          const result = appendAutoPostingWeek(campaign, profile, { ...setup.settings, channels }, week.start, now);
           if (!result.count || !validCampaign(result.campaign, workspace, profile)) return;
           await client.query(`INSERT INTO socialforge_campaign_state (workspace, version, campaign) VALUES ($1, 1, $2)
             ON CONFLICT (workspace) DO UPDATE SET version = socialforge_campaign_state.version + 1, campaign = EXCLUDED.campaign`,
@@ -747,6 +762,11 @@ export async function createCampaignStore(connectionString) {
     async readBusiness(workspace) {
       const result = await pool.query('SELECT profile, billing_pending FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
       return result.rows[0];
+    },
+    async billingSubscription(workspace) {
+      const { rows: [account] } = await pool.query(
+        'SELECT billing_subscription_id FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
+      return account?.billing_subscription_id;
     },
     async updateSignupBilling(workspace, action) {
       return lockedMedia(workspace, async client => {

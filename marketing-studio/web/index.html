@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=auto-posting-nav">
-<script type="module" src="app.js?v=inspiration-library"></script>
+<link rel="stylesheet" href="styles.css?v=shared-posts">
+<script type="module" src="app.js?v=shared-posts"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -18,6 +18,7 @@
   <div class="nav-label">WORKSPACE</div>
   <nav class="workspace-nav" aria-label="Workspace">
     <button type="button" class="primary create-post-action" id="create-post" disabled><span data-icon="plus"></span><span>Create post</span></button>
+    <a class="auto-sidebar-link" href="/auto-posting"><span aria-hidden="true">◷</span> Auto Posting <span class="auto-nav-state" data-auto-state aria-label="Checking weekly drafting">…</span></a>
     <button data-view="overview" class="active"><span data-icon="grid"></span><span>Overview</span></button>
     <button data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></button>
     <button data-view="library"><span data-icon="layers"></span><span>Library</span></button>
@@ -26,7 +27,8 @@
   <div class="workspace-links account-menu" id="workspace-links" hidden>
     <a id="business-profile" href="/account?profile=1">Settings</a>
     <a href="/connections">Connections</a>
-    <a href="/auto-posting">Auto Posting</a>
+    <a href="/billing">Plans &amp; billing</a>
+    <a href="/auto-posting">Auto Posting <span class="auto-nav-state" data-auto-state aria-label="Checking weekly drafting">…</span></a>
     <a id="invite-business" href="/account?invite=1" hidden>Invite business</a>
     <button type="button" id="theme-toggle" role="switch" aria-checked="false">Dark mode</button>
     <button type="button" id="sign-out">Sign out</button>
@@ -42,6 +44,10 @@
   <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a month of content for your business.</p></div>
 </section>
 <div id="overview-dashboard" class="overview-dashboard" hidden>
+  <section class="overview-panel" aria-labelledby="next-week-title">
+    <div class="overview-heading"><h2 id="next-week-title">Next 7 days</h2><button type="button" class="secondary" data-view="calendar">Open calendar</button></div>
+    <div class="seven-day-board" id="next-week"></div>
+  </section>
   <section class="overview-panel" aria-labelledby="ideas-title">
     <div class="overview-heading"><h2 id="ideas-title">Ideas for your business</h2><a href="/account?profile=1">Edit business profile</a></div>
     <div id="business-ideas" class="idea-grid"></div>
@@ -125,13 +131,20 @@
 <dialog id="create-dialog" aria-labelledby="create-title"><div class="dialog-inner scrollable-dialog">
   <div class="dialog-top scrollable-dialog-header"><h2 id="create-title">Create a post</h2><form method="dialog" class="create-close"><button type="submit" class="secondary" aria-label="Close create post">×</button></form></div>
   <div id="create-formats" class="create-formats"></div>
+  <section id="create-destinations" hidden aria-labelledby="create-destinations-title">
+    <h3 id="create-destinations-title">Choose connected socials</h3>
+    <div id="create-channel-options" class="create-channel-options"></div>
+    <p id="create-channel-status" class="date" role="status"></p>
+    <div class="draft-actions"><button type="button" class="secondary" id="create-channel-back">Back</button>
+      <button type="button" class="primary" id="create-channel-next" disabled>Continue</button></div>
+  </section>
   <form id="create-draft" class="form-stack" hidden>
     <p class="date" id="create-format-label"></p>
     <label>Title<input name="title" maxlength="150" required></label>
     <label>Caption or copy<textarea name="copy" maxlength="8000" rows="4" required></textarea></label>
     <label>Creative notes <span class="date">Optional</span><textarea name="details" maxlength="8000" rows="3"></textarea></label>
     <label>Plan date and time <span class="date">Optional</span><input name="when" type="datetime-local"></label>
-    <div class="draft-actions"><button class="primary" type="submit">Create draft</button><button type="button" class="secondary" id="change-create-format">Change format</button></div>
+    <div class="draft-actions"><button class="primary" type="submit">Create draft</button><button type="button" class="secondary" id="change-create-format">Change type or channels</button></div>
     <p id="create-status" class="account-status" role="status"></p>
   </form>
 </div></dialog>

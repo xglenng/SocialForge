@@ -38,8 +38,10 @@ function render(data, populate = true) {
       else field.value = value;
     }
   }
-  state.textContent = setup?.enabled ? 'Weekly drafting on' : setup ? 'Paused' : 'Not configured';
-  state.classList.toggle('scheduled', !!setup?.enabled);
+  const channels = data.channels ?? [];
+  const connected = setup?.channels.some(channel => channels.includes(channel));
+  state.textContent = setup?.enabled ? (connected ? 'Weekly drafting on' : 'Needs connection') : setup ? 'Paused' : 'Not configured';
+  state.classList.toggle('scheduled', Boolean(setup?.enabled && connected));
   save.textContent = setup?.enabled ? 'Save preferences' : 'Start weekly drafting';
   pause.hidden = !setup?.enabled;
   const prepared = new Map(data.weeks.map(week => [week.start, week.count]));

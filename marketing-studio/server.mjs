@@ -88,11 +88,12 @@ createServer(async (request, response) => {
     if (accountAction) return await accounts.accountLink(request, response, origin.origin, accountAction);
 
     const workspace = await accounts.identify(request);
+    if (url.pathname === '/api/billing/manage') return await signupBilling.manage(request, response, origin.origin, workspace);
     if (url.pathname === '/api/billing/signup') return await signupBilling.handle(request, response, origin.origin, workspace);
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
         !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname) &&
         !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
-      if (['/', '/connections', '/auto-posting'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting', '/billing'].includes(url.pathname)) {
         return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
       }
       return respond(response, 402, { error: 'Complete billing setup to open your workspace.' });
@@ -106,7 +107,7 @@ createServer(async (request, response) => {
 
     const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
-      if (['/', '/connections', '/auto-posting'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting', '/billing'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
       } else {
         response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');
@@ -132,7 +133,8 @@ createServer(async (request, response) => {
         return respond(response, 405, { error: 'Method not allowed.' });
       }
       const setup = await campaignStore.readAutoPosting(workspace);
-      return respond(response, 200, { ...setup, upcoming: setup.settings ? upcomingAutoWeeks(setup.settings) : [] });
+      const channels = await campaignStore.connectedChannels(workspace);
+      return respond(response, 200, { ...setup, channels, upcoming: setup.settings ? upcomingAutoWeeks(setup.settings) : [] });
     }
     if (['/api/tiktok', '/api/tiktok/start', '/api/tiktok/callback'].includes(url.pathname)) {
       await tiktok(request, response, url, workspace);
@@ -183,7 +185,8 @@ createServer(async (request, response) => {
       let keepReservation = false;
       try {
         const result = await app.fetch(new Request(url, { method: 'POST', headers: { Origin: origin.origin } }), {
-          OPENAI_API_KEY, BUSINESS_PROFILE: profile, WORKSPACE: workspace
+          OPENAI_API_KEY, BUSINESS_PROFILE: profile, WORKSPACE: workspace,
+          CAMPAIGN_CHANNELS: await campaignStore.connectedChannels(workspace)
         });
         const data = await result.json();
         respond(response, result.status, result.ok ? { ...data, generationToken: token } : data);

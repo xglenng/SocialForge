@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { maxCampaignDrafts } from './web/campaign-refresh.js';
+import { compatibleChannels, maxCampaignDrafts } from './web/campaign-refresh.js';
 
 const day = 86400000;
 const formats = ['graphic', 'carousel', 'reel', 'story'];
 const channels = ['instagram', 'facebook', 'tiktok'];
 const tones = ['brand', 'friendly', 'professional', 'bold'];
 const directions = ['education', 'process', 'promotion', 'faq'];
-const allowedFormats = { instagram: formats, facebook: ['graphic'], tiktok: ['reel'] };
 
 export function validateAutoPosting(input) {
   if (!input || !Number.isInteger(input.frequency) || input.frequency < 1 || input.frequency > 7 ||
@@ -18,8 +17,8 @@ export function validateAutoPosting(input) {
     list.length <= allowed.length && new Set(list).size === list.length && list.every(value => allowed.includes(value));
   if (!validList(input.channels, channels) || !validList(input.formats, formats) ||
       !validList(input.directions, directions) ||
-      !input.channels.every(channel => input.formats.some(format => allowedFormats[channel].includes(format))) ||
-      !input.formats.every(format => input.channels.some(channel => allowedFormats[channel].includes(format)))) return null;
+      !input.channels.every(channel => input.formats.some(format => compatibleChannels([channel], format).length)) ||
+      !input.formats.every(format => compatibleChannels(input.channels, format).length)) return null;
   try { new Intl.DateTimeFormat('en', { timeZone: input.timezone }); } catch { return null; }
   const { enabled, frequency, time, timezone, tone, topics } = input;
   return { enabled, frequency, time, timezone, tone, topics: topics.trim(), channels: input.channels,
@@ -68,6 +67,9 @@ export function appendAutoPostingWeek(campaign, profile, settings, start, now = 
   const drafts = [...(campaign?.drafts ?? [])];
   const scheduled = [...(campaign?.scheduled ?? [])];
   const planDates = { ...campaign?.planDates };
+  const destinations = { ...campaign?.destinations };
+  const options = settings.formats.filter(format => compatibleChannels(settings.channels, format).length);
+  if (!options.length) return { campaign, count: 0 };
   const themes = [...new Set((settings.topics || profile.themes || '').split(/[,;\n]+/).map(text => text.trim()).filter(Boolean))];
   if (!themes.length) themes.push(profile.offer);
   const week = Math.floor(Date.parse(start) / (7 * day));
@@ -77,9 +79,9 @@ export function appendAutoPostingWeek(campaign, profile, settings, start, now = 
     const date = new Date(Date.parse(start) + Math.floor(slot * 7 / settings.frequency) * day).toISOString().slice(0,10);
     const stamp = utcTime(settings.timezone, date, settings.time);
     if (stamp <= now) continue;
-    const channel = settings.channels[(week + slot) % settings.channels.length];
-    const options = settings.formats.filter(format => allowedFormats[channel].includes(format));
-    const format = options[(week + Math.floor(slot / settings.channels.length)) % options.length];
+    const format = options[(week + slot) % options.length];
+    const targets = compatibleChannels(settings.channels, format);
+    const [channel] = targets;
     const theme = themes[(week + slot) % themes.length];
     const direction = settings.directions[(week + slot) % settings.directions.length];
     const hook = copy[direction][settings.tone] + ' ' + theme.replace(/[.!?]+$/, '') + (direction === 'faq' ? '?' : '.');
@@ -87,10 +89,11 @@ export function appendAutoPostingWeek(campaign, profile, settings, start, now = 
       (settings.tone === 'brand' ? profile.voice : settings.tone) + '\nFormat: ' + format;
     scheduled.push(drafts.length);
     planDates[drafts.length] = new Date(stamp).toISOString();
+    destinations[drafts.length] = targets;
     drafts.push([Number(date.slice(-2)), channel, hook.slice(0,150), hook + '\n\n' + profile.cta,
       details, 'website', format, 'manual', randomUUID()]);
     count++;
   }
   const source = campaign?.source ?? { kind:'business', source:profile.website, links:{ website:profile.ctaUrl } };
-  return { campaign: { ...campaign, source, drafts, scheduled, planDates }, count };
+  return { campaign: { ...campaign, source, drafts, scheduled, planDates, destinations }, count };
 }

@@ -1,4 +1,4 @@
-import { canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js';
+import { canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=shared-posts';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -32,9 +32,11 @@ const createFormats = {
   carousel: { label:'Instagram carousel', hint:'A sequence of images', channel:'instagram', format:'carousel' },
   reel: { label:'Instagram Reel', hint:'A vertical clip and caption', channel:'instagram', format:'reel' },
   story: { label:'Instagram Story', hint:'A short update or interactive idea', channel:'instagram', format:'story' },
-  bundle: { label:'Instagram + Facebook', hint:'One organic draft for both channels', channel:'instagram', format:'graphic', bundle:true },
   facebook: { label:'Facebook Page post', hint:'An organic Page update', channel:'facebook', format:'graphic' },
-  tiktok: { label:'TikTok video', hint:'A vertical video concept', channel:'tiktok', format:'reel' }
+  tiktok: { label:'TikTok video', hint:'A vertical video concept', channel:'tiktok', format:'reel' },
+  facebookReel: { label:'Facebook Reel', channel:'facebook', format:'reel' },
+  tiktokPhoto: { label:'TikTok photo', channel:'tiktok', format:'graphic' },
+  tiktokCarousel: { label:'TikTok photo carousel', channel:'tiktok', format:'carousel' }
 };
 const studioAssets = [
   [2, 'instagram', 'From reference to fine-line tattoo', 'A few images, a placement idea, and a note about what draws you to the design are enough to start the conversation.', 'Show approved references, a sketch, and a finished piece with permission. End on the tattoo request link.', 'tattoo'],
@@ -62,7 +64,6 @@ const studioLinks = {
   contact: 'https://www.embellishedstudios.com/contact/'
 };
 const campaignMonth = new Date(2026, 11, 1);
-const monthName = new Intl.DateTimeFormat('en-US', {month:'long'}).format(campaignMonth);
 function loadCampaign() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem(legacyStorageKey));
@@ -112,9 +113,16 @@ const isScheduled = index => campaign.scheduled.includes(index);
 const isApproved = index => campaign.approved?.includes(index) ?? false;
 const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft', ...(isScheduled(index) ? ['Planned'] : [])].join(' · ');
 const isBundled = index => campaign.bundles?.[index] === true;
-const channelLabel = index => isBundled(index) ? 'Instagram + Facebook' : draftLabel(assets[index]);
+const postChannels = index => destinationsFor(campaign, assets[index], index);
+const channelLabel = index => postChannels(index).length > 1
+  ? postChannels(index).map(channel => channels[channel][0]).join(' + ') : draftLabel(assets[index]);
+function channelIcons(index) {
+  return '<span class="post-channel-icons">' + postChannels(index).map(channel =>
+    '<span class="channel-icon ' + channel + '" role="img" aria-label="' + safe(channels[channel][0]) +
+    '" title="' + safe(channels[channel][0]) + '">' + icon(channel) + '</span>').join('') + '</span>';
+}
 const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset,index}) => {
-  const channelMatches = filter === 'all' || asset[1] === filter || (isBundled(index) && ['instagram', 'facebook'].includes(filter));
+  const channelMatches = filter === 'all' || postChannels(index).includes(filter);
   if (!channelMatches || view !== 'library' || display === 'calendar') return channelMatches;
   const attached = campaign.media?.[index]?.format;
   const format = asset[6] === 'story' ? 'story' : asset[1] === 'email' ? 'email' :
@@ -315,6 +323,7 @@ function renderDashboard() {
     return;
   }
 
+  renderNextWeek();
   const now = Date.now();
   const end = now + 30 * 86400000;
   const upcoming = campaign.scheduled.filter(index => assets[index] && eventTime(assets[index], index) >= now && eventTime(assets[index], index) < end);
@@ -322,7 +331,7 @@ function renderDashboard() {
   const stats = [['Drafts in campaign', assets.length], ['Copy approved', approved], ['Planned next 30 days', upcoming.length]];
   el('overview-metrics').innerHTML = stats.map(([label, count]) => '<div><dt>' + label + '</dt><dd>' + count + '</dd></div>').join('');
   el('overview-channel-counts').innerHTML = ['instagram','facebook','tiktok'].map(channel => {
-    const count = upcoming.filter(index => assets[index][1] === channel || (channel === 'facebook' && isBundled(index))).length;
+    const count = upcoming.filter(index => postChannels(index).includes(channel)).length;
     return '<span>' + icon(channel) + ' ' + channels[channel][0] + ' <strong>' + count + '</strong></span>';
   }).join('');
 }
@@ -344,9 +353,9 @@ function render() {
     if (selected) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
-  el('campaign-title').textContent = view === 'overview' ? monthName + ' campaign' : titles[view];
+  el('campaign-title').textContent = view === 'overview' ? 'Campaign plan' : titles[view];
   el('campaign-subtitle').textContent = business() + (profile ? ' · ' + profile.cta : ' · Tattoos, piercings & education');
-  el('campaign-kicker').textContent = view === 'overview' ? 'YOUR CAMPAIGN' : monthName.toUpperCase() + ' 2026';
+  el('campaign-kicker').textContent = view === 'overview' ? 'YOUR CAMPAIGN' : 'WORKSPACE';
   el('panel-title').textContent = display === 'calendar' ? new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric'}).format(calendarDate) : 'Campaign content';
   el('panel-description').textContent = display === 'calendar' ? 'Select a calendar item to preview it.' : 'Review campaign drafts and plan their dates.';
   const ready = assets.length - campaign.scheduled.length;
@@ -360,12 +369,10 @@ function render() {
   el('grid-view').hidden = view !== 'library';
   el('content').classList.toggle('library-gallery', display === 'grid');
   el('library-filters').hidden = view !== 'library' || display === 'calendar';
-  el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : !items().length ? '<p class="empty-state">No drafts match these filters.</p>' : items().map(({asset,index}) => {
-    const [,channel,title] = asset;
+  el('content').innerHTML = !assets.length ? '<p class="empty-state">Generate a campaign to see your drafts here.</p>' : display === 'calendar' ? renderCalendar() : display === 'grid' ? renderDatedGallery() : !items().length ? '<p class="empty-state">No drafts match these filters.</p>' : items().map(({asset,index}) => {
+    const [, ,title] = asset;
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
-    if (display === 'grid') return renderGalleryCard(asset, index, pick);
-    return '<div class="row"><div class="row-title">' + pick + '<span class="channel-icon ' + channel + '">' + icon(channel) +
-      '</span><div><strong>' + safe(title) + '</strong><small>' + channelLabel(index) + '</small></div></div><div class="date">' +
+    return '<div class="row"><div class="row-title">' + pick + channelIcons(index) + '<div><strong>' + safe(title) + '</strong><small>' + channelLabel(index) + '</small></div></div><div class="date">' +
       safe(formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
       '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>';
   }).join('');
@@ -383,8 +390,44 @@ function renderGalleryCard(asset, index, pick) {
   return '<article class="gallery-card"><div class="gallery-art">' + artwork +
     '<button type="button" class="gallery-open" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '"></button>' +
     (pick ? '<div class="gallery-select">' + pick + '</div>' : '') + '</div>' +
-    '<div class="gallery-copy"><strong>' + safe(title) + '</strong><small>' + safe(channelLabel(index)) + ' · ' + safe(formatDate(asset,index)) + '</small>' +
+    '<div class="gallery-copy"><strong>' + safe(title) + '</strong><small>' + (isScheduled(index) ? safe(formatDate(asset,index)) : 'No date set') + '</small>' + channelIcons(index) +
     '<span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span></div></article>';
+}
+
+const dayKey = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const dayHeading = new Intl.DateTimeFormat(undefined, { weekday:'short', month:'short', day:'numeric' });
+
+function renderNextWeek() {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const planned = campaign.scheduled.filter(index => assets[index]).sort(
+    (a,b) => eventTime(assets[a],a) - eventTime(assets[b],b));
+  el('next-week').innerHTML = Array.from({length:7}, (_, offset) => {
+    const date = new Date(start);
+    date.setDate(date.getDate() + offset);
+    const cards = planned.filter(index => dayKey(eventTime(assets[index],index)) === dayKey(date))
+      .map(index => renderGalleryCard(assets[index], index, '')).join('');
+    return '<section class="seven-day-column"><h3>' + safe(dayHeading.format(date)) + '</h3>' +
+      (cards || '<p>No posts planned</p>') + '</section>';
+  }).join('');
+}
+
+function renderDatedGallery() {
+  const groups = new Map();
+  const visible = items().sort((a,b) =>
+    eventTime(a.asset,a.index) - eventTime(b.asset,b.index));
+  for (const { asset, index } of visible) {
+    const key = campaign.scheduled.includes(index) ? dayKey(eventTime(asset,index)) : '';
+    if (!groups.has(key)) groups.set(key, []);
+    const pick = ['shared', 'browser'].includes(storageMode)
+      ? '<input type="checkbox" class="row-selection" data-select="' + index + '" aria-label="Select ' + safe(asset[2]) + '"' +
+        (selectedItems.has(index) ? ' checked' : '') + '>' : '';
+    groups.get(key).push(renderGalleryCard(asset,index,pick));
+  }
+  return [...groups.keys()].sort((a,b) => a ? (b ? a.localeCompare(b) : -1) : b ? 1 : 0).map(key =>
+    '<section class="dated-gallery"><h4>' + (key ? safe(dayHeading.format(new Date(key + 'T12:00:00'))) : 'Unscheduled drafts') +
+    '</h4><div class="dated-gallery-cards">' + groups.get(key).join('') + '</div></section>').join('') ||
+    '<p class="empty-state">No drafts match these filters.</p>';
 }
 
 function renderCalendar() {
@@ -399,7 +442,7 @@ function renderCalendar() {
     const day = slot - offset + 1;
     if (day < 1 || day > daysInMonth) return '<div class="day" aria-hidden="true"></div>';
     const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,channel,title],index}) =>
-      '<button class="' + channel + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + statusLabel(index)) + '">' + safe(title) + '</button>').join('');
+      '<button class="' + channel + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + statusLabel(index)) + '">' + safe(title) + channelIcons(index) + '</button>').join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
   const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index}) =>
@@ -462,6 +505,9 @@ function imagePreviewButton(id, label) {
 }
 
 function renderDestinations(index) {
+  if (campaign.destinations?.[index]) return '<section class="attachments"><h3>Destinations</h3>' + channelIcons(index) +
+    '<p class="date">' + safe(channelLabel(index)) + ' · ' +
+    (campaign.scheduled.includes(index) ? 'Planned for manual publishing' : 'Choose a date to plan this draft') + '</p></section>';
   if (storageMode !== 'shared' || !canBundle(assets[index])) return '';
   return '<section class="attachments"><h3>Destinations</h3><p class="date">Plan one organic post with the same caption, media, and time for both channels. Publishing is handled separately.</p>' +
     '<div class="draft-actions"><button type="button" class="secondary" id="toggle-bundle" aria-pressed="' + isBundled(index) + '">Bundle Instagram and Facebook</button>' +
@@ -517,32 +563,110 @@ function editDraft() {
 el('website').value = defaultHost;
 const createDialog = el('create-dialog');
 const createForm = el('create-draft');
-let chosenFormat;
-el('create-formats').innerHTML = Object.entries(createFormats).map(([key, format]) =>
-  '<button type="button" class="create-format" data-create-format="' + key + '"><strong>' + format.label +
-  '</strong><span>' + format.hint + '</span></button>').join('');
+const postTypes = {
+  photo: { label:'Image', hint:'A single image and caption', destinations:{ instagram:'photo', facebook:'facebook', tiktok:'tiktokPhoto' } },
+  carousel: { label:'Carousel', hint:'A swipeable sequence of images', destinations:{ instagram:'carousel', tiktok:'tiktokCarousel' } },
+  reel: { label:'Reel or short video', hint:'A vertical video and caption', destinations:{ instagram:'reel', facebook:'facebookReel', tiktok:'tiktok' } },
+  story: { label:'Story', hint:'A short update or interactive idea', destinations:{ instagram:'story' } }
+};
+const createDestinations = el('create-destinations');
+const createChannelOptions = el('create-channel-options');
+let chosenFormats = [];
+let destinationCheck;
+
+el('create-formats').innerHTML = Object.entries(postTypes).map(([key, type]) =>
+  '<button type="button" class="create-format" data-create-format="' + key + '"><strong>' + type.label +
+  '</strong><span>' + type.hint + '</span></button>').join('');
+
+function showPostTypes() {
+  destinationCheck?.abort();
+  createForm.hidden = true;
+  createDestinations.hidden = true;
+  el('create-formats').hidden = false;
+}
 el('create-post').addEventListener('click', () => {
   createForm.reset();
-  createForm.hidden = true;
-  el('create-formats').hidden = false;
+  chosenFormats = [];
+  showPostTypes();
   el('create-status').textContent = '';
   createDialog.showModal();
 });
-function selectCreateFormat(key) {
-  chosenFormat = createFormats[key];
-  el('create-format-label').textContent = chosenFormat.label;
+createDialog.addEventListener('close', () => destinationCheck?.abort());
+
+function showCreateEditor(keys) {
+  chosenFormats = keys.map(key => createFormats[key]);
+  el('create-format-label').textContent = chosenFormats.map(format => format.label).join(' · ');
   el('create-formats').hidden = true;
+  createDestinations.hidden = true;
   createForm.hidden = false;
   createForm.elements.title.focus();
 }
+
+async function choosePostType(key) {
+  const controller = destinationCheck = new AbortController();
+  const options = Object.entries(postTypes[key].destinations);
+  el('create-formats').hidden = true;
+  createDestinations.hidden = false;
+  createChannelOptions.replaceChildren();
+  const status = el('create-channel-status');
+  const next = el('create-channel-next');
+  next.disabled = true;
+  status.textContent = 'Checking your connected accounts…';
+  const accounts = await Promise.all(options.map(async ([provider, format]) => {
+    try {
+      const response = await fetch('/api/' + provider, { cache:'no-store', signal:controller.signal });
+      if (!response.ok) throw new Error('Unavailable');
+      const { connection } = await response.json();
+      const label = connection?.username ? '@' + connection.username : connection?.name;
+      return { provider, format, label, ready: Boolean(connection && !connection.expired && !connection.statusUnknown) };
+    } catch {
+      return { provider, format, label:'Status unavailable', ready:false };
+    }
+  }));
+  if (controller.signal.aborted) return;
+  for (const account of accounts) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = account.format;
+    input.disabled = !account.ready;
+    const text = document.createElement('span');
+    text.textContent = channels[account.provider][0] + ' · ' + (account.label || 'Not connected') +
+      (account.label && !account.ready && account.label !== 'Status unavailable' ? ' (needs attention)' : '');
+    label.append(input, text);
+    createChannelOptions.append(label);
+  }
+  const ready = accounts.filter(account => account.ready).length;
+  if (ready === 1) createChannelOptions.querySelector(':enabled').checked = true;
+  next.disabled = ready !== 1;
+  status.replaceChildren();
+  if (!ready) {
+    const link = document.createElement('a');
+    link.href = '/connections';
+    link.textContent = 'Open Connections';
+    status.append('No compatible accounts are ready. ', link);
+  }
+}
 el('create-formats').addEventListener('click', event => {
   const choice = event.target.closest('[data-create-format]');
-  if (choice) selectCreateFormat(choice.dataset.createFormat);
+  if (choice) void choosePostType(choice.dataset.createFormat);
 });
+el('create-channel-back').addEventListener('click', () => {
+  showPostTypes();
+  el('create-formats').querySelector('button').focus();
+});
+createChannelOptions.addEventListener('change', () => {
+  el('create-channel-next').disabled = !createChannelOptions.querySelector(':checked');
+});
+el('create-channel-next').addEventListener('click', () => {
+  const selected = [...createChannelOptions.querySelectorAll(':checked')].map(input => input.value);
+  if (selected.length) showCreateEditor(selected);
+});
+
 function openInspiredDraft(format, title, copy, details) {
   if (el('create-post').disabled) return;
   el('create-post').click();
-  selectCreateFormat(format);
+  showCreateEditor([format]);
   createForm.elements.title.value = title;
   createForm.elements.copy.value = copy;
   createForm.elements.details.value = details;
@@ -585,8 +709,7 @@ el('ad-inspiration-form').addEventListener('submit', event => {
 });
 el('overview-calendar').addEventListener('click', () => document.querySelector('[data-view="calendar"]').click());
 el('change-create-format').addEventListener('click', () => {
-  createForm.hidden = true;
-  el('create-formats').hidden = false;
+  showPostTypes();
   el('create-formats').querySelector('button').focus();
 });
 el('library-search').addEventListener('input', event => {
@@ -601,7 +724,11 @@ el('library-format').addEventListener('change', event => {
 });
 createForm.addEventListener('submit', async event => {
   event.preventDefault();
-  if (busy || !chosenFormat || assets.length >= maxCampaignDrafts) return;
+  if (busy || !chosenFormats.length) return;
+  if (assets.length >= maxCampaignDrafts) {
+    el('create-status').textContent = 'There is not enough room for every selected draft in this campaign.';
+    return;
+  }
   const { title, copy, details, when } = Object.fromEntries(new FormData(createForm));
   const status = el('create-status');
   if (!title.trim() || !copy.trim()) {
@@ -619,16 +746,22 @@ createForm.addEventListener('submit', async event => {
   const drafts = originalDrafts();
   const index = drafts.length;
   const day = planned?.getDate() ?? 1;
-  const draft = [day, chosenFormat.channel, title.trim(), copy.trim(), details.trim(),
-    profile ? 'website' : 'tattoo', chosenFormat.format, 'manual', crypto.randomUUID()];
+  const format = chosenFormats[0];
+  const additions = [[day, format.channel, title.trim(), copy.trim(), details.trim(),
+    profile ? 'website' : 'tattoo', format.format, 'manual', crypto.randomUUID()]];
+  const destinations = { ...campaign.destinations, [index]: chosenFormats.map(item => item.channel) };
+  const indices = additions.map((_, offset) => index + offset);
+  const planDates = { ...campaign.planDates };
+  indices.forEach(draftIndex => {
+    if (planned) planDates[draftIndex] = planned.toISOString();
+  });
   const submit = createForm.querySelector('button[type=submit]');
   submit.disabled = true;
   try {
     if (await updateCampaign({
-      source, drafts:[...drafts,draft],
-      scheduled: planned ? [...campaign.scheduled,index] : campaign.scheduled,
-      planDates: planned ? { ...campaign.planDates, [index]:planned.toISOString() } : campaign.planDates ?? {},
-      bundles: chosenFormat.bundle ? { ...campaign.bundles, [index]:true } : campaign.bundles ?? {}
+      source, drafts:[...drafts,...additions],
+      scheduled: planned ? [...campaign.scheduled,...indices] : campaign.scheduled,
+      planDates, destinations
     })) {
       createDialog.close();
       preview(index);
@@ -676,6 +809,12 @@ document.addEventListener('click', async event => {
     el('image-preview').showModal();
   } else if (button.dataset.view) {
     view = button.dataset.view;
+    if (view === 'calendar') {
+      const now = Date.now();
+      const first = campaign.scheduled.filter(index => assets[index])
+        .map(index => eventTime(assets[index],index).getTime()).filter(time => time >= now);
+      calendarDate = first.length ? new Date(Math.min(...first)) : new Date();
+    }
     display = view === 'calendar' ? 'calendar' : view === 'library' ? 'grid' : 'list';
     setWorkspaceMenu(false);
     filter = 'all';
@@ -915,12 +1054,9 @@ el('generate-form').addEventListener('submit', async event => {
       errorMessage = result.error || errorMessage;
       throw new Error('Campaign request failed');
     }
-    const planned = campaign.scheduled.map(index => draftSlot(assets[index]));
-    const scheduled = result.drafts.flatMap((draft, index) => planned.includes(draftSlot(draft)) ? [index] : []);
     errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
-    const oldDates = new Map(assets.map((draft, index) => [draftSlot(draft),campaign.planDates?.[index]]));
-    const planDates = Object.fromEntries(result.drafts.flatMap((draft, index) => oldDates.get(draftSlot(draft)) ? [[index,oldDates.get(draftSlot(draft))]] : []));
-    const next = { source: result.source, drafts: result.drafts, scheduled, planDates, approved: [], edits: {} };
+    const next = { ...result, approved: [], edits: {} };
+    delete next.generationToken;
     const refreshed = preserveApprovedPosts(campaign, originalDrafts(), next);
     if (await save(refreshed, true, result.generationToken)) {
       selectedItems.clear();
@@ -1339,6 +1475,25 @@ attachForm.addEventListener('submit', async event => {
   }
 });
 
+async function refreshAutoPostingStatus() {
+  let status = 'Unavailable';
+  try {
+    const response = await fetch('/api/auto-posting', { cache:'no-store', signal:AbortSignal.timeout(8000) });
+    if (response.ok) {
+      const { settings, channels } = await response.json();
+      status = !settings?.enabled ? 'Off' :
+        settings.formats.some(format => compatibleChannels(settings.channels.filter(channel => channels.includes(channel)), format).length) ? 'On' : 'Needs connection';
+    }
+  } catch { /* Leave the status unavailable. */ }
+  document.querySelectorAll('[data-auto-state]').forEach(element => {
+    element.textContent = status;
+    element.classList.toggle('is-on', status === 'On');
+    element.setAttribute('aria-label', 'Weekly drafting ' + status.toLowerCase());
+  });
+}
+
+window.addEventListener('pageshow', () => void refreshAutoPostingStatus());
+
 async function initializeWorkspace() {
   try {
     const response = await fetch('/api/session', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
@@ -1359,7 +1514,7 @@ async function initializeWorkspace() {
         el('website').value = profile.website;
         el('website').readOnly = true;
         el('generator-title').textContent = 'Generate your campaign.';
-        el('generation-instructions').textContent = 'Draft a month of content using your offer, audience, and brand voice.';
+        el('generation-instructions').textContent = 'Plan five shared posts a week for four weeks using your offer, audience, and brand voice.';
       }
     } else if (response.status !== 404) {
       throw new Error('Could not open your workspace.');

@@ -5,6 +5,22 @@ export const draftSlot = ([day, channel, , , , , format, , id]) =>
 export const canBundle = draft => draft?.[1] === 'facebook' ||
   (draft?.[1] === 'instagram' && draft[6] !== 'story');
 
+const formatsByChannel = {
+  instagram: ['graphic', 'reel', 'carousel', 'story'],
+  facebook: ['graphic', 'reel'],
+  tiktok: ['graphic', 'reel', 'carousel']
+};
+
+export function compatibleChannels(channels, format) {
+  return channels.filter(channel => formatsByChannel[channel]?.includes(format));
+}
+
+export function destinationsFor(campaign, draft, index) {
+  if (campaign.destinations?.[index]) return campaign.destinations[index];
+  if (campaign.bundles?.[index]) return ['instagram', 'facebook'];
+  return [draft[1]];
+}
+
 export function preserveApprovedPosts(previous, previousDrafts, next) {
   if (!previous || !previousDrafts?.length) return next;
 
@@ -18,18 +34,27 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   const scheduled = new Set();
   const scheduledSlots = new Set(previous.scheduled.map(index => previousDrafts[index] && draftSlot(previousDrafts[index])));
   const dates = new Map(previousDrafts.map((draft, index) => [draftSlot(draft), previous.planDates?.[index]]));
-  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {} };
+  const incoming = new Map(next.drafts.map((draft, index) => [draftSlot(draft), index]));
+  const nextScheduled = new Set(next.scheduled);
+  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {}, destinations: {} };
   const links = { ...next.source.links };
   drafts.forEach((draft, index) => {
     const destination = draft[5];
     const slot = draftSlot(draft);
+    const entry = bySlot.get(slot);
+    if (!entry) {
+      const newIndex = incoming.get(slot);
+      if (nextScheduled.has(newIndex)) scheduled.add(index);
+      if (next.planDates?.[newIndex]) result.planDates[index] = next.planDates[newIndex];
+      if (next.destinations?.[newIndex]) result.destinations[index] = next.destinations[newIndex];
+      return;
+    }
     if (scheduledSlots.has(slot)) scheduled.add(index);
     if (dates.get(slot)) result.planDates[index] = dates.get(slot);
-    const entry = bySlot.get(slot);
-    if (!entry) return;
     const oldIndex = entry.index;
     if (previous.approved?.includes(oldIndex)) result.approved.push(index);
     if (previous.edits?.[oldIndex]) result.edits[index] = previous.edits[oldIndex];
+    if (previous.destinations?.[oldIndex]) result.destinations[index] = previous.destinations[oldIndex];
     if (previous.bundles?.[oldIndex]) result.bundles[index] = true;
     if (previous.media?.[oldIndex]) result.media[index] = previous.media[oldIndex];
     if (previous.source?.links[destination]) links[destination] = previous.source.links[destination];
