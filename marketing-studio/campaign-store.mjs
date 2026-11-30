@@ -12,6 +12,7 @@ const paths = {
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
 const monthlyImageLimit = 10;
+const monthlyPostDraftLimit = 10;
 const currentMonth = "date_trunc('month', now() AT TIME ZONE 'America/Denver')::date";
 const jobIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const empty = { version: 0, campaign: null };
@@ -250,6 +251,7 @@ export async function createCampaignStore(connectionString) {
         PRIMARY KEY (workspace, month)
       )
     `);
+    await client.query('ALTER TABLE socialforge_monthly_usage ADD COLUMN IF NOT EXISTS post_drafts integer NOT NULL DEFAULT 0');
     await client.query(`
       CREATE TABLE IF NOT EXISTS socialforge_auto_posting (
         workspace text PRIMARY KEY, settings jsonb NOT NULL, first_week date NOT NULL
@@ -330,13 +332,13 @@ export async function createCampaignStore(connectionString) {
 
   async function currentUsage(workspace) {
     const { rows: [usage] } = await pool.query(`
-      SELECT COALESCE(u.campaign_used, false) AS used, COALESCE(u.images, 0) AS images,
+      SELECT COALESCE(u.campaign_used, false) AS used, COALESCE(u.images, 0) AS images, COALESCE(u.post_drafts, 0) AS post_drafts,
         COALESCE(u.expires_at > now(), false) AS pending,
         ((${currentMonth} + interval '1 month') AT TIME ZONE 'America/Denver') AS "resetAt"
       FROM (SELECT 1) scope LEFT JOIN socialforge_monthly_usage u ON u.workspace = $1 AND u.month = ${currentMonth}
     `, [workspace]);
     return { campaignsRemaining: usage.used ? 0 : 1, imagesRemaining: monthlyImageLimit - usage.images,
-      campaignPending: !usage.used && usage.pending, resetAt: usage.resetAt };
+      postDraftsRemaining: monthlyPostDraftLimit - usage.post_drafts, campaignPending: !usage.used && usage.pending, resetAt: usage.resetAt };
   }
 
   async function ensureUsage(client, workspace) {
@@ -478,6 +480,17 @@ export async function createCampaignStore(connectionString) {
   }
 
   return {
+    async reservePostDraft(workspace) {
+      const { rows: [usage] } = await pool.query(`INSERT INTO socialforge_monthly_usage (workspace, month, post_drafts)
+        VALUES ($1, ${currentMonth}, 1) ON CONFLICT (workspace, month) DO UPDATE
+        SET post_drafts = socialforge_monthly_usage.post_drafts + 1
+        WHERE socialforge_monthly_usage.post_drafts < $2 RETURNING month::text`, [workspace, monthlyPostDraftLimit]);
+      return usage?.month;
+    },
+    async releasePostDraft(workspace, month) {
+      await pool.query(`UPDATE socialforge_monthly_usage SET post_drafts = greatest(0, post_drafts - 1)
+        WHERE workspace = $1 AND month = $2`, [workspace, month]);
+    },
     currentUsage,
     async reserveCampaign(workspace) {
       return lockedMedia(workspace, async client => {

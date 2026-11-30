@@ -571,6 +571,9 @@ const postTypes = {
   reel: { label:'Reel or short video', icon:'video', hint:'A vertical video and caption', destinations:{ instagram:'reel', facebook:'facebookReel', tiktok:'tiktok' } },
   story: { label:'Story', icon:'story', hint:'A short update or interactive idea', destinations:{ instagram:'story' } }
 };
+const composerAI = el('create-ai-generate');
+const composerAIStatus = el('create-ai-status');
+let composerDraftRequest;
 const createDestinations = el('create-destinations');
 const createChannelOptions = el('create-channel-options');
 let chosenFormats = [];
@@ -587,6 +590,8 @@ el('create-formats').innerHTML = Object.entries(postTypes).map(([key, type]) =>
 
 function showPostTypes() {
   destinationCheck?.abort();
+  composerDraftRequest?.abort();
+  composerAIStatus.textContent = '';
   destinationType = null;
   createForm.hidden = true;
   createDestinations.hidden = true;
@@ -594,12 +599,17 @@ function showPostTypes() {
 }
 el('create-post').addEventListener('click', () => {
   createForm.reset();
+  composerAIStatus.textContent = '';
+  composerAI.closest('details').open = false;
   chosenFormats = [];
   showPostTypes();
   el('create-status').textContent = '';
   createDialog.showModal();
 });
-createDialog.addEventListener('close', () => destinationCheck?.abort());
+createDialog.addEventListener('close', () => {
+  destinationCheck?.abort();
+  composerDraftRequest?.abort();
+});
 
 function showCreateEditor(keys) {
   chosenFormats = keys.map(key => createFormats[key]);
@@ -760,6 +770,36 @@ createChannelOptions.addEventListener('change', () => {
 el('create-channel-next').addEventListener('click', () => {
   const selected = [...createChannelOptions.querySelectorAll(':checked')].map(input => input.value);
   if (selected.length) showCreateEditor(selected);
+});
+
+composerAI.addEventListener('click', async () => {
+  if (composerAI.disabled || !chosenFormats.length) return;
+  const controller = composerDraftRequest = new AbortController();
+  const fields = ['title','copy','details'];
+  const existing = Object.fromEntries(fields.map(field => [field, createForm.elements[field].value]));
+  composerAI.disabled = true;
+  composerAIStatus.textContent = 'Writing your draft…';
+  try {
+    const response = await fetch('/api/post-draft', { method:'POST', headers:{ 'Content-Type':'application/json' },
+      signal:AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
+      body:JSON.stringify({ format:chosenFormats[0].format, channels:chosenFormats.map(format => format.channel),
+        brief:el('create-ai-brief').value, existing }) });
+    const draft = await response.json();
+    if (!response.ok) throw new Error(draft.error || 'Could not generate a draft.');
+    if (controller.signal.aborted) return;
+    const updated = fields.filter(field => createForm.elements[field].value === existing[field]);
+    for (const field of updated) createForm.elements[field].value = draft[field];
+    composerAIStatus.textContent = updated.length === fields.length
+      ? 'Draft filled in. Review or edit it before saving.'
+      : 'Draft generated. Fields you edited while it was writing were kept.';
+  } catch (error) {
+    if (!controller.signal.aborted) composerAIStatus.textContent = error.name === 'TimeoutError' ? 'AI took too long. Try again.' : error.message;
+  } finally {
+    if (composerDraftRequest === controller) {
+      composerDraftRequest = null;
+      composerAI.disabled = false;
+    }
+  }
 });
 
 function openInspiredDraft(format, title, copy, details) {

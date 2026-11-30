@@ -2,7 +2,8 @@ import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import app from './dist/server/index.js';
+import app, { generateComposerDraft } from './dist/server/index.js';
+import { compatibleChannels } from './web/campaign-refresh.js';
 import { createCampaignStore, readJson, respond } from './campaign-store.mjs';
 import { createSignupBilling } from './signup-billing.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
@@ -160,6 +161,34 @@ createServer(async (request, response) => {
     if (/^\/api\/media(?:\/[^/]+)?$/.test(url.pathname)) {
       await handleMedia(request, response, url, workspace, campaignStore);
       return;
+    }
+    if (url.pathname === '/api/post-draft') {
+      if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
+      if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to generate a draft.' });
+      if (!campaignStore || !OPENAI_API_KEY) return respond(response, 503, { error: 'AI draft generation is unavailable.' });
+      let input;
+      try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid draft request.' }); }
+      const { format, channels, brief, existing } = input ?? {};
+      if (!Array.isArray(channels) || !channels.length || channels.length > 3 ||
+          new Set(channels).size !== channels.length ||
+          !channels.every(channel => ['instagram','facebook','tiktok'].includes(channel)) ||
+          !['graphic','carousel','reel','story'].includes(format) ||
+          compatibleChannels(channels, format).length !== channels.length ||
+          typeof brief !== 'string' || brief.length > 1200 ||
+          !existing || !['title','copy','details'].every(field => typeof existing[field] === 'string' && existing[field].length <= 8000)) {
+        return respond(response, 400, { error: 'Choose a compatible post format and keep your prompt under 1,200 characters.' });
+      }
+      const month = await campaignStore.reservePostDraft(workspace);
+      if (!month) return respond(response, 429, { error: 'All 10 AI post drafts for this month have been used.' });
+      try {
+        const draft = await generateComposerDraft(OPENAI_API_KEY, profile, { format, channels, brief: brief.trim(),
+          existing: { title: existing.title, copy: existing.copy, details: existing.details } });
+        return respond(response, 200, draft);
+      } catch (error) {
+        await campaignStore.releasePostDraft(workspace, month);
+        console.warn('Composer drafting failed:', error.name);
+        return respond(response, 502, { error: 'AI could not finish this draft. Try again or keep writing it yourself.' });
+      }
     }
     if (url.pathname === '/api/generation-usage' && request.method === 'GET') {
       return campaignStore ? respond(response, 200, await campaignStore.currentUsage(workspace))

@@ -309,3 +309,8 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .create-channel-options .create-channel-row label{flex:1;min-width:0;border:0;background:transparent}
 .create-channel-connect{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px;padding:6px 9px;flex:none;font-size:.8rem}
 @media(max-width:480px){.create-channel-options .create-channel-row label{gap:7px;padding-inline:8px}.create-channel-connect{min-height:44px}}
+
+.composer-ai{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}
+.composer-ai summary{cursor:pointer;font-weight:700;color:var(--accent)}
+.composer-ai label,.composer-ai textarea,.composer-ai button{margin-top:10px}
+.composer-ai .date:empty{display:none}

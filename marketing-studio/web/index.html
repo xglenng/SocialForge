@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=composer-switch">
-<script type="module" src="app.js?v=composer-switch"></script>
+<link rel="stylesheet" href="styles.css?v=composer-ai">
+<script type="module" src="app.js?v=composer-ai"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -142,6 +142,13 @@
   </section>
   <form id="create-draft" class="form-stack" hidden>
     <p class="date" id="create-format-label"></p>
+    <details class="composer-ai">
+      <summary>Generate with AI</summary>
+      <label for="create-ai-brief">What should this post be about? <span class="date">Optional</span></label>
+      <textarea id="create-ai-brief" rows="3" maxlength="1200" placeholder="Example: Show how a studio can collect a deposit before booking."></textarea>
+      <button type="button" class="secondary" id="create-ai-generate">Generate draft</button>
+      <p id="create-ai-status" class="date" role="status"></p>
+    </details>
     <label>Title<input name="title" maxlength="150" required></label>
     <label>Caption or copy<textarea name="copy" maxlength="8000" rows="4" required></textarea></label>
     <label>Creative notes <span class="date">Optional</span><textarea name="details" maxlength="8000" rows="3"></textarea></label>
