@@ -42,6 +42,8 @@ const profileForm = el('profile-form');
 const profileSteps = [...profileForm.querySelectorAll('[data-profile-step]')];
 const wizard = Boolean(inviteToken && !isMaiaInvite);
 let profileStep = 0;
+const verifiedEmail = el('signup-verified-email');
+const verifiedEmailInput = verifiedEmail.querySelector('input');
 
 function showProfileStep(index, focus = false) {
   profileStep = index;
@@ -58,6 +60,7 @@ function showProfileStep(index, focus = false) {
     el(id).hidden = inactive;
     el(id).querySelector('input').disabled = inactive;
   }
+  verifiedEmail.hidden = !isSignupInvite || index === 0 || !verifiedEmailInput.value;
   profileForm.querySelector('button[type=submit]').hidden = index === 0;
   if (focus) profileSteps[index].querySelector('input,textarea').focus();
 }
@@ -189,6 +192,14 @@ if (billingStep) {
   submit.textContent = isSignupInvite ? 'Create account' : 'Accept invite';
   submit.disabled = false;
   if (wizard) showProfileStep(0);
+  if (isSignupInvite) {
+    request('/api/account/signup-identity', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: inviteToken })
+    }).then(data => {
+      verifiedEmailInput.value = data.email;
+      verifiedEmail.hidden = profileStep === 0;
+    }).catch(error => { status.textContent = error.message; });
+  }
 } else if (isSignup || isForgot) {
   el('account-link-panel').hidden = false;
   el('signup-forgot').hidden = !isSignup;

@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=onboarding-hints">
-<script src="/account.js?v=onboarding-hints" defer></script>
+<script src="/account.js?v=verified-email" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -84,6 +84,7 @@
     <p>SocialForge uses this profile to write campaigns. Use public business information and leave out customer details.</p>
     <p class="wizard-progress" id="profile-progress" role="status" hidden></p>
     <form id="profile-form" class="form-stack">
+      <label id="signup-verified-email" hidden>Verified email<input type="email" readonly autocomplete="username"></label>
       <label id="invite-email-field" hidden>Invited email address<input name="email" type="email" maxlength="254" autocomplete="username" disabled></label>
       <div class="form-stack" id="business-fields">
       <div class="form-stack profile-step" data-profile-step="0">

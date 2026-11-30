@@ -84,6 +84,8 @@ createServer(async (request, response) => {
       return;
     }
 
+    if (url.pathname === '/api/account/signup-identity') return await accounts.signupIdentity(request, response, origin.origin);
+
     const accountAction = accountActions.get(url.pathname);
     if (accountAction) return await accounts.accountLink(request, response, origin.origin, accountAction);
 

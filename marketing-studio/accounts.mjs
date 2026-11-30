@@ -290,6 +290,20 @@ export function createAccounts(store, username, password, localSetup = false, em
     return respond(response, 202, { accepted: true });
   }
 
+  async function signupIdentity(request, response, origin) {
+    if (!store) return respond(response, 503, { error: 'Signup is unavailable.' });
+    if (request.method !== 'POST' || request.headers.origin !== origin) {
+      return respond(response, 403, { error: 'Open SocialForge to use a verification link.' });
+    }
+    let input;
+    try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid verification request.' }); }
+    const token = input?.token;
+    const email = typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token)
+      ? await store.signupEmailForToken(inviteHash(token)) : null;
+    if (!email) return respond(response, 400, { error: 'This verification link has expired or was already used. Start signup again to request a new link.' });
+    return respond(response, 200, { email });
+  }
+
   async function invite(request, response, origin, workspace, redeem) {
     if (!store) return respond(response, 503, { error: 'Invitations need shared storage.' });
     if (request.method !== 'POST' || request.headers.origin !== origin) {
@@ -378,5 +392,5 @@ export function createAccounts(store, username, password, localSetup = false, em
     return respond(response, 201, { workspace: nextWorkspace });
   }
 
-  return { identify, session, business, setup, readProfile, invite, accountLink };
+  return { identify, session, business, setup, readProfile, invite, accountLink, signupIdentity };
 }
