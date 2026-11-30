@@ -303,3 +303,9 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .create-channel-text{display:grid;gap:2px;min-width:0;flex:1}
 .create-channel-text small{color:var(--muted)}
 .create-channel-options input{accent-color:var(--accent);width:18px;height:18px;flex:none}
+
+.create-channel-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding-inline-end:8px;min-width:0}
+.create-channel-row:has(input:checked){border-color:var(--accent);background:var(--soft)}
+.create-channel-options .create-channel-row label{flex:1;min-width:0;border:0;background:transparent}
+.create-channel-connect{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px;padding:6px 9px;flex:none;font-size:.8rem}
+@media(max-width:480px){.create-channel-options .create-channel-row label{gap:7px;padding-inline:8px}.create-channel-connect{min-height:44px}}

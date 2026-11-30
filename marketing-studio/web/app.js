@@ -575,6 +575,9 @@ const createDestinations = el('create-destinations');
 const createChannelOptions = el('create-channel-options');
 let chosenFormats = [];
 let destinationCheck;
+let destinationType;
+let authorizationTab;
+let authorizingProvider;
 
 el('create-formats').innerHTML = Object.entries(postTypes).map(([key, type]) =>
   '<button type="button" class="create-format" data-create-format="' + key + '"><span class="create-format-icon">' +
@@ -583,6 +586,7 @@ el('create-formats').innerHTML = Object.entries(postTypes).map(([key, type]) =>
 
 function showPostTypes() {
   destinationCheck?.abort();
+  destinationType = null;
   createForm.hidden = true;
   createDestinations.hidden = true;
   el('create-formats').hidden = false;
@@ -605,12 +609,55 @@ function showCreateEditor(keys) {
   createForm.elements.title.focus();
 }
 
-async function choosePostType(key) {
+async function connectComposerAccount(provider, button) {
+  const status = el('create-channel-status');
+  const tab = window.open('about:blank', '_blank');
+  if (!tab) {
+    const link = document.createElement('a');
+    link.href = '/connections#connect-' + provider;
+    link.textContent = 'Open Connections';
+    status.replaceChildren('Your browser blocked the authorization tab. ', link);
+    return;
+  }
+  tab.opener = null;
+  tab.document.body.textContent = 'Opening ' + channels[provider][0] + ' authorization…';
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/' + provider + '/start', { method:'POST', signal:AbortSignal.timeout(12000) });
+    const data = await response.json();
+    if (!response.ok || !data.authorize) throw new Error(data.error || 'Could not start authorization.');
+    tab.location.replace(data.authorize);
+    authorizationTab = tab;
+    authorizingProvider = provider;
+    status.textContent = 'Finish connecting in the new tab, then return here.';
+  } catch (error) {
+    tab.close();
+    if (createDestinations.hidden || !button.isConnected) return;
+    status.textContent = error.message;
+    button.disabled = false;
+  }
+}
+
+function refreshComposerConnections() {
+  if (!authorizationTab || !createDialog.open || createDestinations.hidden || !destinationType) return;
+  void choosePostType(destinationType, true);
+}
+window.addEventListener('focus', refreshComposerConnections);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshComposerConnections();
+});
+
+async function choosePostType(key, refresh = false) {
+  const selected = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:checked')].map(input => input.value) : []);
+  const previouslyAvailable = new Set(refresh ? [...createChannelOptions.querySelectorAll('input:enabled')].map(input => input.value) : []);
+  if (!refresh) authorizationTab = null;
+  destinationType = key;
+  destinationCheck?.abort();
   const controller = destinationCheck = new AbortController();
   const options = Object.entries(postTypes[key].destinations);
   el('create-formats').hidden = true;
   createDestinations.hidden = false;
-  createChannelOptions.replaceChildren();
+  if (!refresh) createChannelOptions.replaceChildren();
   const status = el('create-channel-status');
   const next = el('create-channel-next');
   next.disabled = true;
@@ -619,20 +666,28 @@ async function choosePostType(key) {
     try {
       const response = await fetch('/api/' + provider, { cache:'no-store', signal:controller.signal });
       if (!response.ok) throw new Error('Unavailable');
-      const { connection } = await response.json();
+      const { configured, connection } = await response.json();
       const label = connection?.username ? '@' + connection.username : connection?.name;
-      return { provider, format, label, ready: Boolean(connection && !connection.expired && !connection.statusUnknown) };
+      return { provider, format, label, configured, linked: Boolean(connection), ready: Boolean(connection && !connection.expired && !connection.statusUnknown) };
     } catch {
       return { provider, format, label:'Status unavailable', ready:false };
     }
   }));
   if (controller.signal.aborted) return;
+  if (authorizationTab?.closed || accounts.some(account => account.provider === authorizingProvider && account.ready)) {
+    authorizationTab = null;
+    authorizingProvider = null;
+  }
+  createChannelOptions.replaceChildren();
   for (const account of accounts) {
+    const row = document.createElement('div');
+    row.className = 'create-channel-row';
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.value = account.format;
     input.disabled = !account.ready;
+    input.checked = account.ready && (selected.has(account.format) || (refresh && !previouslyAvailable.has(account.format)));
     const platformIcon = document.createElement('span');
     platformIcon.className = 'connection-icon ' + account.provider;
     platformIcon.setAttribute('aria-hidden', 'true');
@@ -646,13 +701,37 @@ async function choosePostType(key) {
       (account.label && !account.ready && account.label !== 'Status unavailable' ? ' · Needs attention' : '');
     text.append(name, detail);
     label.append(platformIcon, text, input);
-    createChannelOptions.append(label);
+    row.append(label);
+    if (!account.ready) {
+      const action = document.createElement(account.configured ? 'button' : 'a');
+      action.className = 'secondary create-channel-connect';
+      const name = channels[account.provider][0];
+      if (account.configured) {
+        action.type = 'button';
+        action.textContent = account.linked ? 'Reconnect' : 'Connect';
+        if (authorizationTab && !authorizationTab.closed && refresh && account.provider === authorizingProvider) {
+          action.disabled = true;
+        }
+        action.addEventListener('click', () => void connectComposerAccount(account.provider, action));
+      } else {
+        action.href = '/connections#connect-' + account.provider;
+        action.target = '_blank';
+        action.rel = 'noopener';
+        action.textContent = 'Manage';
+      }
+      action.setAttribute('aria-label', action.textContent + ' ' + name);
+      row.append(action);
+    }
+    createChannelOptions.append(row);
   }
   const ready = accounts.filter(account => account.ready).length;
-  if (ready === 1) createChannelOptions.querySelector('input:enabled').checked = true;
-  next.disabled = ready !== 1;
+  if (!refresh && ready === 1) createChannelOptions.querySelector('input:enabled').checked = true;
+  next.disabled = !createChannelOptions.querySelector('input:checked');
+  if (authorizationTab?.closed) authorizationTab = null;
   status.replaceChildren();
-  if (!ready) {
+  if (refresh && authorizationTab && !authorizationTab.closed && accounts.some(account => !account.ready && account.configured)) {
+    status.textContent = 'Finish connecting in the new tab, or close it to try again.';
+  } else if (!ready) {
     const link = document.createElement('a');
     link.href = '/connections';
     link.textContent = 'Open Connections';
