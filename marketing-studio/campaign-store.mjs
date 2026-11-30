@@ -42,7 +42,7 @@ function validCampaign(campaign, workspace, profile) {
   if (!campaign || !Array.isArray(campaign.scheduled) ||
       (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
-  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {}, destinations = {}, immediate = {}, instagramStories = {} } = campaign;
+  const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {}, destinations = {}, immediate = {}, instagramStories = {}, draftBriefs = {} } = campaign;
   if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > maxCampaignDrafts ||
       !drafts.every(row => Array.isArray(row) && (row.length === 6 || ((row.length === 8 || (row.length === 9 && row[7] === 'manual' &&
         typeof row[8] === 'string' && jobIdPattern.test(row[8]))) &&
@@ -69,7 +69,8 @@ function validCampaign(campaign, workspace, profile) {
     String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(list) && list.length > 0 &&
     new Set(list).size === list.length && list.includes(drafts[index][1]) &&
     compatibleChannels(list, drafts[index][6]).length === list.length) : !Object.keys(destinations).length);
-  return validMap(instagramStories, id => typeof id === 'string' && drafts?.some(draft => draft[6] === 'story' && draft[8] === id)) && validMap(immediate, value => value === true) && destinationsValid && bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
+  return validMap(draftBriefs, brief => typeof brief === 'string' && brief.length <= 1200) &&
+    validMap(instagramStories, id => typeof id === 'string' && drafts?.some(draft => draft[6] === 'story' && draft[8] === id)) && validMap(immediate, value => value === true) && destinationsValid && bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
     typeof edits === 'object' && Object.entries(edits).every(([index, edit]) =>
       String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(edit) && edit.length === 3 &&
       edit.every(value => typeof value === 'string' && value.length <= 8000));

@@ -1,4 +1,4 @@
-import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=instagram-publishing';
+import { campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=media-draft-brief';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -1037,7 +1037,10 @@ createForm.addEventListener('submit', async event => {
   }
   const indices = additions.map((_, offset) => index + offset);
   const planDates = { ...campaign.planDates };
+  const draftBriefs = { ...campaign.draftBriefs };
+  const brief = el('create-ai-brief').value.trim();
   indices.forEach(draftIndex => {
+    if (brief) draftBriefs[draftIndex] = brief;
     if (planned) planDates[draftIndex] = planned.toISOString();
   });
   const submit = createForm.querySelector('button[type=submit]');
@@ -1046,7 +1049,7 @@ createForm.addEventListener('submit', async event => {
     if (await updateCampaign({
       source, drafts:[...drafts,...additions],
       scheduled: planned ? [...campaign.scheduled,...indices] : campaign.scheduled,
-      planDates, destinations, instagramStories
+      planDates, destinations, instagramStories, draftBriefs
     })) {
       createDialog.close();
       preview(index);
@@ -1525,9 +1528,13 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
   reelPreview.hidden = true;
   reelPreview.removeAttribute('src');
   reelPreview.load();
-  el('generate-images').reset();
-  if (showGenerator && assets[targets[0]][6] === 'carousel') el('generate-images').elements.count.value = '3';
-  el('image-advanced').open = false;
+  imageForm.reset();
+  if (showGenerator && assets[targets[0]][6] === 'carousel') imageForm.elements.count.value = '3';
+  const draft = showGenerator ? assets[targets[0]] : null;
+  const mediaBrief = draft ? (campaign.draftBriefs?.[targets[0]] || draft[4]?.trim() || '') : '';
+  const briefField = imageForm.elements.brief;
+  briefField.value = mediaBrief.slice(0, briefField.maxLength);
+  el('image-advanced').open = Boolean(briefField.value);
   generationLoadError = '';
   el('generation-job-status').textContent = '';
   el('use-generated').hidden = true;
