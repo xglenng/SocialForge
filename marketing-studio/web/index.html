@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=runway-recipe-library">
-<script type="module" src="app.js?v=runway-recipe-library"></script>
+<link rel="stylesheet" href="styles.css?v=dashboard-topic-rows">
+<script type="module" src="app.js?v=dashboard-topic-rows"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -72,11 +72,11 @@
 <div id="overview-dashboard" class="overview-dashboard" hidden>
   <section class="overview-panel" aria-labelledby="next-week-title">
     <div class="overview-heading"><h2 id="next-week-title">Next 7 days</h2><button type="button" class="secondary" data-view="calendar">Open calendar</button></div>
-    <div class="seven-day-board" id="next-week"></div>
+    <div class="seven-day-board" id="next-week" tabindex="0" role="region" aria-labelledby="next-week-title"></div>
   </section>
   <section class="overview-panel" aria-labelledby="ideas-title">
     <div class="overview-heading"><h2 id="ideas-title">Ideas for your business</h2><a href="/account?profile=1">Edit business profile</a></div>
-    <div id="business-ideas" class="idea-grid"></div>
+    <div id="business-ideas" class="idea-rail" tabindex="0" role="region" aria-labelledby="ideas-title"></div>
   </section>
   <section class="overview-panel" aria-labelledby="analytics-title">
     <div class="overview-heading"><h2 id="analytics-title">Campaign analytics</h2><button type="button" class="secondary" id="overview-calendar">Open calendar</button></div>
@@ -86,27 +86,26 @@
   </section>
   <section class="overview-panel" aria-labelledby="templates-title">
     <div class="overview-heading"><h2 id="templates-title">Inspiration library</h2><button type="button" class="secondary" data-view="inspiration">Explore library</button></div>
-    <p>Browse post ideas by what you want to promote or show.</p>
-    <div id="idea-templates" class="idea-grid"></div>
+    <div id="idea-templates"></div>
   </section>
 </div>
 <section class="overview-panel runway-dashboard" id="runway-dashboard" hidden>
   <div class="section-heading"><h3 id="runway-trending-title">Runway Recipes</h3><button class="secondary" type="button" id="browse-runway-recipes">View recipe library</button></div>
-  <div class="runway-recipe-grid" id="runway-trending"></div>
+  <div class="idea-rail" id="runway-trending" tabindex="0" role="region" aria-labelledby="runway-trending-title"></div>
 </section>
 <section class="inspiration-view" id="inspiration-view" hidden aria-labelledby="inspiration-title">
   <button type="button" class="secondary" data-view="overview">← Overview</button>
   <header class="inspiration-intro"><h1 id="inspiration-title">Inspiration library</h1><p>Pick a format, study the creative angle, then make it your own.</p></header>
-  <section class="overview-panel" aria-labelledby="current-ads">
+  <section class="overview-panel ad-examples" aria-labelledby="current-ads">
     <div class="overview-heading"><h2 id="current-ads">Current ad examples</h2></div>
-    <p>Explore high-performing ads on TikTok or search active ads by business or keyword on Meta.</p>
+    <p>Find an ad on TikTok or Meta, then bring its creative angle into a draft.</p>
     <div class="inspiration-sources">
       <a class="secondary" href="https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en" target="_blank" rel="noopener">TikTok Top Ads ↗</a>
       <a class="secondary" href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener">Meta Ad Library ↗</a>
     </div>
     <form id="ad-inspiration-form" class="inspiration-reference">
       <label>Ad reference URL<input name="reference" type="url" maxlength="1000" placeholder="https://…" required></label>
-      <label>What caught your eye?<input name="angle" maxlength="500" placeholder="The opening hook, before-and-after reveal…" required></label>
+      <label>What caught your eye?<input name="angle" maxlength="500" placeholder="Opening hook, product demo…" required></label>
       <label>Draft format<select name="format"><option value="photo">Instagram image</option><option value="carousel">Instagram carousel</option><option value="reel">Instagram Reel</option><option value="facebook">Facebook Page post</option><option value="tiktok">TikTok video</option></select></label>
       <button type="submit" class="primary" id="adapt-ad">Adapt as draft</button>
       <p class="account-status" id="ad-inspiration-status" role="status"></p>

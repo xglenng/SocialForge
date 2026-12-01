@@ -338,6 +338,17 @@ function renderDashboard() {
     details: idea.direction + '\n\n' + context
   }));
   function card(idea, index) {
+    if (idea.format === 'reel') {
+      const recipeId = idea.goal === 'launches' ? 'product_ad' : 'multi_shot_video';
+      const recipe = recipes.find(item => item.id === recipeId);
+      return '<article class="idea-card idea-reel"><div class="idea-copy"><span class="idea-kind">Runway Reel</span><h3>' +
+        safe(idea.title) + '</h3><p>' + safe(idea.hook) + '</p><div class="idea-actions">' +
+        '<a href="https://dev.runwayml.com/recipes/' + recipeId +
+        '" target="_blank" rel="noopener">See Runway examples ↗</a>' +
+        (recipe ? '<button type="button" class="secondary" data-runway-recipe="' + recipeId +
+          '" data-recipe-idea="' + index + '">Use Reel template</button>' : '') +
+        '</div></div></article>';
+    }
     const [preview, description] = idea.preview;
     return '<article class="idea-card"><div class="idea-visual' + (preview.startsWith('maia-') ? ' idea-demo' : '') + '">' +
       '<img src="/idea-previews/' + preview + '.jpg" alt="' + safe(description) + '" loading="lazy" decoding="async">' +
@@ -346,7 +357,19 @@ function renderDashboard() {
       '</p><button type="button" class="secondary" data-idea="' + index + '">Use template</button></div></article>';
   }
   el('business-ideas').innerHTML = dashboardIdeas.slice(0, 3).map(card).join('');
-  el('idea-templates').innerHTML = dashboardIdeas.slice(3, 6).map((idea, index) => card(idea, index + 3)).join('');
+  const featuredTopics = [
+    ['work', 'Demos and behind the scenes'],
+    ['results', 'Before and after'],
+    ['offers', 'Offers and launches', 'launches']
+  ];
+  el('idea-templates').innerHTML = featuredTopics.map(([goal, label, extraGoal]) => {
+    const matches = dashboardIdeas.slice(3).map((idea, index) => ({ idea, index: index + 3 }))
+      .filter(({ idea }) => idea.goal === goal || idea.goal === extraGoal);
+    const titleId = 'topic-' + goal;
+    return '<section class="dashboard-topic"><h3 id="' + titleId + '">' + label +
+      '</h3><div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + titleId + '">' +
+      matches.map(({ idea, index }) => card(idea, index)).join('') + '</div></section>';
+  }).join('');
   if (view === 'inspiration') {
     const format = el('template-format').value;
     const search = el('inspiration-search').value.trim().toLowerCase();
@@ -1715,12 +1738,34 @@ const recipeForm = el('runway-recipe-form');
 let recipes = [];
 let activeRecipe;
 
+const runwayPreviews = {
+  product_ad: {
+    video: 'listing-kit-on-the-model-v1.mp4',
+    poster: 'product-ad-poster-171e8e8c.jpg',
+    label: 'Runway product ad example featuring a leather bag'
+  },
+  multi_shot_video: {
+    video: 'recipes-multi-shot-v1-3b3a51cd.mp4',
+    poster: 'multi-shot-poster-04621716.jpg',
+    label: 'Runway multi-shot example featuring a hiker and a flask'
+  }
+};
+
+function runwayPreview(id) {
+  const example = runwayPreviews[id];
+  if (!example) return '';
+  const base = 'https://d3phaj0sisr2ct.cloudfront.net/devportal/learn/';
+  return '<video class="runway-example" controls playsinline preload="none" src="' + base + example.video +
+    '" poster="' + base + 'images/recipes/' + example.poster + '" aria-label="' + example.label + '"></video>';
+}
+
 function renderRunwayLibrary() {
   el('runway-dashboard').hidden = view !== 'overview' || !recipes.length;
   const sorted = [...recipes].sort((a,b) => b.uses - a.uses);
   el('runway-trending-title').textContent = sorted.some(item => item.uses) ? 'Trending Runway Recipes' : 'Featured Runway Recipes';
   const card = recipe => '<article class="runway-recipe-card"><h3>' + safe(recipe.name) +
-    '</h3><p class="date">' + safe(recipe.description) + '</p><button class="secondary" type="button" data-runway-recipe="' +
+    '</h3>' + runwayPreview(recipe.id) + '<p class="date">' + safe(recipe.description) +
+    '</p><button class="secondary" type="button" data-runway-recipe="' +
     safe(recipe.id) + '">Use recipe · ' + recipe.cost + ' credits</button></article>';
   el('runway-trending').innerHTML = sorted.slice(0,2).map(card).join('');
   el('runway-library-list').innerHTML = sorted.map(card).join('');
@@ -1730,11 +1775,11 @@ async function loadRunwayLibrary() {
   try {
     const data = await mediaRequest('/api/runway-recipes');
     recipes = data.enabled ? data.recipes : [];
-    renderRunwayLibrary();
+    renderDashboard();
   } catch { /* The dashboard can still show other ideas. */ }
 }
 el('browse-runway-recipes').addEventListener('click',() => recipeLibraryDialog.showModal());
-for (const container of [el('runway-dashboard'),el('runway-library-list')]) {
+for (const container of [el('runway-dashboard'), el('runway-library-list'), el('overview-dashboard'), el('inspiration-view')]) {
   container.addEventListener('click',event => {
     const button = event.target.closest('[data-runway-recipe]');
     const recipe = recipes.find(item => item.id === button?.dataset.runwayRecipe);
@@ -1743,7 +1788,8 @@ for (const container of [el('runway-dashboard'),el('runway-library-list')]) {
     el('runway-recipe-title').textContent = recipe.name;
     recipeForm.reset();
     el('runway-recipe-captions').value = '';
-    recipeForm.elements.prompt.value = profile?.offer ? 'Feature ' + profile.offer : '';
+    const idea = dashboardIdeas[button.dataset.recipeIdea];
+    recipeForm.elements.prompt.value = idea ? idea.details : profile?.offer ? 'Feature ' + profile.offer : '';
     el('runway-recipe-reference').required = recipe.reference;
     el('runway-recipe-reference-label').firstChild.textContent = recipe.reference ? 'Product photo' : 'Starting image (optional)';
     recipeForm.querySelector('button').textContent = 'Generate · ' + recipe.cost + ' credits';

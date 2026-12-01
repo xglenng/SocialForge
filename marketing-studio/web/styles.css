@@ -230,12 +230,14 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .inspiration-intro p{color:var(--muted);margin:8px 0 0}
 .inspiration-sources,.inspiration-goals{display:flex;flex-wrap:wrap;gap:8px}
 .inspiration-sources .secondary{display:inline-flex;align-items:center;color:var(--accent);text-decoration:none;font-weight:700}
-.inspiration-reference,.inspiration-filters{display:flex;align-items:end;flex-wrap:wrap;gap:12px;max-width:none}
+.inspiration-filters{display:flex;align-items:end;flex-wrap:wrap;gap:12px;max-width:none}
 .inspiration-reference label,.inspiration-filters label{display:grid;gap:5px;min-width:0;color:var(--ink);font-size:.875rem;font-weight:700}
-.inspiration-reference label{flex:1 1 180px}
+.inspiration-reference{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:12px;max-width:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.inspiration-reference label{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;justify-items:stretch}
+.ad-examples .inspiration-sources .secondary{min-height:44px;padding-inline:10px}
 .inspiration-filters label:first-child{flex:1 1 230px}
 .inspiration-reference :is(input,select),.inspiration-filters :is(input,select){width:100%;min-height:40px;min-width:0;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px;font:inherit;font-size:16px}
-.inspiration-reference .account-status{flex-basis:100%;margin:0}
+.inspiration-reference .account-status{grid-column:1/-1;margin:0}
 .inspiration-reference .account-status:empty{display:none}
 .inspiration-goals{margin:16px 0}
 .inspiration-goals button[aria-pressed=true]{background:var(--accent);color:var(--surface)}
@@ -557,7 +559,10 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   .topbar, .section-heading, .panel-header, .filters { flex-wrap: wrap; }
   .topbar { height: auto; min-height: 65px; padding-block: 8px; }
   .filters { overflow: visible; }
-  .seven-day-board { grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); overflow: visible; }
+  .seven-day-board { grid-template-columns: repeat(7, minmax(132px, 1fr)); scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+  .seven-day-board > * { scroll-snap-align: start; }
+  .inspiration-reference { grid-template-columns: minmax(0, 1fr); }
+  .inspiration-reference > button { width: 100%; }
 
   dialog, #preview:has(.post-preview-layout), #story-reel-dialog {
     position: fixed;
@@ -617,3 +622,13 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 #runway-recipe-progress { width: 100%; height: 12px; accent-color: var(--accent); }
 #runway-recipe-caption-options:not([hidden]) { display: grid; gap: 6px; margin-block: 12px; }
 #runway-recipe-captions { width:100%; font:inherit; }
+
+.idea-rail{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(200px,72%,285px);gap:12px;min-inline-size:0;max-inline-size:100%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding:4px 0 9px;margin-top:8px}
+.idea-rail > *{scroll-snap-align:start;min-inline-size:0}
+.dashboard-topic + .dashboard-topic{margin-top:14px}
+.dashboard-topic > h3{font-size:1rem;margin-top:12px}
+.idea-reel{background:var(--soft)}
+.idea-kind{font-size:.75rem;color:var(--accent);font-weight:700}
+.idea-actions{display:grid;justify-items:start;gap:8px;margin-top:auto}
+.idea-actions a{color:var(--accent);font-size:.85rem}
+.runway-recipe-card .runway-example{aspect-ratio:16/10;background:#121a16}
