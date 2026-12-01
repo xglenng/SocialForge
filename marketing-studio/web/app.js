@@ -833,7 +833,7 @@ const composerAI = el('create-ai-generate');
 const composerAIStatus = el('create-ai-status');
 const composerAIProgress = el('create-ai-progress');
 let composerDraftRequest;
-let composerRecipeMedia;
+let composerMedia;
 let composerDraftRisk = '';
 let composerSaving = false;
 const discardAIDialog = el('discard-ai-draft');
@@ -894,7 +894,7 @@ function showPostTypes() {
 }
 el('create-post').addEventListener('click', () => {
   setComposerDraftRisk('');
-  composerRecipeMedia = null;
+  composerMedia = null;
   createForm.reset();
   composerAIStatus.textContent = '';
   composerAI.closest('details').open = false;
@@ -917,10 +917,7 @@ function showCreateEditor(keys) {
   createForm.hidden = false;
   el('create-plan-date').hidden = chosenFormats[0]?.format === 'reel';
   createForm.elements.when.disabled = el('create-plan-date').hidden;
-  if (composerRecipeMedia && composerRecipeMedia.format === chosenFormats[0]?.format) {
-    if (!createForm.elements.title.value) createForm.elements.title.value = composerRecipeMedia.title;
-    if (!createForm.elements.copy.value) createForm.elements.copy.value = composerRecipeMedia.caption;
-  }
+  renderComposerMedia();
   createForm.elements.title.focus();
 }
 
@@ -1130,10 +1127,33 @@ composerAI.addEventListener('click', async () => {
   }
 });
 
-function openInspiredDraft(format, title, copy, details) {
+function renderComposerMedia() {
+  const section = el('composer-media');
+  const media = composerMedia?.format === chosenFormats[0]?.format ? composerMedia : null;
+  section.hidden = !media;
+  const attachment = el('composer-media-preview');
+  attachment.replaceChildren();
+  if (!media) return;
+  const preview = document.createElement(media.format === 'reel' ? 'video' : 'img');
+  preview.src = media.url || '/api/media/' + encodeURIComponent(media.id);
+  if (media.format === 'reel') {
+    preview.controls = true;
+    preview.playsInline = true;
+    preview.preload = 'metadata';
+  } else preview.alt = media.description;
+  attachment.append(preview);
+}
+el('remove-composer-media').addEventListener('click', () => {
+  composerMedia = null;
+  renderComposerMedia();
+});
+
+function openInspiredDraft(format, title, copy, details, media, chooseDestinations = false) {
   if (el('create-post').disabled) return;
   el('create-post').click();
-  showCreateEditor([format]);
+  composerMedia = media;
+  if (chooseDestinations) void choosePostType(format);
+  else showCreateEditor([format]);
   createForm.elements.title.value = title;
   createForm.elements.copy.value = copy;
   createForm.elements.details.value = details;
@@ -1142,7 +1162,12 @@ for (const container of [el('overview-dashboard'), el('inspiration-view')]) {
   container.addEventListener('click', event => {
     const button = event.target.closest('[data-idea]');
     const idea = button && dashboardIdeas[Number(button.dataset.idea)];
-    if (idea) openInspiredDraft(idea.format, idea.title, idea.copy, idea.details);
+    if (!idea) return;
+    const [preview, description] = idea.preview;
+    const media = idea.format === 'photo' && !preview.startsWith('maia-')
+      ? { format: 'graphic', url: '/idea-previews/' + preview + '.jpg', description }
+      : null;
+    openInspiredDraft(idea.format, idea.title, idea.copy, idea.details, media);
   });
 }
 function refreshInspiration() {
@@ -1233,8 +1258,7 @@ createForm.addEventListener('submit', async event => {
   }
   const indices = additions.map((_, offset) => index + offset);
   const planDates = { ...campaign.planDates };
-  const recipeMedia = composerRecipeMedia?.format === format.format ? composerRecipeMedia : null;
-  const media = recipeMedia ? {...campaign.media,[index]:{format:format.format === 'reel' ? 'reel' : 'photo',ids:[recipeMedia.id],approved:false}} : campaign.media;
+  const draftMedia = composerMedia?.format === format.format ? composerMedia : null;
   const draftBriefs = { ...campaign.draftBriefs };
   const brief = el('create-ai-brief').value.trim();
   indices.forEach(draftIndex => {
@@ -1245,6 +1269,20 @@ createForm.addEventListener('submit', async event => {
   submit.disabled = true;
   composerSaving = true;
   try {
+    if (draftMedia && !draftMedia.id) {
+      status.textContent = 'Saving template image…';
+      const response = await fetch(draftMedia.url);
+      if (!response.ok) throw new Error('Could not load the template image. Try again or remove the media.');
+      const { item } = await mediaRequest('/api/media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/jpeg', 'X-File-Name': encodeURIComponent(title.trim() + '.jpg') },
+        body: await response.blob()
+      });
+      draftMedia.id = item.id;
+    }
+    const media = draftMedia ? {...campaign.media,[index]:{
+      format: format.format === 'reel' ? 'reel' : 'photo', ids: [draftMedia.id], approved: false
+    }} : campaign.media;
     if (await updateCampaign({
       source, drafts:[...drafts,...additions],
       scheduled: planned ? [...campaign.scheduled,...indices] : campaign.scheduled,
@@ -1252,12 +1290,14 @@ createForm.addEventListener('submit', async event => {
     })) {
       setComposerDraftRisk('');
       createDialog.close();
-      preview(index,Boolean(recipeMedia && format.format === 'reel'));
-      if (format.format === 'reel' && !recipeMedia) openStoryReel(index,true);
+      preview(index,Boolean(draftMedia && format.format === 'reel'));
+      if (format.format === 'reel' && !draftMedia) openStoryReel(index,true);
       else if (alsoStory) announce('Saved post and Instagram Story drafts.');
     } else {
       status.textContent = 'Could not save this draft. Try again with the current campaign.';
     }
+  } catch (error) {
+    status.textContent = error.message;
   } finally {
     composerSaving = false;
     submit.disabled = false;
@@ -1792,12 +1832,12 @@ for (const container of [el('runway-dashboard'), el('runway-library-list'), el('
     const button = event.target.closest('[data-runway-recipe]');
     const recipe = recipes.find(item => item.id === button?.dataset.runwayRecipe);
     if (!recipe || recipeDialog.open) return;
-    activeRecipe = {recipe,outputs:[]};
+    const idea = dashboardIdeas[button.dataset.recipeIdea];
+    activeRecipe = {recipe,idea,outputs:[]};
     el('runway-recipe-title').textContent = recipe.name;
     recipeForm.reset();
     el('runway-recipe-captions').value = '';
-    const idea = dashboardIdeas[button.dataset.recipeIdea];
-    recipeForm.elements.prompt.value = idea ? idea.details : profile?.offer ? 'Feature ' + profile.offer : '';
+    recipeForm.elements.prompt.value = (idea?.details || (profile?.offer ? 'Feature ' + profile.offer : '')).slice(0, 1500);
     el('runway-recipe-reference').required = recipe.reference;
     el('runway-recipe-reference-label').firstChild.textContent = recipe.reference ? 'Product photo' : 'Starting image (optional)';
     recipeForm.querySelector('button').textContent = 'Generate · ' + recipe.cost + ' credits';
@@ -1828,7 +1868,7 @@ async function refreshRecipe(state) {
       return '<article class="runway-recipe-card">' + (state.recipe.duration
         ? '<video controls playsinline preload="metadata" src="' + src + '"></video>'
         : '<img alt="' + safe(file.name) + '" src="' + src + '">') +
-        '<button class="secondary" type="button" data-recipe-result="' + safe(file.id) + '">Use in a post</button></article>';
+        '<button class="secondary" type="button" data-recipe-result="' + safe(file.id) + '">Continue</button></article>';
     }).join('');
     if (state.running) state.timer = setTimeout(() => void refreshRecipe(state),6000);
     else if (job) { void loadGenerationUsage(); void loadRunwayLibrary(); }
@@ -1881,9 +1921,10 @@ el('runway-recipe-results').addEventListener('click',async event => {
     if (activeRecipe !== state) return;
     recipeDialog.close();
     if (recipeLibraryDialog.open) recipeLibraryDialog.close();
-    el('create-post').click();
-    composerRecipeMedia = {id,format:state.recipe.duration?'reel':'graphic',title:state.recipe.name,caption:profile?.cta || ''};
-    void choosePostType(state.recipe.duration?'reel':'photo');
+    const idea = state.idea;
+    openInspiredDraft(state.recipe.duration ? 'reel' : 'photo', idea?.title || state.recipe.name,
+      idea?.copy || profile?.cta || '', idea?.details || recipeForm.elements.prompt.value,
+      { id, format: state.recipe.duration ? 'reel' : 'graphic', description: state.recipe.name }, true);
   } catch (error) {
     el('runway-recipe-status').textContent = error.message;
   } finally {

@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=monthly-inspiration">
-<script type="module" src="app.js?v=monthly-inspiration"></script>
+<link rel="stylesheet" href="styles.css?v=template-media">
+<script type="module" src="app.js?v=template-media"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -192,6 +192,10 @@
   </section>
   <form id="create-draft" class="form-stack" hidden>
     <p class="date" id="create-format-label"></p>
+    <section id="composer-media" class="composer-media" aria-label="Draft media" hidden>
+      <div id="composer-media-preview"></div>
+      <button type="button" class="secondary" id="remove-composer-media">Remove media</button>
+    </section>
     <details class="composer-ai">
       <summary>Generate with AI</summary>
       <label for="create-ai-brief">What should this post be about? <span class="date">Optional</span></label>

@@ -632,3 +632,6 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .idea-actions{display:grid;justify-items:start;gap:8px;margin-top:auto}
 .idea-actions a{color:var(--accent);font-size:.85rem}
 .runway-recipe-card .runway-example{aspect-ratio:16/10;background:#121a16}
+
+.composer-media{display:grid;justify-items:start;gap:8px}
+#composer-media-preview :is(img,video){display:block;max-width:100%;max-height:200px;border-radius:8px}
