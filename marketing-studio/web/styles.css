@@ -532,3 +532,13 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .story-reel-footer { position: sticky; bottom: 0; background: var(--surface); padding-block: 10px; border-top: 1px solid var(--line); }
 .story-reel-footer .draft-actions { margin-top: 8px; }
 @media (max-width: 660px) { .story-reel-grid:not([hidden]) { grid-template-columns: 1fr; } }
+
+.story-reel-audio:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.story-reel-audio input { width: 100%; }

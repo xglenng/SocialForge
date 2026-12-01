@@ -6,6 +6,8 @@ import { assembleStoryClips } from './reels.mjs';
 const slots = [0, 1, 2];
 const taskIdPattern = /^[a-f0-9-]{36}$/i;
 const maxClipBytes = 24 * 1024 * 1024;
+const audioFormats = { mp3:'mp3', wav:'wav', m4a:'mov' };
+const maxAudioBytes = 12 * 1024 * 1024;
 const runwayUrl = 'https://api.dev.runwayml.com/v1';
 const syncing = new Map();
 const saving = new Map();
@@ -95,6 +97,24 @@ async function refreshClips(store, workspace, draftKey, clips, key) {
   })));
 }
 
+async function readSoundtrack(request, format) {
+  if (Number(request.headers['content-length']) > maxAudioBytes) {
+    request.resume();
+    return null;
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn:false })) {
+    length += chunk.length;
+    if (length > maxAudioBytes) {
+      request.resume();
+      return null;
+    }
+    chunks.push(chunk);
+  }
+  return { format, bytes:Buffer.concat(chunks,length) };
+}
+
 export async function handleVideoReels(request,response,url,workspace,store,key) {
   const method = request.method;
   const action = url.pathname.split('/')[3] || '';
@@ -110,8 +130,15 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
     return sendMedia(request,response,{bytes,type:'video/mp4'});
   }
   if (method !== 'GET' && method !== 'POST') return respond(response,405,{error:'Method not allowed.'});
+  const audioExtension = method === 'POST' && action === 'save' ? url.searchParams.get('audio') : null;
+  if (audioExtension !== null && !Object.hasOwn(audioFormats,audioExtension)) {
+    return respond(response,415,{error:'Choose MP3, WAV, or M4A audio.'});
+  }
   let input;
-  try { input = method === 'POST' ? await readJson(request) : {}; }
+  try { input = audioExtension !== null ? {
+    index:Number(url.searchParams.get('index') ?? -1), version:Number(url.searchParams.get('version')),
+    draftKey:url.searchParams.get('draftKey')
+  } : method === 'POST' ? await readJson(request) : {}; }
   catch { return respond(response,400,{error:'Invalid Reel request.'}); }
   const index = method === 'GET' ? Number(url.searchParams.get('index') ?? -1) : input?.index;
   const current = await store.readCampaign(workspace);
@@ -168,18 +195,30 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
     if (method === 'POST' && action === 'save') {
       const clips = await store.reelClips(workspace,draftKey,true);
       if (clips.length !== 3 || clips.some(clip => !clip.bytes || clip.attempt)) return respond(response,409,{error:'Wait until all three clips are ready.'});
-      const saveKey = workspace + ':' + clips.map(clip => clip.revision).join(':');
+      const audio = audioExtension === null ? null : await readSoundtrack(request,audioFormats[audioExtension]);
+      if (audioExtension !== null && !audio?.bytes.length) {
+        return respond(response,audio ? 400 : 413,{error:'Choose an audio file up to 12 MB.'});
+      }
+      const saveKey = workspace + ':' + clips.map(clip => clip.revision).join(':') +
+        (audio ? ':' + audio.format + ':' + hash(audio.bytes) : '');
       const digest = hash(saveKey);
       const id = [digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20,32)].join('-');
       if (!saving.has(saveKey)) {
         saving.set(saveKey,(async () => {
           const existing = (await store.listMedia(workspace)).find(item => item.id === id);
           if (existing) return existing;
-          const bytes = await assembleStoryClips(clips);
-          return store.addMedia(workspace,id,{ name:'Reel · ' + title.slice(0,70) + '.mp4',type:'video/mp4',bytes });
+          const bytes = await assembleStoryClips(clips,audio);
+          return store.addMedia(workspace,id,{
+            name:'Reel · ' + title.slice(0,70) + (audio ? ' · With audio' : '') + '.mp4',type:'video/mp4',bytes
+          });
         })().finally(() => saving.delete(saveKey)));
       }
-      const item = await saving.get(saveKey);
+      let item;
+      try { item = await saving.get(saveKey); }
+      catch (error) {
+        if (!audio || typeof error.code !== 'number') throw error;
+        return respond(response,422,{error:'Could not mix this audio. Try a playable MP3, WAV, or M4A file.'});
+      }
       return item ? respond(response,201,{item}) : respond(response,409,{error:'Make room in the Media Library and try saving again.'});
     }
     return respond(response,405,{error:'Method not allowed.'});

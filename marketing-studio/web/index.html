@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=instagram-publish-progress">
-<script type="module" src="app.js?v=instagram-publish-progress"></script>
+<link rel="stylesheet" href="styles.css?v=reel-soundtrack">
+<script type="module" src="app.js?v=reel-soundtrack"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -238,6 +238,11 @@
     <p class="date" id="story-reel-timing" role="status"></p>
     <progress id="story-reel-progress" aria-label="Reel clip generation" hidden></progress>
     <p id="story-reel-status" class="account-status" role="status"></p>
+    <div id="story-reel-audio-options" class="story-reel-audio" hidden>
+      <label for="story-reel-audio"><strong>Audio track</strong> <span class="date">Optional</span></label>
+      <input id="story-reel-audio" type="file" accept=".mp3,.wav,.m4a" aria-describedby="story-reel-audio-help">
+      <p class="date" id="story-reel-audio-help">Upload music or a voiceover up to 12 MB. Audio starts with the first clip and is trimmed to 15 seconds.</p>
+    </div>
     <video id="story-reel-output" controls playsinline preload="metadata" aria-label="Finished Reel preview" hidden></video>
     <footer class="story-reel-footer">
       <p class="date" id="story-reel-credits"></p>

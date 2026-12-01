@@ -128,20 +128,27 @@ export async function handleReels(request, response, url, workspace, store) {
   }
 }
 
-export async function assembleStoryClips(clips) {
+export async function assembleStoryClips(clips, audio) {
   if (!ffmpeg || clips.length !== 3) throw new Error('Three clips are required.');
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
   try {
     const inputs = clips.map((_, slot) => join(directory, slot + '.mp4'));
     await Promise.all(inputs.map((path, slot) => writeFile(path, clips[slot].bytes)));
+    const audioPath = join(directory,'soundtrack');
+    if (audio) await writeFile(audioPath,audio.bytes);
     const output = join(directory, 'reel.mp4');
     const filters = inputs.map((_, slot) =>
       `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=5,trim=duration=5,setpts=PTS-STARTPTS[v${slot}]`);
+    const audioInput = audio ? ['-threads','1','-protocol_whitelist','file','-f',audio.format,'-i',audioPath] : [];
+    const audioOutput = audio
+      ? ['-map','3:a:0','-af','aresample=48000,apad=whole_dur=15,atrim=duration=15','-c:a','aac','-b:a','160k','-ac','2']
+      : ['-an'];
     await run(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-max_alloc', '67108864', '-filter_complex_threads', '1',
       ...inputs.flatMap(path => ['-threads','1','-protocol_whitelist','file','-f','mov','-i',path]),
+      ...audioInput,
       '-filter_complex', [...filters,'[v0][v1][v2]concat=n=3:v=1:a=0[out]'].join(';'),
-      '-map','[out]','-map_metadata','-1','-an','-t','15','-c:v','libx264','-threads','2',
+      '-map','[out]',...audioOutput,'-map_metadata','-1','-t','15','-c:v','libx264','-threads','2',
       '-preset','veryfast','-crf','22','-maxrate','3M','-bufsize','6M','-movflags','+faststart',output
     ], { timeout:65000, maxBuffer:128 * 1024 });
     if ((await stat(output)).size > maxVideoBytes) throw new Error('Reel exceeds the Media Library size limit.');

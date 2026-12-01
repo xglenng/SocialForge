@@ -1577,6 +1577,8 @@ function renderStoryReel(state) {
   generate.hidden = !data?.enabled || data.clips.some(clip => clip.url || clip.error);
   generate.textContent = data ? 'Generate 3 clips · ' + data.cost * 3 + ' credits' : '';
   generate.disabled = locked || (balance !== undefined && balance < data?.cost * 3);
+  el('story-reel-audio-options').hidden = !data;
+  el('story-reel-audio').disabled = Boolean(state.busy || state.stale);
   el('story-reel-save').disabled = locked || !data?.clips.every(clip => clip.url);
   el('story-reel-attach').hidden = !state.item;
   el('story-reel-attach').disabled = locked;
@@ -1654,6 +1656,7 @@ function openStoryReel(index) {
   if (storyReelDialog.open || storageMode !== 'shared') return;
   const state = { index, samples:new Map(), message:'Loading storyboard clips…' };
   storyReel = state;
+  el('story-reel-audio').value = '';
   for (const card of storyReelCards) card.details.open = false;
   renderStoryReel(state);
   storyReelDialog.showModal();
@@ -1670,13 +1673,22 @@ async function storyReelAction(action, slot) {
     renderStoryReel(state);
     return;
   }
+  const audio = action === 'save' ? el('story-reel-audio').files[0] : null;
+  const extension = audio?.name.split('.').at(-1).toLowerCase();
+  if (audio && (!['mp3','wav','m4a'].includes(extension) || !audio.size || audio.size > 12 * 1024 * 1024)) {
+    state.message = 'Choose an MP3, WAV, or M4A audio file up to 12 MB.';
+    renderStoryReel(state);
+    return;
+  }
   state.busy = true;
   state.message = action === 'save' ? 'Assembling your MP4…' : 'Sending clips to Runway…';
   renderStoryReel(state);
   try {
-    const result = await mediaRequest('/api/video-reels/' + action,{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({index:state.index,version:state.data.version,draftKey:state.data.draftKey,slot,prompts})
+    const draft = {index:state.index,version:state.data.version,draftKey:state.data.draftKey};
+    const query = audio ? '?' + new URLSearchParams({...draft,audio:extension}) : '';
+    const result = await mediaRequest('/api/video-reels/' + action + query,{
+      method:'POST',headers:{'Content-Type':audio ? 'application/octet-stream' : 'application/json'},
+      body:audio || JSON.stringify({...draft,slot,prompts})
     });
     if (storyReel !== state) return;
     state.item = result.item;
@@ -1692,6 +1704,12 @@ async function storyReelAction(action, slot) {
 }
 
 el('story-reel-generate').addEventListener('click', () => void storyReelAction('generate',null));
+el('story-reel-audio').addEventListener('change', () => {
+  if (!storyReel) return;
+  storyReel.item = null;
+  storyReel.message = '';
+  renderStoryReel(storyReel);
+});
 el('story-reel-save').addEventListener('click', () => void storyReelAction('save'));
 el('story-reel-check').addEventListener('click', () => {
   if (!storyReel) return;
