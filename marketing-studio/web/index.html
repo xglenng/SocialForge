@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=reel-native-audio">
-<script type="module" src="app.js?v=reel-native-audio"></script>
+<link rel="stylesheet" href="styles.css?v=single-reel-brief">
+<script type="module" src="app.js?v=single-reel-brief"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -209,48 +209,37 @@
 <dialog id="story-reel-dialog" aria-labelledby="story-reel-title">
   <div class="dialog-inner scrollable-dialog">
     <header class="dialog-top scrollable-dialog-header">
-      <div><h2 id="story-reel-title">Create a video Reel</h2><p class="date">Three storyboard clips play in order as one 15-second Reel.</p></div>
+      <div><h2 id="story-reel-title">Create a video Reel</h2><p class="date">15-second Reel with generated sound</p></div>
       <form method="dialog"><button class="secondary" aria-label="Close video creator">×</button></form>
     </header>
-    <div id="story-reel-clips" class="story-reel-grid" hidden>
-      <section class="story-reel-clip">
-        <h3>Opening hook</h3>
-        <video controls playsinline preload="metadata" aria-label="Opening hook preview" hidden></video>
-        <details><summary>Shot direction</summary><textarea rows="4" maxlength="1000" aria-label="Opening hook direction"></textarea></details>
-        <p class="date" role="status"></p>
-        <button class="secondary" type="button" data-story-clip="0" hidden></button>
-      </section>
-      <section class="story-reel-clip">
-        <h3>Main action</h3>
-        <video controls playsinline preload="metadata" aria-label="Main action preview" hidden></video>
-        <details><summary>Shot direction</summary><textarea rows="4" maxlength="1000" aria-label="Main action direction"></textarea></details>
-        <p class="date" role="status"></p>
-        <button class="secondary" type="button" data-story-clip="1" hidden></button>
-      </section>
-      <section class="story-reel-clip">
-        <h3>Closing payoff</h3>
-        <video controls playsinline preload="metadata" aria-label="Closing payoff preview" hidden></video>
-        <details><summary>Shot direction</summary><textarea rows="4" maxlength="1000" aria-label="Closing payoff direction"></textarea></details>
-        <p class="date" role="status"></p>
-        <button class="secondary" type="button" data-story-clip="2" hidden></button>
-      </section>
+    <div id="story-reel-brief" class="story-reel-brief" hidden>
+      <label for="story-reel-prompt"><strong>Video prompt</strong></label>
+      <p class="date" id="story-reel-prompt-help">Tell us what to show, what the speaker should say, and what viewers should do next.</p>
+      <textarea id="story-reel-prompt" rows="5" maxlength="850" aria-describedby="story-reel-prompt-help"></textarea>
+      <div class="story-reel-text">
+        <label>On-screen headline<input id="story-reel-headline" maxlength="64"></label>
+        <label>Call to action<input id="story-reel-cta" maxlength="34"></label>
+      </div>
+    </div>
+    <div id="story-reel-preview" hidden>
+      <video id="story-reel-output" playsinline controls preload="metadata" aria-label="Generated Reel preview"></video>
+      <p class="date">Continue adds your on-screen text to the finished Reel.</p>
+      <button class="secondary" id="story-reel-play" type="button">Play from start</button>
     </div>
     <p class="date" id="story-reel-timing" role="status"></p>
     <progress id="story-reel-progress" aria-label="Reel clip generation" hidden></progress>
     <p id="story-reel-status" class="account-status" role="status"></p>
     <div id="story-reel-audio-options" class="story-reel-audio" hidden>
-      <label for="story-reel-audio"><strong>Audio track</strong> <span class="date">Optional</span></label>
+      <label for="story-reel-audio"><strong>Replace audio</strong> <span class="date">Optional</span></label>
       <input id="story-reel-audio" type="file" accept=".mp3,.wav,.m4a" aria-describedby="story-reel-audio-help">
-      <p class="date" id="story-reel-audio-help">Leave this empty to keep the clips’ original sound. Upload music or a voiceover up to 12 MB to replace that sound.</p>
+      <p class="date" id="story-reel-audio-help">Keeps the generated sound by default. Choose an MP3, WAV, or M4A up to 12 MB to replace it.</p>
     </div>
-    <video id="story-reel-output" controls playsinline preload="metadata" aria-label="Finished Reel preview" hidden></video>
     <footer class="story-reel-footer">
       <p class="date" id="story-reel-credits"></p>
       <div class="draft-actions">
         <button class="secondary" id="story-reel-check" type="button" hidden>Check clips</button>
         <button class="primary" id="story-reel-generate" type="button" hidden></button>
-        <button class="primary" id="story-reel-save" type="button" disabled>Save MP4</button>
-        <button class="secondary" id="story-reel-attach" type="button" hidden>Attach MP4 to draft</button>
+        <button class="primary" id="story-reel-save" type="button" disabled>Continue</button>
       </div>
     </footer>
   </div>

@@ -162,7 +162,7 @@ createServer(async (request, response) => {
       return;
     }
     if (/^\/api\/video-reels(?:\/(?:generate|save|clip))?$/.test(url.pathname)) {
-      return await handleVideoReels(request, response, url, workspace, campaignStore, process.env.RUNWAYML_API_SECRET);
+      return await handleVideoReels(request, response, url, workspace, campaignStore, process.env.RUNWAYML_API_SECRET, profile);
     }
     if (url.pathname === '/api/reels') {
       return await handleReels(request, response, url, workspace, campaignStore);

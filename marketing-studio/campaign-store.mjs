@@ -598,10 +598,9 @@ export async function createCampaignStore(connectionString) {
             WHERE workspace = $1 AND draft_key = $2 AND slot = $3`, [workspace,key,clip.slot]);
           await settleCredits(client,workspace,clip.attempt,0);
         }
-        const { rows } = await client.query(`SELECT slot, attempt, revision FROM socialforge_reel_clips
+        const { rows } = await client.query(`SELECT slot, attempt FROM socialforge_reel_clips
           WHERE workspace = $1 AND draft_key = $2`, [workspace,key]);
         if (rows.some(row => row.attempt)) return { error: 'Wait for the current clips to finish.' };
-        if (slots.length === 3 && rows.some(row => row.revision)) return { error: 'Generate or regenerate individual clips for this Reel.' };
         const attempts = [];
         for (const slot of slots) {
           const id = randomUUID();

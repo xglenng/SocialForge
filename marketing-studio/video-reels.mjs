@@ -13,19 +13,31 @@ const syncing = new Map();
 const saving = new Map();
 const hash = text => createHash('sha256').update(text).digest('hex');
 
-export function storyboardPrompts(title, storyboard) {
-  const scenes = storyboard.trim().split(/\n+/).map(line => line.trim()).filter(Boolean);
-  const beats = scenes.filter(line => /^(?:\d{1,2}[.)]|(?:scene|shot|clip)\s+\d)/i.test(line));
-  const source = beats.length >= 3 ? beats : scenes.flatMap(line => line.split(/(?<=[.!?])\s+/));
-  const roles = ['Opening hook', 'Show the main action or benefit', 'Closing payoff'];
-  return roles.map((role, slot) => {
-    const from = Math.floor(slot * source.length / 3);
-    const to = Math.floor((slot + 1) * source.length / 3);
-    const beat = source.slice(from,to).join(' ') || source[slot % source.length] || title;
-    return ('Five-second vertical social video with continuous subject and camera motion. ' +
-      'Show a single clear action. Maintain a consistent visual style. No lettering or watermarks. ' +
-      'Reel: ' + title.slice(0,120) + '. ' + role + ': ' + beat).slice(0,1000);
-  });
+function reelBrief(title, storyboard, profile) {
+  const brand = profile?.name?.slice(0,48) ?? '';
+  const offer = profile?.offer?.slice(0,160) ||
+    (/socialforge/i.test(brand) ? 'Turns ideas into social posts with captions, visuals, and a publishing plan.' : '');
+  const cta = (profile?.cta || 'Learn more').slice(0,34);
+  const scenes = storyboard.split(/\n/).map(line => line.trim()).filter(line =>
+    /^[-–•]?\s*(?:\d{1,2}[.)]|\d{1,2}(?::\d{2}|\s*[–-])|(?:scene|shot|clip)\s+\d)/i.test(line));
+  const safeScenes = scenes.filter(line => !/screen|dashboard|logo|interface|mockup|website|phone|caption card/i.test(line));
+  const visuals = scenes.length ? safeScenes.join(' ') : /screen|dashboard|logo|interface|mockup|website|phone/i.test(storyboard) ? '' : storyboard;
+  const benefit = offer ? ' Show how it helps: ' + offer : '';
+  return {
+    headline:title.trim().slice(0,64), cta, brand,
+    prompt:('Create a 15-second vertical ad' + (brand ? ' for ' + brand : '') + ' about “' + title.slice(0,90) + '”.' + benefit +
+      (brand ? ' Have the speaker say “' + brand + '” and explain what it does in plain language.' : '') +
+      ' End with a spoken invitation to ' + cta.toLowerCase() + '. ' +
+      (visuals ? 'Visual direction: ' + visuals.replace(/\s+/g,' ').slice(0,430) : 'Show a presenter talking to camera with simple props and a clean background.')).trim().slice(0,850)
+  };
+}
+function runPrompt(prompt, slot) {
+  const beat = ['Hook viewers.', 'Show and explain the product benefit.', 'Give the spoken call to action.'][slot];
+  return 'Five seconds. ' + beat + ' Speak clear English with synced lips. No visible device screens, UI, captions, logos, or lettering. ' + prompt;
+}
+function generationSlots(clips) {
+  const missing = slots.filter(slot => !clips.some(clip => clip.slot === slot && clip.revision));
+  return missing.length ? missing : slots;
 }
 
 async function runway(key, path, input) {
@@ -115,7 +127,7 @@ async function readSoundtrack(request, format) {
   return { format, bytes:Buffer.concat(chunks,length) };
 }
 
-export async function handleVideoReels(request,response,url,workspace,store,key) {
+export async function handleVideoReels(request,response,url,workspace,store,key,profile) {
   const method = request.method;
   const action = url.pathname.split('/')[3] || '';
   if (!store) return respond(response,503,{ error:'Reel storage is unavailable.' });
@@ -137,7 +149,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
   let input;
   try { input = audioExtension !== null ? {
     index:Number(url.searchParams.get('index') ?? -1), version:Number(url.searchParams.get('version')),
-    draftKey:url.searchParams.get('draftKey')
+    draftKey:url.searchParams.get('draftKey'), headline:url.searchParams.get('headline'), cta:url.searchParams.get('cta')
   } : method === 'POST' ? await readJson(request) : {}; }
   catch { return respond(response,400,{error:'Invalid Reel request.'}); }
   const index = method === 'GET' ? Number(url.searchParams.get('index') ?? -1) : input?.index;
@@ -149,7 +161,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
   if (method === 'POST' && input.draftKey !== draftKey) return respond(response,409,{error:'This Reel draft changed. Reopen the video creator.'});
   const edit = current.campaign.edits?.[index];
   const title = edit?.[0] ?? draft[2];
-  const storyboard = edit?.[2] ?? draft[4] ?? '';
+  const brief = reelBrief(title,edit?.[2] ?? draft[4] ?? '',profile);
   try {
     if (method === 'GET' && !action) {
       let clips = await store.reelClips(workspace,draftKey);
@@ -161,7 +173,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
         clips = await store.reelClips(workspace,draftKey);
       }
       return respond(response,200,{
-        enabled:Boolean(key), draftKey, version:current.version, cost:creditCosts.videoClip, prompts:storyboardPrompts(title,storyboard), warning,
+        enabled:Boolean(key), draftKey, version:current.version, generationCost:generationSlots(clips).length * creditCosts.videoClip, ...brief, warning,
         clips: slots.map(slot => {
           const clip = clips.find(row => row.slot === slot);
           const running = Boolean(clip?.attempt && (clip.task || Date.now() - new Date(clip.started_at).getTime() < 60000));
@@ -173,13 +185,11 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
     }
     if (method === 'POST' && action === 'generate') {
       if (!key) return respond(response,503,{error:'Runway is unavailable. Check the server setup.'});
-      const selected = input.slot === null ? slots : slots.includes(input.slot) ? [input.slot] : [];
-      if (!selected.length || !Array.isArray(input.prompts) || !selected.every(slot =>
-        typeof input.prompts[slot] === 'string' && input.prompts[slot].trim() && input.prompts[slot].length <= 1000)) {
-        return respond(response,400,{error:'Provide a shot description for each selected clip.'});
-      }
-      if (input.quotedClipCost !== creditCosts.videoClip) {
-        return respond(response,409,{error:'The clip price changed. Refresh SocialForge to see the current credit cost.'});
+      const prompt = typeof input.prompt === 'string' && input.prompt.trim();
+      if (!prompt || prompt.length > 850) return respond(response,400,{error:'Enter a video prompt up to 850 characters.'});
+      const selected = generationSlots(await store.reelClips(workspace,draftKey));
+      if (input.quotedCost !== selected.length * creditCosts.videoClip) {
+        return respond(response,409,{error:'The generation quote changed. Check the updated credit cost.'});
       }
       const claim = await store.beginReelClips(workspace,draftKey,selected);
       if (claim.error) return respond(response,409,{error:claim.error});
@@ -188,7 +198,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
         let error = null;
         try {
           const result = await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:5,audio:true,
-            promptText:('Generate natural synchronized audio. If a character speaks, sync their lips to the spoken line. ' + input.prompts[slot].trim()).slice(0,1000)});
+            promptText:runPrompt(prompt,slot).slice(0,1000)});
           if (!taskIdPattern.test(result.id ?? '')) throw new Error('Runway did not return a task ID.');
           task = result.id;
         } catch (failure) { error = failure.name === 'Error' ? failure.message : 'Runway did not confirm the request. Try again.'; }
@@ -203,7 +213,11 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
       if (audioExtension !== null && !audio?.bytes.length) {
         return respond(response,audio ? 400 : 413,{error:'Choose an audio file up to 12 MB.'});
       }
-      const saveKey = 'native-audio-v1:' + workspace + ':' + clips.map(clip => clip.revision).join(':') +
+      const overlay = {
+        brand:brief.brand, headline:typeof input.headline === 'string' ? input.headline.trim().slice(0,64) : brief.headline,
+        cta:typeof input.cta === 'string' ? input.cta.trim().slice(0,34) : brief.cta
+      };
+      const saveKey = 'branded-reel-v1:' + workspace + ':' + clips.map(clip => clip.revision).join(':') + ':' + hash(JSON.stringify(overlay)) +
         (audio ? ':' + audio.format + ':' + hash(audio.bytes) : '');
       const digest = hash(saveKey);
       const id = [digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20,32)].join('-');
@@ -211,7 +225,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
         saving.set(saveKey,(async () => {
           const existing = (await store.listMedia(workspace)).find(item => item.id === id);
           if (existing) return existing;
-          const bytes = await assembleStoryClips(clips,audio);
+          const bytes = await assembleStoryClips(clips,audio,overlay);
           return store.addMedia(workspace,id,{
             name:'Reel · ' + title.slice(0,70) + (audio ? ' · With audio' : '') + '.mp4',type:'video/mp4',bytes
           });

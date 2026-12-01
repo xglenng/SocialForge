@@ -1225,9 +1225,7 @@ document.addEventListener('click', async event => {
     el('preview').close();
   } else if (button.id === 'set-immediate') {
     const index = activeAsset;
-    const destination = campaign.instagramStories?.[index] ? 'the post and Story to Instagram'
-      : assets[index][6] === 'story' ? 'this Story to Instagram' : 'this post to Instagram';
-    if (window.confirm('Publish ' + destination + ' now?') && await setImmediateTiming(index) &&
+    if (await setImmediateTiming(index) &&
         el('preview').open && activeAsset === index) {
       await publishInstagramNow(el('post-now'), index);
     }
@@ -1543,10 +1541,6 @@ async function mediaRequest(path, options = {}) {
 }
 
 const storyReelDialog = el('story-reel-dialog');
-const storyReelCards = [...storyReelDialog.querySelectorAll('.story-reel-clip')].map(card => ({
-  video:card.querySelector('video'), prompt:card.querySelector('textarea'),
-  status:card.querySelector('[role=status]'), button:card.querySelector('button'), details:card.querySelector('details')
-}));
 let storyReel;
 
 function storyReelTiming(clips, samples, now) {
@@ -1559,7 +1553,7 @@ function storyReelTiming(clips, samples, now) {
   });
   const ready = clips.filter(clip => clip.url && !clip.running).length;
   const elapsed = Math.max(0, Math.floor((now - Math.min(...active.map(clip => Date.parse(clip.startedAt)))) / 1000));
-  const summary = ready + ' of ' + clips.length + ' clips ready';
+  const summary = ready ? 'Generating video · ' + Math.round(ready / clips.length * 100) + '% of footage ready' : 'Generating video';
   if (estimates.every(seconds => Number.isFinite(seconds) && seconds > 0)) {
     const seconds = Math.max(15, Math.ceil(Math.max(...estimates) / 15) * 15);
     return summary + ' · About ' + (seconds >= 60 ? Math.ceil(seconds / 60) + ' min' : seconds + ' sec') + ' remaining';
@@ -1574,45 +1568,33 @@ function renderStoryReel(state) {
   const balance = generationUsage?.creditsRemaining;
   const locked = state.busy || running || state.stale;
   const generate = el('story-reel-generate');
-  generate.hidden = !data?.enabled || data.clips.some(clip => clip.url || clip.error);
-  generate.textContent = data ? 'Generate 3 clips · ' + data.cost * 3 + ' credits' : '';
-  generate.disabled = locked || (balance !== undefined && balance < data?.cost * 3);
+  const cost = data?.generationCost;
+  const ready = data?.clips.every(clip => clip.url);
+  generate.hidden = !data?.enabled;
+  generate.textContent = (ready ? 'Regenerate clip' : 'Generate clip') + (data ? ' · ' + cost + ' credits' : '');
+  generate.disabled = locked || (balance !== undefined && balance < cost);
+  el('story-reel-brief').hidden = !data;
+  el('story-reel-prompt').disabled = locked;
+  for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio']) el(id).disabled = Boolean(locked);
   el('story-reel-audio-options').hidden = !data;
-  el('story-reel-audio').disabled = Boolean(state.busy || state.stale);
-  el('story-reel-save').disabled = locked || !data?.clips.every(clip => clip.url);
-  el('story-reel-attach').hidden = !state.item;
-  el('story-reel-attach').disabled = locked;
+  el('story-reel-save').disabled = locked || !ready;
   el('story-reel-timing').textContent = data && !state.stale ? storyReelTiming(data.clips, state.samples, state.observedAt) : '';
   el('story-reel-progress').hidden = !state.busy && (!running || state.stale);
   el('story-reel-check').hidden = !state.retry;
   el('story-reel-check').disabled = state.busy;
-  el('story-reel-status').textContent = state.message || data?.warning || '';
-  el('story-reel-credits').textContent = data?.enabled
-    ? data.cost + ' credits per clip or regeneration. Saving is free.' +
-      (balance === undefined ? '' : ' ' + balance + ' credits available.') : '';
+  const failed = data?.clips.find(clip => clip.error);
+  el('story-reel-status').textContent = state.message || data?.warning || failed?.error || '';
+  el('story-reel-credits').textContent = data
+    ? (balance === undefined ? '' : balance + ' credits available. ') + 'Continue saves and attaches the Reel for free.' : '';
   const output = el('story-reel-output');
-  const outputUrl = state.item ? '/api/media/' + state.item.id : '';
-  if (output.getAttribute('src') !== (outputUrl || null)) {
-    if (outputUrl) output.src = outputUrl;
+  const urls = ready ? data.clips.map(clip => clip.url) : [];
+  if (urls.join() !== state.previewUrls?.join()) {
+    state.previewUrls = urls;
+    state.previewIndex = 0;
+    if (urls.length) output.src = urls[0];
     else { output.removeAttribute('src'); output.load(); }
   }
-  output.hidden = !outputUrl;
-  el('story-reel-clips').hidden = !data;
-  if (!data) return;
-  storyReelCards.forEach(({video,button,status,prompt},slot) => {
-    const clip = data.clips[slot];
-    if (video.getAttribute('src') !== clip.url) {
-      if (clip.url) video.src = clip.url;
-      else { video.removeAttribute('src'); video.load(); }
-    }
-    video.hidden = !clip.url;
-    button.hidden = !data.enabled || (!clip.url && !clip.error);
-    button.textContent = (clip.url ? 'Regenerate' : 'Generate') + ' clip · ' + data.cost + ' credits';
-    button.setAttribute('aria-label', (clip.url ? 'Regenerate' : 'Generate') + ' clip ' + (slot + 1) + ' · ' + data.cost + ' credits');
-    button.disabled = locked || (balance !== undefined && balance < data.cost);
-    prompt.disabled = locked;
-    status.textContent = clip.running ? 'Generating clip…' : clip.error || (clip.url ? 'Ready to preview' : '5 seconds');
-  });
+  el('story-reel-preview').hidden = !urls.length;
 }
 
 async function refreshStoryReel(state) {
@@ -1627,7 +1609,11 @@ async function refreshStoryReel(state) {
       renderStoryReel(state);
       return;
     }
-    if (!state.data) storyReelCards.forEach(({prompt},slot) => { prompt.value = data.prompts[slot]; });
+    if (!state.data) {
+      el('story-reel-prompt').value = data.prompt;
+      el('story-reel-headline').value = data.headline;
+      el('story-reel-cta').value = data.cta;
+    }
     state.observedAt = Date.now();
     for (const clip of data.clips) {
       if (clip.running && clip.progress !== null && !state.samples.has(clip.attempt)) {
@@ -1657,19 +1643,20 @@ function openStoryReel(index) {
   const state = { index, samples:new Map(), message:'Loading storyboard clips…' };
   storyReel = state;
   el('story-reel-audio').value = '';
-  for (const card of storyReelCards) card.details.open = false;
+  el('story-reel-output').removeAttribute('src');
+  el('story-reel-output').load();
   renderStoryReel(state);
   storyReelDialog.showModal();
   state.message = '';
   void refreshStoryReel(state);
 }
 
-async function storyReelAction(action, slot) {
+async function storyReelAction(action) {
   const state = storyReel;
   if (!state?.data || state.busy || state.stale || state.data.clips.some(clip => clip.running)) return;
-  const prompts = storyReelCards.map(card => card.prompt.value.trim());
-  if (action === 'generate' && (slot === null ? prompts.some(prompt => !prompt) : !prompts[slot])) {
-    state.message = 'Enter shot direction for each clip you want to generate.';
+  const prompt = el('story-reel-prompt').value.trim();
+  if (action === 'generate' && !prompt) {
+    state.message = 'Describe what the video should show or say.';
     renderStoryReel(state);
     return;
   }
@@ -1681,18 +1668,30 @@ async function storyReelAction(action, slot) {
     return;
   }
   state.busy = true;
-  state.message = action === 'save' ? 'Assembling your MP4…' : 'Sending clips to Runway…';
+  state.message = action === 'save' ? 'Saving and attaching your Reel…' : 'Sending your prompt to Runway…';
   renderStoryReel(state);
   try {
     const draft = {index:state.index,version:state.data.version,draftKey:state.data.draftKey};
-    const query = audio ? '?' + new URLSearchParams({...draft,audio:extension}) : '';
+    const overlay = {headline:el('story-reel-headline').value.trim(),cta:el('story-reel-cta').value.trim()};
+    const query = audio ? '?' + new URLSearchParams({...draft,...overlay,audio:extension}) : '';
     const result = await mediaRequest('/api/video-reels/' + action + query,{
       method:'POST',headers:{'Content-Type':audio ? 'application/octet-stream' : 'application/json'},
-      body:audio || JSON.stringify({...draft,slot,prompts,quotedClipCost:state.data.cost})
+      body:audio || JSON.stringify({...draft,...overlay,prompt,quotedCost:state.data.generationCost})
     });
     if (storyReel !== state) return;
-    state.item = result.item;
-    state.message = result.item ? 'MP4 saved to the Media Library.' : '';
+    state.message = '';
+    if (result.item) {
+      if (state.data.version !== version) {
+        state.message = 'The campaign changed. Your MP4 is in the Media Library.';
+      } else if (await updateCampaign({media:{...campaign.media,[state.index]:{format:'reel',ids:[result.item.id],approved:false}}})) {
+        if (storyReel === state) storyReelDialog.close();
+        if (el('preview').open && activeAsset === state.index) preview(state.index);
+        announce('Reel attached to draft.');
+        return;
+      } else {
+        state.message = 'MP4 saved. Continue to try attaching it again.';
+      }
+    }
   } catch (error) {
     state.message = error.message;
   } finally {
@@ -1703,48 +1702,27 @@ async function storyReelAction(action, slot) {
   }
 }
 
-el('story-reel-generate').addEventListener('click', () => void storyReelAction('generate',null));
-el('story-reel-audio').addEventListener('change', () => {
-  if (!storyReel) return;
-  storyReel.item = null;
-  storyReel.message = '';
-  renderStoryReel(storyReel);
-});
+el('story-reel-generate').addEventListener('click', () => void storyReelAction('generate'));
 el('story-reel-save').addEventListener('click', () => void storyReelAction('save'));
 el('story-reel-check').addEventListener('click', () => {
   if (!storyReel) return;
   storyReel.message = '';
   void refreshStoryReel(storyReel);
 });
-for (const {button} of storyReelCards) {
-  button.addEventListener('click', () => void storyReelAction('generate',Number(button.dataset.storyClip)));
+function playReelPreview(index) {
+  const url = storyReel?.previewUrls?.[index];
+  if (!url) return;
+  storyReel.previewIndex = index;
+  const player = el('story-reel-output');
+  if (player.getAttribute('src') !== url) player.src = url;
+  else player.currentTime = 0;
+  void player.play().catch(() => {});
 }
-el('story-reel-attach').addEventListener('click', async () => {
-  const state = storyReel;
-  if (!state?.item || state.busy || state.stale) return;
-  if (state.data.version !== version) {
-    state.message = 'The campaign changed. Reopen this draft and attach the saved MP4 from the Media Library.';
-    renderStoryReel(state);
-    return;
-  }
-  state.busy = true;
-  renderStoryReel(state);
-  const saved = await updateCampaign({media:{...campaign.media,[state.index]:{format:'reel',ids:[state.item.id],approved:false}}});
-  if (storyReel !== state) return;
-  state.busy = false;
-  if (saved) {
-    storyReelDialog.close();
-    if (el('preview').open && activeAsset === state.index) preview(state.index);
-    announce('Reel attached to draft.');
-  } else {
-    state.message = 'The MP4 is saved. Could not attach it to this draft.';
-    renderStoryReel(state);
-  }
-});
+el('story-reel-play').addEventListener('click', () => playReelPreview(0));
+el('story-reel-output').addEventListener('ended', () => playReelPreview((storyReel?.previewIndex ?? 0) + 1));
 storyReelDialog.addEventListener('close', () => {
   clearTimeout(storyReel?.timer);
   storyReel = null;
-  for (const {video} of storyReelCards) video.pause();
   el('story-reel-output').pause();
 });
 

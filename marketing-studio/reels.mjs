@@ -128,7 +128,7 @@ export async function handleReels(request, response, url, workspace, store) {
   }
 }
 
-export async function assembleStoryClips(clips, audio) {
+export async function assembleStoryClips(clips, audio, overlay) {
   if (!ffmpeg || clips.length !== 3) throw new Error('Three clips are required.');
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
   try {
@@ -159,6 +159,21 @@ export async function assembleStoryClips(clips, audio) {
     } else {
       filters.push('[v0][v1][v2]concat=n=3:v=1:a=0[out]');
     }
+    const overlayInputs = [];
+    let videoOutput = 'out';
+    for (const {text,top,fontSize,width,timing} of [
+      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:190,fontSize:36,width:27,timing:'lt(t,4)'},
+      {text:overlay?.cta,top:950,fontSize:48,width:20,timing:'gte(t,12)'}
+    ]) {
+      if (!text) continue;
+      const path = join(directory,'overlay-' + overlayInputs.length + '.png');
+      await writeFile(path,titleCard(text,{top,fontSize,width}));
+      const inputIndex = 3 + Number(Boolean(audio)) + overlayInputs.length;
+      const next = 'overlay' + overlayInputs.length;
+      filters.push(`[${videoOutput}][${inputIndex}:v]overlay=enable='${timing}'[${next}]`);
+      overlayInputs.push(path);
+      videoOutput = next;
+    }
     const audioInput = audio ? ['-threads','1','-protocol_whitelist','file','-f',audio.format,'-i',audioPath] : [];
     const encodeAudio = ['-c:a','aac','-b:a','160k','-ac','2'];
     const audioOutput = audio
@@ -168,8 +183,9 @@ export async function assembleStoryClips(clips, audio) {
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-max_alloc', '67108864', '-filter_complex_threads', '1',
       ...inputs.flatMap(path => ['-threads','1','-protocol_whitelist','file','-f','mov','-i',path]),
       ...audioInput,
+      ...overlayInputs.flatMap(path => ['-threads','1','-protocol_whitelist','file','-f','image2','-i',path]),
       '-filter_complex', filters.join(';'),
-      '-map','[out]',...audioOutput,'-map_metadata','-1','-t','15','-c:v','libx264','-threads','2',
+      '-map','[' + videoOutput + ']',...audioOutput,'-map_metadata','-1','-t','15','-c:v','libx264','-threads','2',
       '-preset','veryfast','-crf','22','-maxrate','3M','-bufsize','6M','-movflags','+faststart',output
     ], { timeout:65000, maxBuffer:128 * 1024 });
     if ((await stat(output)).size > maxVideoBytes) throw new Error('Reel exceeds the Media Library size limit.');
