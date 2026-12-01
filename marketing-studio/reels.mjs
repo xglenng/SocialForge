@@ -282,7 +282,7 @@ export async function recipeImageJpeg(bytes) {
   if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return bytes;
   const png = bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'));
   const webp = bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP';
-  if (!png && !webp) throw new Error('Runway returned an unsupported image format.');
+  if (!png && !webp) throw new Error('Generation returned an unsupported image format.');
   const directory = await mkdtemp(join(tmpdir(),'socialforge-recipe-image-'));
   try {
     const source = join(directory,png?'image.png':'image.webp');

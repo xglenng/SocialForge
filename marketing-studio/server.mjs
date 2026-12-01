@@ -162,7 +162,7 @@ createServer(async (request, response) => {
       await handleImageGeneration(request, response, url, workspace, campaignStore, OPENAI_API_KEY, profile);
       return;
     }
-    if (url.pathname === '/api/runway-recipes') {
+    if (['/api/creative-recipes', '/api/runway-recipes'].includes(url.pathname)) {
       return await handleRunwayRecipes(request,response,url,workspace,campaignStore,process.env.RUNWAYML_API_SECRET);
     }
     if (/^\/api\/video-reels(?:\/(?:generate|save|clip))?$/.test(url.pathname)) {

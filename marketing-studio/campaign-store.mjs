@@ -613,7 +613,7 @@ export async function createCampaignStore(connectionString) {
       return lockedMedia(workspace, async client => {
         const {rows:[existing]} = await client.query('SELECT id FROM socialforge_recipe_jobs WHERE workspace=$1 AND id=$2',[workspace,id]);
         if (existing) return {};
-        const {rows:stale} = await client.query(`UPDATE socialforge_recipe_jobs SET status='failed',error='The Runway request expired. Try again.'
+        const {rows:stale} = await client.query(`UPDATE socialforge_recipe_jobs SET status='failed',error='The generation request expired. Try again.'
           WHERE workspace=$1 AND status='running' AND created_at < now() - CASE WHEN task IS NULL THEN interval '2 minutes' ELSE interval '23 hours' END
           RETURNING id`,[workspace]);
         for (const row of stale) await settleCredits(client,workspace,row.id,0);
@@ -664,7 +664,7 @@ export async function createCampaignStore(connectionString) {
           WHERE workspace = $1 AND draft_key = $2 AND attempt IS NOT NULL AND task IS NULL
           AND started_at < now() - interval '1 minute'`, [workspace,key]);
         for (const clip of stale) {
-          await client.query(`UPDATE socialforge_reel_clips SET attempt = NULL, error = 'Runway did not confirm the request. Try again.'
+          await client.query(`UPDATE socialforge_reel_clips SET attempt = NULL, error = 'Generation did not confirm the request. Try again.'
             WHERE workspace = $1 AND draft_key = $2 AND slot = $3`, [workspace,key,clip.slot]);
           await settleCredits(client,workspace,clip.attempt,0);
         }

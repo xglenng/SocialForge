@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=template-media">
-<script type="module" src="app.js?v=template-media"></script>
+<link rel="stylesheet" href="styles.css?v=creative-template-photos">
+<script type="module" src="app.js?v=creative-template-photos"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -89,9 +89,9 @@
     <div id="idea-templates"></div>
   </section>
 </div>
-<section class="overview-panel runway-dashboard" id="runway-dashboard" hidden>
-  <div class="section-heading"><h3 id="runway-trending-title">Runway Recipes</h3><button class="secondary" type="button" id="browse-runway-recipes">View recipe library</button></div>
-  <div class="idea-rail" id="runway-trending" tabindex="0" role="region" aria-labelledby="runway-trending-title"></div>
+<section class="overview-panel creative-dashboard" id="creative-dashboard" hidden>
+  <div class="section-heading"><h3 id="creative-trending-title">Creative templates</h3><button class="secondary" type="button" id="browse-creative-recipes">View template library</button></div>
+  <div class="idea-rail" id="creative-trending" tabindex="0" role="region" aria-labelledby="creative-trending-title"></div>
 </section>
 <section class="inspiration-view" id="inspiration-view" hidden aria-labelledby="inspiration-title">
   <button type="button" class="secondary" data-view="overview">← Overview</button>
@@ -240,7 +240,7 @@
       <textarea id="story-reel-prompt" rows="5" maxlength="850" aria-describedby="story-reel-prompt-help"></textarea>
       <label class="generation-reference">Reference image or video <span class="date">Optional</span>
         <input id="story-reel-reference" type="file" accept=".jpg,.jpeg,.png,.mp4,.mov" aria-describedby="story-reel-reference-help">
-        <small class="date" id="story-reel-reference-help">Runway uses the image or the first frame of your video. JPEG or PNG up to 8 MB. MOV and larger MP4 files use a frame extracted on this device.</small>
+        <small class="date" id="story-reel-reference-help">Video generation uses the image or the first frame of your video. JPEG or PNG up to 8 MB. MOV and larger MP4 files use a frame extracted on this device.</small>
       </label>
       <button class="secondary" type="button" id="story-reel-reference-clear" hidden>Remove reference</button>
       <div class="story-reel-text">
@@ -333,32 +333,32 @@
   <div id="media-items"></div>
   <p id="media-status" class="account-status" role="status"></p>
 </div></dialog>
-<dialog id="runway-library-dialog" aria-labelledby="runway-library-title">
+<dialog id="creative-library-dialog" aria-labelledby="creative-library-title">
   <div class="dialog-inner scrollable-dialog">
-    <div class="dialog-top scrollable-dialog-header"><h2 id="runway-library-title">Runway Recipe Library</h2>
+    <div class="dialog-top scrollable-dialog-header"><h2 id="creative-library-title">Creative Template Library</h2>
       <form method="dialog" class="create-close"><button class="secondary" aria-label="Close recipe library">×</button></form>
     </div>
-    <div class="runway-recipe-grid" id="runway-library-list"></div>
+    <div class="creative-recipe-grid" id="creative-library-list"></div>
   </div>
 </dialog>
-<dialog id="runway-recipe-dialog" aria-labelledby="runway-recipe-title">
+<dialog id="creative-recipe-dialog" aria-labelledby="creative-recipe-title">
   <div class="dialog-inner scrollable-dialog">
-    <div class="dialog-top scrollable-dialog-header"><h2 id="runway-recipe-title">Runway Recipe</h2>
-      <form method="dialog" class="create-close"><button class="secondary" aria-label="Close Runway Recipe">×</button></form>
+    <div class="dialog-top scrollable-dialog-header"><h2 id="creative-recipe-title">Creative Template</h2>
+      <form method="dialog" class="create-close"><button class="secondary" aria-label="Close Creative Template">×</button></form>
     </div>
-    <form class="form-stack" id="runway-recipe-form">
+    <form class="form-stack" id="creative-recipe-form">
       <label>Creative brief<textarea name="prompt" rows="3" maxlength="1500" required placeholder="Describe the product, mood, and what the viewer should see."></textarea></label>
-      <label id="runway-recipe-reference-label">Reference image<input id="runway-recipe-reference" type="file" accept=".jpg,.jpeg,.png"></label>
+      <label id="creative-recipe-reference-label">Reference image<input id="creative-recipe-reference" type="file" accept=".jpg,.jpeg,.png"></label>
       <button class="primary" type="submit">Generate</button>
       <a class="credit-link" href="/billing#credits" target="_blank" rel="noopener">Buy credits (opens in a new tab)</a>
     </form>
-    <progress id="runway-recipe-progress" aria-label="Runway recipe generation" hidden></progress>
-    <p class="account-status" id="runway-recipe-status" role="status"></p>
-    <label id="runway-recipe-caption-options" hidden>Timed captions <span class="date">Optional</span>
-      <textarea id="runway-recipe-captions" rows="3" maxlength="1600" placeholder="0-3 | Your exact caption"></textarea>
+    <progress id="creative-recipe-progress" aria-label="Template generation" hidden></progress>
+    <p class="account-status" id="creative-recipe-status" role="status"></p>
+    <label id="creative-recipe-caption-options" hidden>Timed captions <span class="date">Optional</span>
+      <textarea id="creative-recipe-captions" rows="3" maxlength="1600" placeholder="0-3 | Your exact caption"></textarea>
       <small class="date">Enter start-end | text. Captions are added when you use the video.</small>
     </label>
-    <div class="runway-recipe-results" id="runway-recipe-results"></div>
+    <div class="creative-recipe-results" id="creative-recipe-results"></div>
   </div>
 </dialog>
 <dialog id="image-preview" aria-labelledby="image-preview-title"><div class="dialog-inner">

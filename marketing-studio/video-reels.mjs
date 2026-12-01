@@ -52,9 +52,9 @@ export async function runway(key, path, input) {
   });
   if (!response.ok) {
     const error = new Error(response.status === 401 || response.status === 403
-      ? 'Runway rejected the request. Check the API key and project billing.'
-      : response.status === 429 ? 'Runway is busy. Try again shortly.'
-        : 'Runway could not process the request. Check project credits or try again.');
+      ? 'Generation is temporarily unavailable. Try again later.'
+      : response.status === 429 ? 'Generation is busy. Try again shortly.'
+        : 'Generation could not process the request. Try again shortly.');
     throw error;
   }
   return response.json();
@@ -64,10 +64,10 @@ export async function downloadRunwayAsset(output, maxBytes = maxClipBytes) {
   const url = new URL(output);
   if (url.protocol !== 'https:' || url.username || url.password || url.port ||
       !/(?:^|\.)(?:cloudfront\.net|runwayml\.com|runway\.com|amazonaws\.com)$/.test(url.hostname)) {
-    throw new Error('Unexpected Runway output host.');
+    throw new Error('Unexpected generated file host.');
   }
   const response = await fetch(url, { redirect:'error', signal:AbortSignal.timeout(20000) });
-  if (!response.ok || !response.body) throw new Error('Runway clip download failed.');
+  if (!response.ok || !response.body) throw new Error('Generated video download failed.');
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
@@ -76,7 +76,7 @@ export async function downloadRunwayAsset(output, maxBytes = maxClipBytes) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBytes) throw new Error('Runway clip exceeds the size limit.');
+      if (size > maxBytes) throw new Error('Generated video exceeds the size limit.');
       chunks.push(value);
     }
   } finally {
@@ -87,7 +87,7 @@ export async function downloadRunwayAsset(output, maxBytes = maxClipBytes) {
 
 async function downloadClip(output) {
   const bytes = await downloadRunwayAsset(output);
-  if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Runway did not return an MP4.');
+  if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Generation did not return an MP4.');
   return bytes;
 }
 
@@ -97,12 +97,12 @@ async function refreshClips(store, workspace, draftKey, clips, key, clipCosts) {
     if (syncing.has(scopedAttempt)) return [clip.attempt, await syncing.get(scopedAttempt)];
     const work = (async () => {
       if (Date.now() - new Date(clip.started_at).getTime() > 23 * 60 * 60 * 1000) {
-        await store.finishReelClip(workspace,draftKey,clip,null,'Runway did not finish in time. Try again.');
+        await store.finishReelClip(workspace,draftKey,clip,null,'Generation did not finish in time. Try again.');
         return;
       }
       const task = await runway(key, '/tasks/' + clip.task);
       if (['FAILED','CANCELED','CANCELLED'].includes(task.status)) {
-        await store.finishReelClip(workspace,draftKey,clip,null,'Runway could not generate this clip. Try a different prompt.');
+        await store.finishReelClip(workspace,draftKey,clip,null,'Generation could not generate this clip. Try a different prompt.');
       } else if (task.status === 'SUCCEEDED') {
         const bytes = await downloadClip(task.output?.[0]);
         await store.finishReelClip(workspace,draftKey,clip,bytes,null,clipCosts[clip.slot]);
@@ -185,7 +185,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       let progress = new Map();
       if (key && clips.some(clip => clip.task)) {
         try { progress = await refreshClips(store,workspace,draftKey,clips,key,clipCosts); }
-        catch { warning = 'Checking Runway again shortly. Your saved previews are available.'; }
+        catch { warning = 'Checking video generation again shortly. Your saved previews are available.'; }
         clips = await store.reelClips(workspace,draftKey);
       }
       return respond(response,200,{
@@ -194,13 +194,13 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
           const clip = clips.find(row => row.slot === slot);
           const running = Boolean(clip?.attempt && (clip.task || Date.now() - new Date(clip.started_at).getTime() < 60000));
           return { running, attempt:running ? clip.attempt : null, progress:progress.get(clip?.attempt) ?? null,
-            startedAt:running ? clip.started_at : null, error:clip?.error || (clip?.attempt && !running ? 'Runway did not confirm this clip. Try again.' : ''), url:clip?.revision
+            startedAt:running ? clip.started_at : null, error:clip?.error?.replace(/Runway/gi, 'Generation') || (clip?.attempt && !running ? 'Generation did not confirm this clip. Try again.' : ''), url:clip?.revision
             ? '/api/video-reels/clip?draft=' + draftKey + '&slot=' + slot + '&revision=' + clip.revision : null };
         })
       });
     }
     if (method === 'POST' && action === 'generate') {
-      if (!key) return respond(response,503,{error:'Runway is unavailable. Check the server setup.'});
+      if (!key) return respond(response,503,{error:'Generation is unavailable. Check the server setup.'});
       const prompt = typeof input.prompt === 'string' && input.prompt.trim();
       if (!prompt || prompt.length > 850) return respond(response,400,{error:'Enter a video prompt up to 850 characters.'});
       const selected = generationSlots(await store.reelClips(workspace,draftKey),slots);
@@ -228,9 +228,9 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
         try {
           const result = await runway(key,promptImage ? '/image_to_video' : '/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:durations[slot],audio:true,...(promptImage ? {promptImage} : {}),
             promptText:runPrompt(prompt,slot,durations[slot],slots.length).slice(0,1000)});
-          if (!taskIdPattern.test(result.id ?? '')) throw new Error('Runway did not return a task ID.');
+          if (!taskIdPattern.test(result.id ?? '')) throw new Error('Generation did not return a task ID.');
           task = result.id;
-        } catch (failure) { error = failure.name === 'Error' ? failure.message : 'Runway did not confirm the request. Try again.'; }
+        } catch (failure) { error = failure.name === 'Error' ? failure.message : 'Generation did not confirm the request. Try again.'; }
         await store.recordReelTask(workspace,draftKey,slot,id,task,error);
       }));
       return respond(response,202,{});
