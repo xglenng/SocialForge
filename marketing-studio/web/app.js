@@ -500,8 +500,7 @@ function renderCalendar() {
 function preview(index) {
   if (!assets[index]) return;
   activeAsset = index;
-  const [,channel,title,copy,details,destination] = assets[index];
-  const link = (campaign.source?.links ?? studioLinks)[destination];
+  const [,channel,title,copy,details] = assets[index];
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
   const hasStory = Boolean(campaign.instagramStories?.[index]);
@@ -546,7 +545,6 @@ function preview(index) {
         <div class="post-preview-pane" data-pane="media" role="region" aria-label="Media and destinations" tabindex="0">
           ${renderAttachment(index)}
           ${renderDestinations(index)}
-          ${link ? `<a class="post-preview-link" href="${safe(link)}" target="_blank" rel="noopener noreferrer">Open campaign link ↗</a>` : ''}
         </div>
         <section class="post-preview-pane" data-pane="caption" aria-labelledby="preview-caption-title" tabindex="0">
           <h3 id="preview-caption-title">${captionLabel}</h3>

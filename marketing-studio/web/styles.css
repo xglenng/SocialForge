@@ -463,7 +463,6 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .post-preview-pane .attachments-preview img { max-height: 132px; object-fit: contain; }
 .post-preview-pane .attachments-preview video { max-height: 165px; }
 .post-preview-pane .draft-actions button, .post-preview-footer button { min-height: 40px; padding: 6px 9px; font-size: 13px; }
-.post-preview-link { font-size: 13px; }
 .post-preview-layout .post-preview-footer {
   flex: none;
   margin: 0;
