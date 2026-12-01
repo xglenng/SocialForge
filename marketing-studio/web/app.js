@@ -533,6 +533,8 @@ function preview(index, finalReview = false) {
   if (!assets[index]) return;
   activeAsset = index;
   const [,channel,title,copy,details] = assets[index];
+  const imageReview = ['graphic', 'carousel'].includes(assets[index][6]) && postChannels(index).includes('instagram');
+  finalReview ||= imageReview;
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
   const hasStory = Boolean(campaign.instagramStories?.[index]);
@@ -562,7 +564,7 @@ function preview(index, finalReview = false) {
     <div class="post-preview-layout${finalReview ? ' reel-final-review' : ''}">
       <header class="dialog-top scrollable-dialog-header post-preview-header">
         <div>
-          <div class="eyebrow">${finalReview ? 'Review Reel' : safe(channelLabel(index))}</div>
+          <div class="eyebrow">${finalReview && !imageReview ? 'Review Reel' : safe(channelLabel(index))}</div>
           <h2 id="preview-title">${safe(title)}</h2>
           ${finalReview ? '' : `<p class="date">${safe(dateLabel)}${safe(statusLabel(index))}</p>`}
         </div>
@@ -576,7 +578,8 @@ function preview(index, finalReview = false) {
       </fieldset>
       <div class="post-preview-columns${details ? '' : ' without-details'}">
         <div class="post-preview-pane" data-pane="media" role="region" aria-label="Media and destinations" tabindex="0">
-          ${renderAttachment(index, finalReview)}
+          ${renderAttachment(index, finalReview && !imageReview)}
+          ${finalReview && !imageReview ? '<button class="secondary" type="button" id="review-choose-video">Choose video</button>' : ''}
           ${renderDestinations(index)}
         </div>
         <section class="post-preview-pane" data-pane="caption" aria-labelledby="preview-caption-title" tabindex="0">
@@ -590,10 +593,10 @@ function preview(index, finalReview = false) {
       </div>
       <footer class="draft-actions post-preview-footer">
         ${finalReview ? `
-          <button class="secondary" type="button" id="review-add-to-plan">Add to plan</button>
+          <button class="secondary" type="button" id="review-add-to-plan">${icon('calendar')} Add to schedule</button>
           ${canPublish ? (isImmediate(index) ? immediateAction : '<button class="primary" type="button" id="set-immediate">Post immediately</button>')
             : '<button class="primary" type="button" disabled>Post immediately</button>'}
-          ${!canPublish || postChannels(index).length > 1 ? '<p class="date review-publish-note">Direct publishing is available for Instagram. Use Add to plan for other destinations.</p>' : ''}
+          ${!canPublish || postChannels(index).length > 1 ? '<p class="date review-publish-note">Direct publishing is available for Instagram. Use Add to schedule for other destinations.</p>' : ''}
         ` : `
         <button class="secondary" id="edit-asset">Edit draft</button>
         ${campaignDraft ? '' : `<button class="primary" id="approve-asset">${isApproved(index) ? 'Remove copy approval' : 'Approve copy'}</button>`}
@@ -688,7 +691,7 @@ function showReschedule(finalReview = false) {
   const index = activeAsset;
   const current = finalReview && !campaign.planDates?.[index] ? '' : localInputValue(eventTime(assets[index],index));
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  el('preview-content').innerHTML = '<div class="dialog-inner"><h2 id="preview-title">Set plan date</h2>' +
+  el('preview-content').innerHTML = '<div class="dialog-inner"><h2 id="preview-title">' + (finalReview ? 'Add to schedule' : 'Set plan date') + '</h2>' +
     '<p class="date">Times are shown in ' + safe(timezone) + '.</p><form id="reschedule-form" class="form-stack">' +
     (!finalReview && postChannels(index).includes('instagram') ? '<label>When<select name="timing"><option value="scheduled">Choose a date and time</option><option value="immediate">Post immediately</option></select></label>' : '') +
     '<label id="plan-date-field">Date and time<input name="when" type="datetime-local" value="' + current + '" required></label>' +
@@ -704,7 +707,7 @@ function showReschedule(finalReview = false) {
     const immediately = timing?.value === 'immediate';
     form.elements.when.disabled = immediately;
     el('plan-date-field').hidden = immediately;
-    el('save-date').textContent = immediately ? 'Save immediate option' : finalReview ? 'Add to plan' : 'Save plan date';
+    el('save-date').textContent = immediately ? 'Save immediate option' : finalReview ? 'Add to schedule' : 'Save plan date';
   }
   if (timing) {
     timing.value = isImmediate(index) ? 'immediate' : 'scheduled';
@@ -1390,6 +1393,8 @@ document.addEventListener('click', async event => {
     await publishInstagramNow(button, activeAsset);
   } else if (button.id === 'reschedule-asset' || button.id === 'review-add-to-plan') {
     showReschedule(button.id === 'review-add-to-plan');
+  } else if (button.id === 'review-choose-video') {
+    void openMedia([activeAsset], false, false, true);
   } else if (button.id === 'open-library') {
     openMedia([]);
   } else if (button.id === 'approve-selected') {
@@ -2133,6 +2138,9 @@ el('story-reel-length').addEventListener('change', event => {
   renderStoryReel(state);
   void refreshStoryReel(state);
 });
+el('story-reel-choose-video').addEventListener('click', () => {
+  if (storyReel && !storyReel.busy) void openMedia([storyReel.index], false, false, true);
+});
 el('story-reel-manage-media').addEventListener('click', () => {
   if (storyReel && !storyReel.busy) void openMedia([]);
 });
@@ -2209,7 +2217,7 @@ function renderLibrary() {
   updateLibraryControls();
 }
 
-async function openMedia(targets, showGenerator = false, showReel = false) {
+async function openMedia(targets, showGenerator = false, showReel = false, chooseVideo = false) {
   if (storageMode !== 'shared' || busy || mediaDialog.open) return;
   const panel = ++imagePanel;
   mediaTargets = targets;
@@ -2259,7 +2267,9 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
   const format = reelDraft || showReel ? 'reel' : attachment?.format ?? (draft?.[6] === 'carousel' ? 'carousel' : 'photo');
   chosenMedia = attachment?.format === format ? attachment.ids.slice() : [];
   attachForm.elements.format.value = format;
-  el('media-title').textContent = showReel ? 'Build Reel' : showGenerator ? 'Generate media' : targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
+  attachForm.elements.format.disabled = chooseVideo;
+  attachForm.querySelector('button[type=submit]').textContent = chooseVideo ? 'Use selected video' : 'Save attachments';
+  el('media-title').textContent = chooseVideo ? 'Choose a Reel video' : showReel ? 'Build Reel' : showGenerator ? 'Generate media' : targets.length > 1 ? 'Attach media to ' + targets.length + ' items' : targets.length ? 'Attach media' : 'Media library';
   attachForm.hidden = !targets.length;
   el('upload-media').reset();
   el('media-status').textContent = 'Loading media library…';
@@ -2588,6 +2598,8 @@ attachForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (libraryBusy || busy) return;
   const format = attachForm.elements.format.value;
+  const chooseVideo = attachForm.elements.format.disabled;
+  const reelState = chooseVideo && storyReelDialog.open ? storyReel : null;
   if (!chosenMedia.length || (format === 'carousel' && chosenMedia.length < 2)) {
     el('media-status').textContent = format === 'carousel' ? 'Select at least two images.' : 'Select one file.';
     return;
@@ -2600,9 +2612,10 @@ attachForm.addEventListener('submit', async event => {
     if (await updateCampaign({ media })) {
       selectedItems.clear();
       mediaDialog.close();
-      if (el('preview').open) preview(activeAsset);
+      if (reelState && storyReel === reelState) storyReelDialog.close();
+      if (el('preview').open) preview(activeAsset, chooseVideo);
       render();
-      announce('Attachments saved for media review.');
+      announce(chooseVideo ? 'Video attached to Reel.' : 'Attachments saved for media review.');
     } else {
       el('media-status').textContent = 'Attachments were not saved. Close the library and check the current campaign.';
     }
