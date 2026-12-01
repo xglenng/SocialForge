@@ -276,6 +276,13 @@ export async function createCampaignStore(connectionString) {
       container_id text, publish_requested boolean NOT NULL DEFAULT false, published boolean NOT NULL DEFAULT false,
       media_id text, lease_until timestamptz, PRIMARY KEY (workspace, draft_key)
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_recipe_jobs (
+      id uuid PRIMARY KEY, workspace text NOT NULL, recipe text NOT NULL, cost integer NOT NULL,
+      task text, status text NOT NULL DEFAULT 'running', error text, outputs jsonb NOT NULL DEFAULT '[]',
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    await client.query(`CREATE INDEX IF NOT EXISTS socialforge_recipe_jobs_workspace_idx
+      ON socialforge_recipe_jobs (workspace, recipe, created_at DESC)`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_monthly_credit_overrides (
       workspace text PRIMARY KEY,
       allowance integer NOT NULL CHECK (allowance >= 0)
@@ -585,6 +592,62 @@ export async function createCampaignStore(connectionString) {
 
   return {
     setCreditPlanResolver(resolve) { resolveCreditPlan = resolve; },
+    async recipeTrends() {
+      const {rows} = await pool.query(`SELECT recipe,count(*)::integer AS uses FROM socialforge_recipe_jobs
+        WHERE status='completed' AND created_at > now() - interval '30 days' GROUP BY recipe`);
+      return Object.fromEntries(rows.map(({recipe,uses}) => [recipe,uses]));
+    },
+    async recipeJob(workspace,id,recipe) {
+      const {rows:[row]} = await pool.query(`SELECT id,recipe,task,status,error,outputs,created_at FROM socialforge_recipe_jobs
+        WHERE workspace=$1 AND ($2::uuid IS NULL OR id=$2) AND ($3::text IS NULL OR recipe=$3)
+        ORDER BY created_at DESC LIMIT 1`, [workspace,id,recipe]);
+      if (row?.outputs.length) {
+        const {rows} = await pool.query('SELECT id FROM socialforge_media WHERE workspace=$1 AND id=ANY($2::uuid[])',
+          [workspace,row.outputs.map(file=>file.id)]);
+        const ids = new Set(rows.map(file=>file.id));
+        row.outputs = row.outputs.filter(file=>ids.has(file.id));
+      }
+      return row;
+    },
+    async startRecipe(workspace,id,recipe,cost,outputCount) {
+      return lockedMedia(workspace, async client => {
+        const {rows:[existing]} = await client.query('SELECT id FROM socialforge_recipe_jobs WHERE workspace=$1 AND id=$2',[workspace,id]);
+        if (existing) return {};
+        const {rows:stale} = await client.query(`UPDATE socialforge_recipe_jobs SET status='failed',error='The Runway request expired. Try again.'
+          WHERE workspace=$1 AND status='running' AND created_at < now() - CASE WHEN task IS NULL THEN interval '2 minutes' ELSE interval '23 hours' END
+          RETURNING id`,[workspace]);
+        for (const row of stale) await settleCredits(client,workspace,row.id,0);
+        const active = await client.query("SELECT 1 FROM socialforge_recipe_jobs WHERE workspace=$1 AND status='running' LIMIT 1",[workspace]);
+        if (active.rowCount) return {error:'A recipe is already generating. Reopen it to check progress.'};
+        const usage = await mediaUsage(client,workspace);
+        if (usage.count + outputCount > 30 || usage.size >= 96 * 1024 * 1024) return {error:'Make room in the Media Library for the recipe’s outputs.'};
+        if (!await reserveCredits(client,workspace,id,cost,'24 hours')) return {error:'You need ' + cost + ' credits to generate this recipe.'};
+        await client.query('INSERT INTO socialforge_recipe_jobs (id,workspace,recipe,cost) VALUES ($1,$2,$3,$4)',[id,workspace,recipe,cost]);
+        return {started:true};
+      });
+    },
+    async recordRecipeTask(workspace,id,task) {
+      await pool.query("UPDATE socialforge_recipe_jobs SET task=$3 WHERE workspace=$1 AND id=$2 AND status='running'",[workspace,id,task]);
+    },
+    async finishRecipe(workspace,id,items,error) {
+      return lockedMedia(workspace,async client => {
+        const {rows:[job]} = await client.query("SELECT cost FROM socialforge_recipe_jobs WHERE workspace=$1 AND id=$2 AND status='running' FOR UPDATE",[workspace,id]);
+        if (!job) return;
+        const outputs = [];
+        if (!error) {
+          const usage = await mediaUsage(client,workspace);
+          if (usage.count + items.length > 30 || usage.size + items.reduce((n,item)=>n+item.bytes.length,0) > 96 * 1024 * 1024) {
+            return false;
+          } else {
+            for (const item of items) outputs.push(await insertMedia(client,workspace,randomUUID(),item));
+          }
+        }
+        await client.query('UPDATE socialforge_recipe_jobs SET status=$3,error=$4,outputs=$5::jsonb WHERE workspace=$1 AND id=$2',
+          [workspace,id,error?'failed':'completed',error,JSON.stringify(outputs)]);
+        await settleCredits(client,workspace,id,error?0:job.cost);
+        return true;
+      });
+    },
     async reelClips(workspace, key, withBytes = false) {
       const { rows } = await pool.query(`SELECT slot, attempt, task, started_at, error, revision${withBytes ? ', bytes' : ''}
         FROM socialforge_reel_clips WHERE workspace = $1 AND draft_key = $2 ORDER BY slot`, [workspace,key]);

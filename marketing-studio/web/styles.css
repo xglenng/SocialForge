@@ -609,3 +609,11 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   .reel-final-review .review-publish-note { text-align: start; }
   #create-dialog .create-formats { grid-template-columns: minmax(0,1fr); }
 }
+
+.runway-dashboard { margin-block: 16px; }
+.runway-recipe-grid, .runway-recipe-results { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)); gap: 10px; }
+.runway-recipe-card { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap:anywhere; }
+.runway-recipe-card :is(video,img) { width: 100%; max-height: 340px; object-fit: contain; border-radius: 8px; }
+#runway-recipe-progress { width: 100%; height: 12px; accent-color: var(--accent); }
+#runway-recipe-caption-options:not([hidden]) { display: grid; gap: 6px; margin-block: 12px; }
+#runway-recipe-captions { width:100%; font:inherit; }

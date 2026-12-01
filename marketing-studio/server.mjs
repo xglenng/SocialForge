@@ -11,6 +11,7 @@ import { createTikTok } from './tiktok.mjs';
 import { createFacebook } from './facebook.mjs';
 import { createInstagram } from './instagram.mjs';
 import { instagramMediaPath, instagramPublishPath } from './instagram-publishing.mjs';
+import { handleRunwayRecipes } from './runway-recipes.mjs';
 import { handleVideoReels } from './video-reels.mjs';
 import { handleReels } from './reels.mjs';
 import { handleMedia } from './media.mjs';
@@ -160,6 +161,9 @@ createServer(async (request, response) => {
     if (/^\/api\/image-generation(?:\/[^/]+)?$/.test(url.pathname)) {
       await handleImageGeneration(request, response, url, workspace, campaignStore, OPENAI_API_KEY, profile);
       return;
+    }
+    if (url.pathname === '/api/runway-recipes') {
+      return await handleRunwayRecipes(request,response,url,workspace,campaignStore,process.env.RUNWAYML_API_SECRET);
     }
     if (/^\/api\/video-reels(?:\/(?:generate|save|clip))?$/.test(url.pathname)) {
       return await handleVideoReels(request, response, url, workspace, campaignStore, process.env.RUNWAYML_API_SECRET, profile);

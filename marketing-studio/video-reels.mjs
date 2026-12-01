@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 import { sendMedia } from './media.mjs';
-import { assembleStoryClips, readReferenceFrame, readReferenceRequest, referenceFrame, storyReelSegments } from './reels.mjs';
+import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceFrame, readReferenceRequest, referenceFrame, storyReelSegments } from './reels.mjs';
 
 const legacySlots = [0, 1, 2];
 const reelCosts = Object.fromEntries(Object.keys(storyReelSegments).map(seconds =>
@@ -35,14 +35,14 @@ function reelBrief(title, storyboard, profile) {
 }
 function runPrompt(prompt, slot, duration, count) {
   const beat = ['Hook viewers.', 'Show and explain the product benefit.', 'Give the spoken call to action.'][slot];
-  return duration + ' seconds. ' + (count === 3 ? beat : count === 2 && slot === 0 ? 'Open with the hook and introduce the main benefit.' : 'Show the benefit and close with a call to action.') + ' Speak clear English with synced lips. No visible device screens, UI, captions, logos, or lettering. ' + prompt;
+  return duration + ' seconds. ' + (count === 3 ? beat : count === 2 && slot === 0 ? 'Open with the hook and introduce the main benefit.' : 'Show the benefit and close with a call to action.') + ' Speak clear English with synced lips. ' + cleanVideoDirection + ' ' + prompt;
 }
 function generationSlots(clips, slots) {
   const missing = slots.filter(slot => !clips.some(clip => clip.slot === slot && clip.revision));
   return missing.length ? missing : slots;
 }
 
-async function runway(key, path, input) {
+export async function runway(key, path, input) {
   const response = await fetch(runwayUrl + path, {
     method: input ? 'POST' : 'GET',
     headers: { Authorization: 'Bearer ' + key, 'X-Runway-Version': '2024-11-06', 'Content-Type': 'application/json' },
@@ -60,7 +60,7 @@ async function runway(key, path, input) {
   return response.json();
 }
 
-async function downloadClip(output) {
+export async function downloadRunwayAsset(output, maxBytes = maxClipBytes) {
   const url = new URL(output);
   if (url.protocol !== 'https:' || url.username || url.password || url.port ||
       !/(?:^|\.)(?:cloudfront\.net|runwayml\.com|runway\.com|amazonaws\.com)$/.test(url.hostname)) {
@@ -76,13 +76,17 @@ async function downloadClip(output) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxClipBytes) throw new Error('Runway clip exceeds the size limit.');
+      if (size > maxBytes) throw new Error('Runway clip exceeds the size limit.');
       chunks.push(value);
     }
   } finally {
     await reader.cancel().catch(() => {});
   }
-  const bytes = Buffer.concat(chunks,size);
+  return Buffer.concat(chunks,size);
+}
+
+async function downloadClip(output) {
+  const bytes = await downloadRunwayAsset(output);
   if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Runway did not return an MP4.');
   return bytes;
 }
@@ -151,7 +155,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
   let input;
   try { input = audioExtension !== null ? {
     index:Number(url.searchParams.get('index') ?? -1), version:Number(url.searchParams.get('version')),
-    draftKey:url.searchParams.get('draftKey'), headline:url.searchParams.get('headline'), cta:url.searchParams.get('cta'), seconds:Number(url.searchParams.get('seconds') ?? 15)
+    draftKey:url.searchParams.get('draftKey'), headline:url.searchParams.get('headline'), cta:url.searchParams.get('cta'), captions:url.searchParams.get('captions'), seconds:Number(url.searchParams.get('seconds') ?? 15)
   } : method === 'POST' ? await (action === 'generate' ? readReferenceRequest(request) : readJson(request)) : {}; }
   catch {
     console.warn('Reel request rejected before generation', {stage:'read-request',action});
@@ -238,8 +242,11 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       if (audioExtension !== null && !audio?.bytes.length) {
         return respond(response,audio ? 400 : 413,{error:'Choose an audio file up to 12 MB.'});
       }
+      let captions;
+      try { captions = parseVideoCaptions(input.captions,seconds); }
+      catch (error) { return respond(response,400,{error:error.message}); }
       const overlay = {
-        brand:brief.brand, headline:typeof input.headline === 'string' ? input.headline.trim().slice(0,64) : brief.headline,
+        captions, brand:brief.brand, headline:typeof input.headline === 'string' ? input.headline.trim().slice(0,64) : brief.headline,
         cta:typeof input.cta === 'string' ? input.cta.trim().slice(0,34) : brief.cta
       };
       const saveKey = 'branded-reel-v1:' + workspace + ':' + clips.map(clip => clip.revision).join(':') + ':' + hash(JSON.stringify(overlay)) +

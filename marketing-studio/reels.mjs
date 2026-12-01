@@ -128,12 +128,29 @@ export async function handleReels(request, response, url, workspace, store) {
   }
 }
 
+export const cleanVideoDirection = 'Use plain backdrops and unmarked props. Keep screens, signs, posters, labels, logos, lettering, subtitles, and typography out of frame. Text will be added in editing.';
+
+export function parseVideoCaptions(value, seconds) {
+  if (value == null || value === '') return [];
+  if (typeof value !== 'string' || value.length > 1600) throw new Error('Keep your captions under 1,600 characters.');
+  const cues = [];
+  for (const line of value.trim().split(/\n/)) {
+    if (!line.trim()) continue;
+    const match = /^\s*(\d+(?:\.\d{1,2})?)\s*-\s*(\d+(?:\.\d{1,2})?)\s*\|\s*(.{1,75})$/.exec(line.trim());
+    const start = Number(match?.[1]), end = Number(match?.[2]);
+    if (!match || end <= start || end > seconds || start < (cues.at(-1)?.end ?? 0) || cues.length >= 12) {
+      throw new Error('Use up to 12 captions in time order, like 0-3 | Your caption. Keep each line under 76 characters and within the Reel length.');
+    }
+    cues.push({start,end,text:match[3]});
+  }
+  return cues;
+}
+
 export const storyReelSegments = {
   5:[5], 7:[7], 10:[10], 15:[5,5,5], 20:[10,10], 25:[12,13], 30:[15,15]
 };
 
-export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
-  const durations = storyReelSegments[seconds];
+export async function assembleStoryClips(clips, audio, overlay, seconds = 15, durations = storyReelSegments[seconds]) {
   if (!ffmpeg || !durations || clips.length !== durations.length) throw new Error('The Reel footage is incomplete.');
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
   try {
@@ -168,7 +185,9 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
     let videoOutput = 'out';
     for (const {text,top,fontSize,width,timing} of [
       {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
-      {text:overlay?.cta,top:950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(3,seconds / 2)})`}
+      {text:overlay?.cta,top:950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(3,seconds / 2)})`},
+      ...(overlay?.captions ?? []).map(({text,start,end}) =>
+        ({text,top:760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {
       if (!text) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');
@@ -256,4 +275,21 @@ export async function referenceFrame(item, portrait = false) {
   } finally {
     await rm(directory,{recursive:true,force:true});
   }
+}
+
+
+export async function recipeImageJpeg(bytes) {
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return bytes;
+  const png = bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'));
+  const webp = bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP';
+  if (!png && !webp) throw new Error('Runway returned an unsupported image format.');
+  const directory = await mkdtemp(join(tmpdir(),'socialforge-recipe-image-'));
+  try {
+    const source = join(directory,png?'image.png':'image.webp');
+    const output = join(directory,'image.jpg');
+    await writeFile(source,bytes);
+    await run(ffmpeg,['-v','error','-nostdin','-max_alloc','67108864','-threads','1','-protocol_whitelist','file',
+      '-f','image2','-i',source,'-frames:v','1','-c:v','mjpeg','-threads','1','-q:v','3','-update','1',output],{timeout:10000});
+    return await readFile(output);
+  } finally { await rm(directory,{recursive:true,force:true}); }
 }

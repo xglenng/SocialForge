@@ -307,6 +307,7 @@ let dashboardIdeas = [];
 
 function renderDashboard() {
   el('overview-dashboard').hidden = view !== 'overview';
+  renderRunwayLibrary();
   el('inspiration-view').hidden = view !== 'inspiration';
   el('campaign-section').hidden = view === 'inspiration';
   if (!['overview', 'inspiration'].includes(view)) return;
@@ -801,6 +802,7 @@ const composerAI = el('create-ai-generate');
 const composerAIStatus = el('create-ai-status');
 const composerAIProgress = el('create-ai-progress');
 let composerDraftRequest;
+let composerRecipeMedia;
 let composerDraftRisk = '';
 let composerSaving = false;
 const discardAIDialog = el('discard-ai-draft');
@@ -861,6 +863,7 @@ function showPostTypes() {
 }
 el('create-post').addEventListener('click', () => {
   setComposerDraftRisk('');
+  composerRecipeMedia = null;
   createForm.reset();
   composerAIStatus.textContent = '';
   composerAI.closest('details').open = false;
@@ -883,6 +886,10 @@ function showCreateEditor(keys) {
   createForm.hidden = false;
   el('create-plan-date').hidden = chosenFormats[0]?.format === 'reel';
   createForm.elements.when.disabled = el('create-plan-date').hidden;
+  if (composerRecipeMedia && composerRecipeMedia.format === chosenFormats[0]?.format) {
+    if (!createForm.elements.title.value) createForm.elements.title.value = composerRecipeMedia.title;
+    if (!createForm.elements.copy.value) createForm.elements.copy.value = composerRecipeMedia.caption;
+  }
   createForm.elements.title.focus();
 }
 
@@ -1195,6 +1202,8 @@ createForm.addEventListener('submit', async event => {
   }
   const indices = additions.map((_, offset) => index + offset);
   const planDates = { ...campaign.planDates };
+  const recipeMedia = composerRecipeMedia?.format === format.format ? composerRecipeMedia : null;
+  const media = recipeMedia ? {...campaign.media,[index]:{format:format.format === 'reel' ? 'reel' : 'photo',ids:[recipeMedia.id],approved:false}} : campaign.media;
   const draftBriefs = { ...campaign.draftBriefs };
   const brief = el('create-ai-brief').value.trim();
   indices.forEach(draftIndex => {
@@ -1208,12 +1217,12 @@ createForm.addEventListener('submit', async event => {
     if (await updateCampaign({
       source, drafts:[...drafts,...additions],
       scheduled: planned ? [...campaign.scheduled,...indices] : campaign.scheduled,
-      planDates, destinations, instagramStories, draftBriefs
+      planDates, destinations, instagramStories, draftBriefs, media
     })) {
       setComposerDraftRisk('');
       createDialog.close();
-      preview(index);
-      if (format.format === 'reel') openStoryReel(index,true);
+      preview(index,Boolean(recipeMedia && format.format === 'reel'));
+      if (format.format === 'reel' && !recipeMedia) openStoryReel(index,true);
       else if (alsoStory) announce('Saved post and Instagram Story drafts.');
     } else {
       status.textContent = 'Could not save this draft. Try again with the current campaign.';
@@ -1700,6 +1709,141 @@ async function generationRequest(input, data) {
   return {body:form};
 }
 
+const recipeLibraryDialog = el('runway-library-dialog');
+const recipeDialog = el('runway-recipe-dialog');
+const recipeForm = el('runway-recipe-form');
+let recipes = [];
+let activeRecipe;
+
+function renderRunwayLibrary() {
+  el('runway-dashboard').hidden = view !== 'overview' || !recipes.length;
+  const sorted = [...recipes].sort((a,b) => b.uses - a.uses);
+  el('runway-trending-title').textContent = sorted.some(item => item.uses) ? 'Trending Runway Recipes' : 'Featured Runway Recipes';
+  const card = recipe => '<article class="runway-recipe-card"><h3>' + safe(recipe.name) +
+    '</h3><p class="date">' + safe(recipe.description) + '</p><button class="secondary" type="button" data-runway-recipe="' +
+    safe(recipe.id) + '">Use recipe · ' + recipe.cost + ' credits</button></article>';
+  el('runway-trending').innerHTML = sorted.slice(0,2).map(card).join('');
+  el('runway-library-list').innerHTML = sorted.map(card).join('');
+}
+
+async function loadRunwayLibrary() {
+  try {
+    const data = await mediaRequest('/api/runway-recipes');
+    recipes = data.enabled ? data.recipes : [];
+    renderRunwayLibrary();
+  } catch { /* The dashboard can still show other ideas. */ }
+}
+el('browse-runway-recipes').addEventListener('click',() => recipeLibraryDialog.showModal());
+for (const container of [el('runway-dashboard'),el('runway-library-list')]) {
+  container.addEventListener('click',event => {
+    const button = event.target.closest('[data-runway-recipe]');
+    const recipe = recipes.find(item => item.id === button?.dataset.runwayRecipe);
+    if (!recipe || recipeDialog.open) return;
+    activeRecipe = {recipe,outputs:[]};
+    el('runway-recipe-title').textContent = recipe.name;
+    recipeForm.reset();
+    el('runway-recipe-captions').value = '';
+    recipeForm.elements.prompt.value = profile?.offer ? 'Feature ' + profile.offer : '';
+    el('runway-recipe-reference').required = recipe.reference;
+    el('runway-recipe-reference-label').firstChild.textContent = recipe.reference ? 'Product photo' : 'Starting image (optional)';
+    recipeForm.querySelector('button').textContent = 'Generate · ' + recipe.cost + ' credits';
+    el('runway-recipe-status').textContent = '';
+    el('runway-recipe-results').replaceChildren();
+    el('runway-recipe-caption-options').hidden = true;
+    recipeDialog.showModal();
+    void refreshRecipe(activeRecipe);
+  });
+}
+
+function recipePath(state, action = '') {
+  return '/api/runway-recipes?recipe=' + encodeURIComponent(state.recipe.id) + (action ? '&action=' + action : '');
+}
+async function refreshRecipe(state) {
+  clearTimeout(state.timer);
+  try {
+    const {job,warning} = await mediaRequest(recipePath(state));
+    if (activeRecipe !== state) return;
+    state.running = job?.status === 'running';
+    state.outputs = job?.outputs ?? [];
+    el('runway-recipe-progress').hidden = !state.running;
+    recipeForm.querySelector('button').disabled = state.running;
+    el('runway-recipe-status').textContent = state.error || warning || job?.error || (state.running ? 'Generating with Runway…' : '');
+    el('runway-recipe-caption-options').hidden = !state.recipe.duration || !state.outputs.length;
+    el('runway-recipe-results').innerHTML = state.outputs.map(file => {
+      const src = '/api/media/' + safe(file.id);
+      return '<article class="runway-recipe-card">' + (state.recipe.duration
+        ? '<video controls playsinline preload="metadata" src="' + src + '"></video>'
+        : '<img alt="' + safe(file.name) + '" src="' + src + '">') +
+        '<button class="secondary" type="button" data-recipe-result="' + safe(file.id) + '">Use in a post</button></article>';
+    }).join('');
+    if (state.running) state.timer = setTimeout(() => void refreshRecipe(state),6000);
+    else if (job) { void loadGenerationUsage(); void loadRunwayLibrary(); }
+  } catch (error) {
+    if (activeRecipe !== state) return;
+    el('runway-recipe-status').textContent = error.message;
+    if (state.running) state.timer = setTimeout(() => void refreshRecipe(state),8000);
+    else recipeForm.querySelector('button').disabled = false;
+  }
+}
+
+recipeForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  const state = activeRecipe;
+  if (!state || state.busy || state.running) return;
+  state.busy = true;
+  state.error = '';
+  recipeForm.querySelector('button').disabled = true;
+  el('runway-recipe-progress').hidden = false;
+  el('runway-recipe-status').textContent = 'Sending your brief to Runway…';
+  try {
+    const options = await generationRequest(el('runway-recipe-reference'),{
+      requestId:crypto.randomUUID(),prompt:recipeForm.elements.prompt.value.trim(),quotedCost:state.recipe.cost
+    });
+    if (activeRecipe !== state) return;
+    await mediaRequest(recipePath(state),{method:'POST',...options});
+  } catch (error) { state.error = error.message; }
+  finally {
+    state.busy = false;
+    if (activeRecipe === state) await refreshRecipe(state);
+  }
+});
+el('runway-recipe-results').addEventListener('click',async event => {
+  const button = event.target.closest('[data-recipe-result]');
+  const state = activeRecipe;
+  if (!button || !state || state.busy || state.running || el('create-post').disabled) return;
+  state.busy = true;
+  button.disabled = true;
+  try {
+    let id = button.dataset.recipeResult;
+    const captions = el('runway-recipe-captions').value.trim();
+    if (state.recipe.duration && captions) {
+      el('runway-recipe-progress').hidden = false;
+      el('runway-recipe-status').textContent = 'Adding your captions…';
+      const {item} = await mediaRequest(recipePath(state,'caption'),{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mediaId:id,captions})
+      });
+      id = item.id;
+    }
+    if (activeRecipe !== state) return;
+    recipeDialog.close();
+    if (recipeLibraryDialog.open) recipeLibraryDialog.close();
+    el('create-post').click();
+    composerRecipeMedia = {id,format:state.recipe.duration?'reel':'graphic',title:state.recipe.name,caption:profile?.cta || ''};
+    void choosePostType(state.recipe.duration?'reel':'photo');
+  } catch (error) {
+    el('runway-recipe-status').textContent = error.message;
+  } finally {
+    state.busy = false;
+    button.disabled = false;
+    el('runway-recipe-progress').hidden = true;
+  }
+});
+recipeDialog.addEventListener('close',() => {
+  clearTimeout(activeRecipe?.timer);
+  activeRecipe = null;
+});
+void loadRunwayLibrary();
+
 const storyReelDialog = el('story-reel-dialog');
 let storyReel;
 
@@ -1747,7 +1891,7 @@ function renderStoryReel(state) {
   el('story-reel-buy-credits').hidden = !data?.enabled;
   el('story-reel-brief').hidden = !data;
   el('story-reel-prompt').disabled = locked;
-  for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio','story-reel-reference']) el(id).disabled = Boolean(locked);
+  for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio','story-reel-reference','story-reel-captions']) el(id).disabled = Boolean(locked);
   updateReferenceClear('story-reel-reference');
   el('story-reel-audio-options').hidden = !data;
   el('story-reel-save').disabled = locked || !ready || libraryFull;
@@ -1824,6 +1968,7 @@ function openStoryReel(index, finalReview = false) {
   el('story-reel-length').value = '5';
   el('story-reel-audio').value = '';
   el('story-reel-reference').value = '';
+  el('story-reel-captions').value = '';
   el('story-reel-output').removeAttribute('src');
   el('story-reel-output').load();
   renderStoryReel(state);
@@ -1854,7 +1999,7 @@ async function storyReelAction(action) {
   renderStoryReel(state);
   try {
     const draft = {index:state.index,version:state.data.version,draftKey:state.data.draftKey,seconds:state.seconds};
-    const overlay = {headline:el('story-reel-headline').value.trim(),cta:el('story-reel-cta').value.trim()};
+    const overlay = {headline:el('story-reel-headline').value.trim(),cta:el('story-reel-cta').value.trim(),captions:el('story-reel-captions').value.trim()};
     const query = audio ? '?' + new URLSearchParams({...draft,...overlay,audio:extension}) : '';
     const data = {...draft,...overlay,prompt,quotedCost:state.data.generationCost};
     const options = audio ? {headers:{'Content-Type':'application/octet-stream'},body:audio}

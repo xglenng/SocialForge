@@ -1,0 +1,132 @@
+import { createHash } from 'node:crypto';
+import { respond } from './campaign-store.mjs';
+import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
+import { downloadRunwayAsset, runway } from './video-reels.mjs';
+
+const recipes = [
+  {id:'product_ad',name:'Product Ad Reel',description:'Turn a product photo into a short vertical promo.',cost:236,duration:5,reference:true,outputs:1},
+  {id:'multi_shot_video',name:'Multi-Shot Reel',description:'Turn one story prompt into a vertical video with multiple scenes.',cost:130,duration:10,reference:false,outputs:1},
+  {id:'product_campaign_image',name:'Product Campaign Image',description:'Create four campaign images from a product photo.',cost:144,reference:true,outputs:4}
+];
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const checking = new Map();
+function recipeInput(recipe,prompt,image) {
+  if (recipe.id === 'product_campaign_image') return {version:'2026-06',prompt,image};
+  const brief = cleanVideoDirection + ' Use clear English for spoken dialogue. ' + prompt;
+  const options = {duration:recipe.duration,ratio:'720:1280',audio:true};
+  return recipe.id === 'product_ad'
+    ? {...options,version:'2026-07',productImages:[image],userConcept:brief}
+    : {...options,version:'2026-06',mode:'auto',prompt:brief,...(image ? {firstFrame:image} : {})};
+}
+
+async function checkRecipe(store,key,workspace,recipe,job) {
+  if (job.status !== 'running') return;
+  if (Date.now() - new Date(job.created_at).getTime() > (job.task ? 23 * 3600000 : 120000)) {
+    await store.finishRecipe(workspace,job.id,[],'The Runway request expired. Try again.');
+    return;
+  }
+  if (!job.task || !key) return;
+  const token = workspace + ':' + job.id;
+  if (!checking.has(token)) checking.set(token,(async () => {
+    const task = await runway(key,'/tasks/' + job.task);
+    if (['FAILED','CANCELED','CANCELLED'].includes(task.status)) {
+      await store.finishRecipe(workspace,job.id,[],'Runway could not finish this recipe. Try a different brief or reference.');
+      return;
+    }
+    if (task.status !== 'SUCCEEDED') return;
+    if (!Array.isArray(task.output) || task.output.length < recipe.outputs) {
+      await store.finishRecipe(workspace,job.id,[],'Runway returned fewer assets than expected.');
+      return;
+    }
+    const items = [];
+    for (const [index,url] of task.output.slice(0,recipe.outputs).entries()) {
+      let bytes = await downloadRunwayAsset(url,recipe.duration ? 24 * 1024 * 1024 : 12 * 1024 * 1024);
+      const type = recipe.duration ? 'video/mp4' : 'image/jpeg';
+      if (recipe.duration) {
+        if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Runway returned an invalid MP4.');
+      } else {
+        bytes = await recipeImageJpeg(bytes);
+        if (bytes.length > 8 * 1024 * 1024) throw new Error('The generated image exceeds 8 MB.');
+      }
+      items.push({bytes,type,name:recipe.name + (recipe.outputs > 1 ? ' · ' + (index + 1) : '') + (recipe.duration ? '.mp4' : '.jpg')});
+    }
+    if (await store.finishRecipe(workspace,job.id,items,null) === false) {
+      return 'Recipe finished. Make room in the Media Library to save the results.';
+    }
+  })().finally(()=>checking.delete(token)));
+  return checking.get(token);
+}
+
+export async function handleRunwayRecipes(request,response,url,workspace,store,key) {
+  if (!store) return respond(response,503,{error:'Recipe storage is unavailable.'});
+  const recipe = recipes.find(item => item.id === url.searchParams.get('recipe'));
+  if (request.method === 'GET' && !url.searchParams.has('recipe')) {
+    const trends = await store.recipeTrends();
+    return respond(response,200,{enabled:Boolean(key),recipes:recipes.map(item=>({...item,uses:trends[item.id] ?? 0}))});
+  }
+  if (!recipe) return respond(response,404,{error:'Choose a Runway recipe.'});
+  if (request.method === 'POST' && request.headers.origin !== url.origin) return respond(response,403,{error:'Open SocialForge to run a recipe.'});
+  if (request.method !== 'GET' && request.method !== 'POST') return respond(response,405,{error:'Method not allowed.'});
+  try {
+    if (request.method === 'GET') {
+      const job = await store.recipeJob(workspace,null,recipe.id);
+      let warning;
+      if (job?.status === 'running') {
+        try { warning = await checkRecipe(store,key,workspace,recipe,job); }
+        catch { warning = 'Still checking Runway. Try again if this persists.'; }
+      }
+      const current = job?.status === 'running' ? await store.recipeJob(workspace,job.id,recipe.id) : job;
+      return respond(response,200,{job:current ? {status:current.status,error:current.error,outputs:current.outputs} : null,warning});
+    }
+    let input;
+    try { input = await readReferenceRequest(request); }
+    catch { return respond(response,400,{error:'Could not read the recipe brief or reference.'}); }
+    if (url.searchParams.get('action') === 'caption') {
+      if (!recipe.duration || !uuid.test(input?.mediaId ?? '')) return respond(response,400,{error:'Choose a generated recipe video.'});
+      const job = await store.recipeJob(workspace,null,recipe.id);
+      if (!job?.outputs.some(item=>item.id===input.mediaId)) return respond(response,404,{error:'Recipe video not found.'});
+      const file = await store.readMedia(workspace,input.mediaId);
+      if (!file) return respond(response,404,{error:'Recipe video not found.'});
+      let captions;
+      try { captions = parseVideoCaptions(input.captions,recipe.duration); }
+      catch (error) { return respond(response,400,{error:error.message}); }
+      if (!captions.length) return respond(response,200,{item:job.outputs.find(item=>item.id===input.mediaId)});
+      const hash = createHash('sha256').update(JSON.stringify([workspace,input.mediaId,captions])).digest('hex');
+      const id = [hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
+      const existing = (await store.listMedia(workspace)).find(item=>item.id===id);
+      if (existing) return respond(response,200,{item:existing});
+      const bytes = await assembleStoryClips([file],null,{captions},recipe.duration,[recipe.duration]);
+      const item = await store.addMedia(workspace,id,{type:'video/mp4',name:recipe.name + ' · Captioned.mp4',bytes});
+      return item ? respond(response,201,{item}) : respond(response,409,{error:'Make room in the Media Library for the captioned video.'});
+    }
+    if (!key) return respond(response,503,{error:'Runway is unavailable.'});
+    if (!uuid.test(input?.requestId ?? '') || typeof input.prompt !== 'string' || !input.prompt.trim() ||
+        input.prompt.length > 1500 || input.quotedCost !== recipe.cost) {
+      return respond(response,400,{error:'Enter a short brief and check the recipe price.'});
+    }
+    let image;
+    if (Buffer.isBuffer(input.reference?.bytes)) {
+      try {
+        const bytes = await referenceFrame(input.reference,true);
+        image = {uri:'data:image/jpeg;base64,' + bytes.toString('base64')};
+      } catch (error) { return respond(response,422,{error:error.message}); }
+    }
+    if (recipe.reference && !image) return respond(response,400,{error:'Add a product photo to use this recipe.'});
+    const claim = await store.startRecipe(workspace,input.requestId,recipe.id,recipe.cost,recipe.outputs);
+    if (claim.error) return respond(response,409,{error:claim.error});
+    if (claim.started) {
+      try {
+        const task = await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
+        if (!uuid.test(task.id ?? '')) throw new Error('Runway did not confirm the recipe task.');
+        await store.recordRecipeTask(workspace,input.requestId,task.id);
+      } catch (error) {
+        await store.finishRecipe(workspace,input.requestId,[],error.message);
+        return respond(response,502,{error:'Runway could not start this recipe. SocialForge credits were released.'});
+      }
+    }
+    return respond(response,202,{});
+  } catch (error) {
+    console.warn('Runway recipe request failed:',error.code ?? error.name);
+    return respond(response,502,{error:'Could not complete this recipe request. Try again.'});
+  }
+}
