@@ -276,6 +276,10 @@ export async function createCampaignStore(connectionString) {
       container_id text, publish_requested boolean NOT NULL DEFAULT false, published boolean NOT NULL DEFAULT false,
       media_id text, lease_until timestamptz, PRIMARY KEY (workspace, draft_key)
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_monthly_credit_overrides (
+      workspace text PRIMARY KEY,
+      allowance integer NOT NULL CHECK (allowance >= 0)
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_credit_wallets (
       workspace text PRIMARY KEY, balance integer NOT NULL DEFAULT 0 CHECK (balance >= 0)
     )`);
@@ -332,6 +336,9 @@ export async function createCampaignStore(connectionString) {
 
   let resolveCreditPlan = async () => 'starter';
   async function monthlyAllowance(client, workspace) {
+    const { rows: [override] } = await client.query(
+      'SELECT allowance FROM socialforge_monthly_credit_overrides WHERE workspace = $1', [workspace]);
+    if (override) return override.allowance;
     if (!workspace.startsWith('biz-')) return creditPlans.starter;
     const { rows: [account] } = await client.query(
       'SELECT billing_subscription_id FROM socialforge_business_accounts WHERE workspace = $1', [workspace]);
