@@ -551,27 +551,40 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .generation-reference { display: grid; gap: 6px; min-width: 0; }
 .generation-reference input, .story-reel-audio input { width: 100%; max-width: 100%; min-width: 0; }
 @media (max-width: 800px) {
-  html:has(#preview[open], #story-reel-dialog[open]) { overflow: hidden; }
-  #preview:has(.post-preview-layout), #story-reel-dialog {
+  html, body { max-inline-size: 100%; overflow-x: clip; overscroll-behavior-x: none; }
+  html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
+  .shell, main, .sidebar, .topbar, .content-panel, .overview-panel, .section-heading > * { min-inline-size: 0; }
+  .topbar, .section-heading, .panel-header, .filters { flex-wrap: wrap; }
+  .topbar { height: auto; min-height: 65px; padding-block: 8px; }
+  .filters { overflow: visible; }
+  .seven-day-board { grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); overflow: visible; }
+
+  dialog, #preview:has(.post-preview-layout), #story-reel-dialog {
     position: fixed;
-    inset-inline: 8px;
-    width: auto;
-    max-width: calc(100vw - 16px);
-    margin-inline: auto;
-    overscroll-behavior-x: none;
+    inset: 0;
+    margin: auto;
+    inline-size: calc(100% - 16px);
+    max-inline-size: calc(100% - 16px);
+    block-size: auto;
+    max-block-size: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border-radius: 16px;
   }
-  #story-reel-dialog { inset-block: 0; overflow: hidden auto; }
-  #story-reel-dialog .dialog-inner, #preview-content, .post-preview-layout, .post-preview-columns,
-  .post-preview-header > div, .post-preview-switch, .story-reel-brief > *,
-  .story-reel-text > *, .story-reel-audio { min-width: 0; max-width: 100%; }
-  .post-preview-pane { overflow: hidden auto; }
-  .post-preview-switch { max-width: calc(100% - 24px); }
-  .post-preview-switch label, .post-preview-layout .draft-actions > *, .story-reel-footer .draft-actions > * {
-    min-width: 0;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-  #story-reel-dialog .scrollable-dialog-header { flex-wrap: nowrap; }
-  #story-reel-dialog .scrollable-dialog-header > div { min-width: 0; overflow-wrap: anywhere; }
+  dialog > .dialog-inner { padding-inline: 16px; }
+  dialog .scrollable-dialog-header { position: static; margin-inline: -16px; padding-inline: 16px; }
+  dialog .story-reel-footer { position: static; }
+  dialog :is(.dialog-inner, form, fieldset, textarea, select, input, video, .draft-actions > *) { min-inline-size: 0; max-inline-size: 100%; }
+  dialog :is(input:not([type=radio],[type=checkbox]), select, textarea) { font-size: 16px; }
+  dialog textarea { field-sizing: content; min-block-size: 6rem; resize: none; }
+  dialog :is(p, h2, h3, a, label, button) { overflow-wrap: anywhere; }
+  #preview-content, .post-preview-layout, .post-preview-columns, .post-preview-header > div, .story-reel-brief > *,
+  .story-reel-text > *, .story-reel-audio { min-inline-size: 0; max-inline-size: 100%; }
+  .post-preview-layout { display: block; max-height: none; }
+  .post-preview-pane { overflow: visible; }
+  .post-preview-switch { min-inline-size: 0; max-inline-size: calc(100% - 24px); }
+  .post-now-feedback { grid-template-rows: 8px minmax(3em,auto); }
+  #post-now-status { overflow: visible; }
+  #story-reel-dialog .scrollable-dialog-header > div { min-inline-size: 0; }
   #story-reel-dialog .scrollable-dialog-header form { flex: none; }
 }
