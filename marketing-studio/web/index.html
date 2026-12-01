@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=reel-length-options">
-<script type="module" src="app.js?v=reel-length-options"></script>
+<link rel="stylesheet" href="styles.css?v=ai-draft-close-warning">
+<script type="module" src="app.js?v=ai-draft-close-warning"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -194,6 +194,7 @@
       <label for="create-ai-brief">What should this post be about? <span class="date">Optional</span></label>
       <textarea id="create-ai-brief" rows="3" maxlength="1200" placeholder="Example: Show how a studio can collect a deposit before booking."></textarea>
       <button type="button" class="secondary" id="create-ai-generate">Generate draft · 5 credits</button>
+      <p class="date">Save the draft before closing. Completed AI writing uses credits even if you discard the result.</p>
       <a class="credit-link" href="/billing#credits">View credits or buy more</a>
       <p id="create-ai-status" class="date" role="status"></p>
     </details>
@@ -201,10 +202,20 @@
     <label>Caption or copy<textarea name="copy" maxlength="8000" rows="4" required></textarea></label>
     <label>Creative notes <span class="date">Optional</span><textarea name="details" maxlength="8000" rows="3"></textarea></label>
     <label>Plan date and time <span class="date">Optional</span><input name="when" type="datetime-local"></label>
-    <div class="draft-actions"><button class="primary" type="submit">Create draft</button><button type="button" class="secondary" id="change-create-format">Change type or channels</button></div>
+    <div class="draft-actions"><button class="primary" type="submit">Save draft</button><button type="button" class="secondary" id="change-create-format">Change type or channels</button></div>
     <p id="create-status" class="account-status" role="status"></p>
   </form>
 </div></dialog>
+<dialog id="discard-ai-draft" aria-labelledby="discard-ai-draft-title" aria-describedby="discard-ai-draft-message">
+  <div class="dialog-inner">
+    <h2 id="discard-ai-draft-title">Close without saving?</h2>
+    <p id="discard-ai-draft-message"></p>
+    <div class="draft-actions">
+      <button class="primary" type="button" id="keep-ai-draft" autofocus>Keep editing</button>
+      <button class="secondary" type="button" id="confirm-discard-ai-draft">Discard draft</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="preview"><div id="preview-content"></div></dialog>
 <dialog id="story-reel-dialog" aria-labelledby="story-reel-title">
   <div class="dialog-inner scrollable-dialog">

@@ -789,6 +789,38 @@ const postTypes = {
 const composerAI = el('create-ai-generate');
 const composerAIStatus = el('create-ai-status');
 let composerDraftRequest;
+let composerDraftRisk = '';
+let composerSaving = false;
+const discardAIDialog = el('discard-ai-draft');
+
+function warnBeforeLeavingComposer(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+function setComposerDraftRisk(risk) {
+  composerDraftRisk = risk;
+  if (risk) window.addEventListener('beforeunload',warnBeforeLeavingComposer);
+  else window.removeEventListener('beforeunload',warnBeforeLeavingComposer);
+}
+function requestComposerClose(event) {
+  event.preventDefault();
+  if (composerSaving || discardAIDialog.open) return;
+  if (!composerDraftRisk) {
+    createDialog.close();
+    return;
+  }
+  el('discard-ai-draft-message').textContent = composerDraftRisk === 'charged'
+    ? 'This AI draft is unsaved. Closing discards it and the credits already used stay spent.'
+    : 'Closing discards this draft. If AI writing finishes, the credits may still be used.';
+  discardAIDialog.showModal();
+}
+createDialog.querySelector('.create-close').addEventListener('submit',requestComposerClose);
+createDialog.addEventListener('cancel',requestComposerClose);
+el('keep-ai-draft').addEventListener('click', () => discardAIDialog.close());
+el('confirm-discard-ai-draft').addEventListener('click', () => {
+  discardAIDialog.close();
+  createDialog.close();
+});
 const createDestinations = el('create-destinations');
 const createChannelOptions = el('create-channel-options');
 let chosenFormats = [];
@@ -815,6 +847,7 @@ function showPostTypes() {
   el('create-formats').hidden = false;
 }
 el('create-post').addEventListener('click', () => {
+  setComposerDraftRisk('');
   createForm.reset();
   composerAIStatus.textContent = '';
   composerAI.closest('details').open = false;
@@ -824,6 +857,7 @@ el('create-post').addEventListener('click', () => {
   createDialog.showModal();
 });
 createDialog.addEventListener('close', () => {
+  setComposerDraftRisk('');
   destinationCheck?.abort();
   composerDraftRequest?.abort();
 });
@@ -1005,8 +1039,10 @@ el('create-channel-next').addEventListener('click', () => {
 });
 
 composerAI.addEventListener('click', async () => {
-  if (composerAI.disabled || !chosenFormats.length) return;
+  if (composerAI.disabled || composerSaving || !chosenFormats.length) return;
+  const previousRisk = composerDraftRisk;
   const controller = composerDraftRequest = new AbortController();
+  setComposerDraftRisk(previousRisk || 'pending');
   const fields = ['title','copy','details'];
   const existing = Object.fromEntries(fields.map(field => [field, createForm.elements[field].value]));
   composerAI.disabled = true;
@@ -1017,13 +1053,17 @@ composerAI.addEventListener('click', async () => {
       body:JSON.stringify({ format:chosenFormats[0].format, channels:chosenFormats.map(format => format.channel),
         brief:el('create-ai-brief').value, existing }) });
     const draft = await response.json();
-    if (!response.ok) throw new Error(draft.error || 'Could not generate a draft.');
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted || !createDialog.open) return;
+    if (!response.ok) {
+      setComposerDraftRisk(previousRisk);
+      throw new Error(draft.error || 'Could not generate a draft.');
+    }
+    setComposerDraftRisk('charged');
     const updated = fields.filter(field => createForm.elements[field].value === existing[field]);
     for (const field of updated) createForm.elements[field].value = draft[field];
     void loadGenerationUsage();
     composerAIStatus.textContent = updated.length === fields.length
-      ? 'Draft filled in. Review or edit it before saving.'
+      ? 'Draft ready. Select Save draft to keep it.'
       : 'Draft generated. Fields you edited while it was writing were kept.';
   } catch (error) {
     if (!controller.signal.aborted) composerAIStatus.textContent = error.name === 'TimeoutError' ? 'AI took too long. Try again.' : error.message;
@@ -1081,6 +1121,7 @@ el('ad-inspiration-form').addEventListener('submit', event => {
 });
 el('overview-calendar').addEventListener('click', () => document.querySelector('[data-view="calendar"]').click());
 el('change-create-format').addEventListener('click', () => {
+  if (composerDraftRequest || composerSaving) return;
   showPostTypes();
   el('create-formats').querySelector('button').focus();
 });
@@ -1097,6 +1138,10 @@ el('library-format').addEventListener('change', event => {
 createForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !chosenFormats.length) return;
+  if (composerDraftRequest) {
+    el('create-status').textContent = 'Wait for AI writing to finish before saving.';
+    return;
+  }
   const alsoStory = !storyOption.disabled && storyOption.checked;
   if (assets.length + (alsoStory ? 2 : 1) > maxCampaignDrafts) {
     el('create-status').textContent = 'There is not enough room for every selected draft in this campaign.';
@@ -1141,12 +1186,14 @@ createForm.addEventListener('submit', async event => {
   });
   const submit = createForm.querySelector('button[type=submit]');
   submit.disabled = true;
+  composerSaving = true;
   try {
     if (await updateCampaign({
       source, drafts:[...drafts,...additions],
       scheduled: planned ? [...campaign.scheduled,...indices] : campaign.scheduled,
       planDates, destinations, instagramStories, draftBriefs
     })) {
+      setComposerDraftRisk('');
       createDialog.close();
       preview(index);
       if (alsoStory) announce('Saved post and Instagram Story drafts.');
@@ -1154,6 +1201,7 @@ createForm.addEventListener('submit', async event => {
       status.textContent = 'Could not save this draft. Try again with the current campaign.';
     }
   } finally {
+    composerSaving = false;
     submit.disabled = false;
   }
 });
