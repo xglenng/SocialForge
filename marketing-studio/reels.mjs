@@ -204,6 +204,36 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
 export async function readReferenceFrame(store, workspace, id, portrait = false) {
   if (typeof id !== 'string' || !mediaId.test(id)) throw new Error('Choose a JPEG or MP4 reference.');
   const item = await store.readMedia(workspace,id);
+  return referenceFrame(item,portrait);
+}
+
+export async function readReferenceRequest(request) {
+  const contentType = request.headers['content-type'] ?? '';
+  if (!contentType.startsWith('multipart/form-data;')) return readJson(request);
+  const limit = 24 * 1024 * 1024 + 16384;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.iterator({destroyOnReturn:false})) {
+    size += chunk.length;
+    if (size > limit) {
+      request.resume();
+      throw new Error('Use a JPEG up to 8 MB or an MP4 up to 24 MB.');
+    }
+    chunks.push(chunk);
+  }
+  const form = await new Response(Buffer.concat(chunks,size),{headers:{'Content-Type':contentType}}).formData();
+  const input = JSON.parse(form.get('input'));
+  const file = form.get('reference');
+  const fileLimit = file?.type === 'image/jpeg' ? 8 : file?.type === 'video/mp4' ? 24 : 0;
+  if (!fileLimit || !file.size || file.size > fileLimit * 1024 * 1024) throw new Error('Use a JPEG up to 8 MB or an MP4 up to 24 MB.');
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (file.type === 'image/jpeg' ? bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 : bytes.toString('ascii',4,8) !== 'ftyp') {
+    throw new Error('The reference file does not match its format.');
+  }
+  return {...input,reference:{type:file.type,bytes}};
+}
+
+export async function referenceFrame(item, portrait = false) {
   if (!item || !['image/jpeg','video/mp4'].includes(item.type)) throw new Error('The reference could not be found in your Media Library.');
   if (!portrait && item.type === 'image/jpeg') return item.bytes;
   if (!ffmpeg) throw new Error('Reference processing is unavailable.');

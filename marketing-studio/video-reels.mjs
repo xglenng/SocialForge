@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 import { sendMedia } from './media.mjs';
-import { assembleStoryClips, readReferenceFrame, storyReelSegments } from './reels.mjs';
+import { assembleStoryClips, readReferenceFrame, readReferenceRequest, referenceFrame, storyReelSegments } from './reels.mjs';
 
 const legacySlots = [0, 1, 2];
 const taskIdPattern = /^[a-f0-9-]{36}$/i;
@@ -150,8 +150,8 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
   try { input = audioExtension !== null ? {
     index:Number(url.searchParams.get('index') ?? -1), version:Number(url.searchParams.get('version')),
     draftKey:url.searchParams.get('draftKey'), headline:url.searchParams.get('headline'), cta:url.searchParams.get('cta'), seconds:Number(url.searchParams.get('seconds') ?? 15)
-  } : method === 'POST' ? await readJson(request) : {}; }
-  catch { return respond(response,400,{error:'Invalid Reel request.'}); }
+  } : method === 'POST' ? await (action === 'generate' ? readReferenceRequest(request) : readJson(request)) : {}; }
+  catch { return respond(response,400,{error:'Could not read the Reel request. Check the reference file and try again.'}); }
   const index = method === 'GET' ? Number(url.searchParams.get('index') ?? -1) : input?.index;
   const current = await store.readCampaign(workspace);
   const draft = Number.isInteger(index) && current.campaign?.drafts?.[index];
@@ -180,7 +180,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
         clips = await store.reelClips(workspace,draftKey);
       }
       return respond(response,200,{
-        enabled:Boolean(key), draftKey, version:current.version, generationCost:costFor(generationSlots(clips,slots)), ...brief, warning,
+        enabled:Boolean(key), mediaRoom:await store.hasMediaRoom(workspace), draftKey, version:current.version, generationCost:costFor(generationSlots(clips,slots)), ...brief, warning,
         clips: slots.map(slot => {
           const clip = clips.find(row => row.slot === slot);
           const running = Boolean(clip?.attempt && (clip.task || Date.now() - new Date(clip.started_at).getTime() < 60000));
@@ -198,10 +198,13 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       if (input.quotedCost !== costFor(selected)) {
         return respond(response,409,{error:'The generation quote changed. Check the updated credit cost.'});
       }
+      if (!await store.hasMediaRoom(workspace)) {
+        return respond(response,409,{error:'Your Media Library is full. Free up a slot before generating a Reel so the finished video can be saved.'});
+      }
       let promptImage;
-      if (input.referenceId != null) {
+      if (Buffer.isBuffer(input.reference?.bytes) || input.referenceId != null) {
         try {
-          const frame = await readReferenceFrame(store,workspace,input.referenceId,true);
+          const frame = Buffer.isBuffer(input.reference?.bytes) ? await referenceFrame(input.reference,true) : await readReferenceFrame(store,workspace,input.referenceId,true);
           promptImage = 'data:image/jpeg;base64,' + frame.toString('base64');
         } catch (error) { return respond(response,422,{error:error.message}); }
       }

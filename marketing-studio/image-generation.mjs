@@ -1,9 +1,9 @@
-import { readReferenceFrame } from './reels.mjs';
+import { readReferenceFrame, readReferenceRequest, referenceFrame } from './reels.mjs';
 import { campaignMediaIndices } from './web/campaign-refresh.js';
 import { spawn } from 'node:child_process';
 import ffmpeg from 'ffmpeg-static';
 import { createHash, randomUUID } from 'node:crypto';
-import { creditCosts, readJson, respond } from './campaign-store.mjs';
+import { creditCosts, respond } from './campaign-store.mjs';
 
 const validJobId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const validDraftKey = /^[a-f0-9]{64}$/;
@@ -214,7 +214,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (!apiKey) return respond(response, 503, { error: 'OpenAI is not configured for this app.' });
 
   let input;
-  try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid image request.' }); }
+  try { input = await readReferenceRequest(request); } catch { return respond(response, 400, { error: 'Invalid image request.' }); }
   const { requestId, count, brief, title, copy, details = '', channel = 'instagram' } = input ?? {};
   if (typeof requestId !== 'string' || !validJobId.test(requestId) || ![1, 2, 3, 4].includes(count) ||
       typeof title !== 'string' || !title.trim() || title.length > 150 ||
@@ -223,8 +223,8 @@ export async function handleImageGeneration(request, response, url, workspace, s
   }
 
   let reference;
-  if (input.referenceId != null) {
-    try { reference = await readReferenceFrame(store,workspace,input.referenceId); }
+  if (Buffer.isBuffer(input.reference?.bytes) || input.referenceId != null) {
+    try { reference = Buffer.isBuffer(input.reference?.bytes) ? await referenceFrame(input.reference) : await readReferenceFrame(store,workspace,input.referenceId); }
     catch (error) { return respond(response,422,{error:error.message}); }
   }
   const { job, started, blocked, quotaReached } = await store.startImageJob(workspace, draftKey, requestId, count);

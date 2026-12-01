@@ -741,6 +741,10 @@ export async function createCampaignStore(connectionString) {
     commitSuggestedMedia,
     campaignState,
     sessionKey,
+    async hasMediaRoom(workspace) {
+      const usage = await mediaUsage(pool,workspace);
+      return usage.count < 30 && usage.size < 96 * 1024 * 1024;
+    },
     async listMedia(workspace) {
       const result = await pool.query('SELECT id, name, type, size FROM socialforge_media WHERE workspace = $1 ORDER BY created_at DESC', [workspace]);
       return result.rows;

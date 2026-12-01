@@ -1593,13 +1593,9 @@ async function mediaRequest(path, options = {}) {
   return data;
 }
 
-const referenceUploads = new WeakMap();
-
-async function uploadGenerationReference(input) {
+async function generationRequest(input, data) {
   const file = input.files[0];
-  if (!file) return null;
-  const previous = referenceUploads.get(input);
-  if (previous?.file === file) return previous.id;
+  if (!file) return {headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
   const extension = file.name.split('.').pop().toLowerCase();
   const type = extension === 'mp4' ? 'video/mp4' : 'image/jpeg';
   if (!['jpg','jpeg','png','mp4'].includes(extension) || !file.size ||
@@ -1626,11 +1622,10 @@ async function uploadGenerationReference(input) {
     if (!body) throw new Error('Could not open this PNG. Try a JPEG instead.');
     name = file.name.replace(/\.png$/i,'.jpg');
   }
-  const {item} = await mediaRequest('/api/media',{
-    method:'POST',headers:{'Content-Type':type,'X-File-Name':encodeURIComponent(name)},body
-  });
-  referenceUploads.set(input,{file,id:item.id});
-  return item.id;
+  const form = new FormData();
+  form.set('input',JSON.stringify(data));
+  form.set('reference',new Blob([body],{type}),name);
+  return {body:form};
 }
 
 const storyReelDialog = el('story-reel-dialog');
@@ -1667,19 +1662,24 @@ function renderStoryReel(state) {
   generate.textContent = (ready ? 'Regenerate clip' : 'Generate clip') + (data ? ' · ' + cost + ' credits' : '');
   el('story-reel-length').disabled = Boolean(state.busy);
   const shortfall = data?.enabled && balance !== undefined ? Math.max(0,cost - balance) : 0;
-  generate.disabled = locked || shortfall > 0;
+  const libraryFull = data?.mediaRoom === false;
+  generate.disabled = locked || shortfall > 0 || libraryFull;
+  el('story-reel-manage-media').hidden = !libraryFull;
   el('story-reel-buy-credits').hidden = !data?.enabled;
   el('story-reel-brief').hidden = !data;
   el('story-reel-prompt').disabled = locked;
   for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio','story-reel-reference']) el(id).disabled = Boolean(locked);
   el('story-reel-audio-options').hidden = !data;
-  el('story-reel-save').disabled = locked || !ready;
+  el('story-reel-save').disabled = locked || !ready || libraryFull;
   el('story-reel-timing').textContent = data && !state.stale ? storyReelTiming(data.clips, state.samples, state.observedAt) : '';
   el('story-reel-progress').hidden = !state.busy && (!running || state.stale);
   el('story-reel-check').hidden = !state.retry;
   el('story-reel-check').disabled = state.busy;
   const failed = data?.clips.find(clip => clip.error);
   el('story-reel-status').textContent = state.message || data?.warning || failed?.error || '';
+  el('story-reel-footer-error').textContent = libraryFull
+    ? 'Your Media Library is full. Remove an unused file to make room for the finished Reel.'
+    : state.error || '';
   el('story-reel-credits').textContent = data
     ? (balance === undefined ? '' : balance + ' credits available. ') +
       (shortfall ? 'You need ' + shortfall + ' more ' + (shortfall === 1 ? 'credit' : 'credits') + ' to generate. ' : '') +
@@ -1769,18 +1769,18 @@ async function storyReelAction(action) {
     return;
   }
   state.busy = true;
+  state.error = '';
   state.message = action === 'save' ? 'Saving and attaching your Reel…' : 'Sending your prompt to Runway…';
   renderStoryReel(state);
   try {
-    const referenceId = action === 'generate' ? await uploadGenerationReference(el('story-reel-reference')) : null;
-    if (storyReel !== state || !storyReelDialog.open) return;
     const draft = {index:state.index,version:state.data.version,draftKey:state.data.draftKey,seconds:state.seconds};
     const overlay = {headline:el('story-reel-headline').value.trim(),cta:el('story-reel-cta').value.trim()};
     const query = audio ? '?' + new URLSearchParams({...draft,...overlay,audio:extension}) : '';
-    const result = await mediaRequest('/api/video-reels/' + action + query,{
-      method:'POST',headers:{'Content-Type':audio ? 'application/octet-stream' : 'application/json'},
-      body:audio || JSON.stringify({...draft,...overlay,prompt,referenceId,quotedCost:state.data.generationCost})
-    });
+    const data = {...draft,...overlay,prompt,quotedCost:state.data.generationCost};
+    const options = audio ? {headers:{'Content-Type':'application/octet-stream'},body:audio}
+      : await generationRequest(action === 'generate' ? el('story-reel-reference') : {files:[]},data);
+    if (storyReel !== state || !storyReelDialog.open) return;
+    const result = await mediaRequest('/api/video-reels/' + action + query,{method:'POST',...options});
     if (storyReel !== state) return;
     state.message = '';
     if (result.item) {
@@ -1796,7 +1796,8 @@ async function storyReelAction(action) {
       }
     }
   } catch (error) {
-    state.message = error.message;
+    state.message = '';
+    state.error = error.message;
   } finally {
     if (storyReel === state) {
       state.busy = false;
@@ -1813,6 +1814,9 @@ el('story-reel-length').addEventListener('change', event => {
   storyReel = state;
   renderStoryReel(state);
   void refreshStoryReel(state);
+});
+el('story-reel-manage-media').addEventListener('click', () => {
+  if (storyReel && !storyReel.busy) void openMedia([]);
 });
 el('story-reel-generate').addEventListener('click', () => void storyReelAction('generate'));
 el('story-reel-save').addEventListener('click', () => void storyReelAction('save'));
@@ -2078,7 +2082,15 @@ async function loadImageJob(panel) {
   }
 }
 
-mediaDialog.addEventListener('close', () => { imagePanel++; clearTimeout(imagePoll); reelPreview.pause(); });
+mediaDialog.addEventListener('close', () => {
+  imagePanel++;
+  clearTimeout(imagePoll);
+  reelPreview.pause();
+  if (storyReel && storyReelDialog.open) {
+    storyReel.error = '';
+    void refreshStoryReel(storyReel);
+  }
+});
 imageForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (!generationEnabled || generationStarting || imageJob?.status === 'running') return;
@@ -2090,15 +2102,12 @@ imageForm.addEventListener('submit', async event => {
   el('generation-job-status').textContent = 'Starting image generation…';
   try {
     const draftKey = await imageDraftKey(mediaTargets[0]);
-    const referenceId = await uploadGenerationReference(el('image-reference'));
-    if (panel !== imagePanel) return;
-    const { job } = await mediaRequest('/api/image-generation?draft=' + draftKey, {
-      method:'POST', headers:{ 'Content-Type':'application/json' },
-      body:JSON.stringify({
-        requestId:crypto.randomUUID(), channel:asset[1], title:asset[2].slice(0,150), copy:asset[3].slice(0,1500), details:asset[4]?.slice(0,1500) ?? '',
-        count:Number(imageForm.elements.count.value), brief:imageForm.elements.brief.value, referenceId
-      })
+    const options = await generationRequest(el('image-reference'),{
+      requestId:crypto.randomUUID(), channel:asset[1], title:asset[2].slice(0,150), copy:asset[3].slice(0,1500), details:asset[4]?.slice(0,1500) ?? '',
+      count:Number(imageForm.elements.count.value), brief:imageForm.elements.brief.value
     });
+    if (panel !== imagePanel) return;
+    const { job } = await mediaRequest('/api/image-generation?draft=' + draftKey,{method:'POST',...options});
     if (panel !== imagePanel) return;
     imageJob = job;
     showImageJob();
