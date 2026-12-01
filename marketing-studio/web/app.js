@@ -1572,6 +1572,7 @@ function renderStoryReel(state) {
   const ready = data?.clips.every(clip => clip.url);
   generate.hidden = !data?.enabled;
   generate.textContent = (ready ? 'Regenerate clip' : 'Generate clip') + (data ? ' · ' + cost + ' credits' : '');
+  el('story-reel-length').disabled = Boolean(state.busy);
   generate.disabled = locked || (balance !== undefined && balance < cost);
   el('story-reel-brief').hidden = !data;
   el('story-reel-prompt').disabled = locked;
@@ -1601,7 +1602,7 @@ async function refreshStoryReel(state) {
   clearTimeout(state.timer);
   const balanceRefresh = loadGenerationUsage().finally(() => { if (storyReel === state) renderStoryReel(state); });
   try {
-    const data = await mediaRequest('/api/video-reels?index=' + state.index);
+    const data = await mediaRequest('/api/video-reels?index=' + state.index + '&seconds=' + state.seconds);
     if (storyReel !== state) return;
     if (state.data && data.draftKey !== state.data.draftKey) {
       state.message = 'This draft changed. Close and reopen the video creator.';
@@ -1609,7 +1610,8 @@ async function refreshStoryReel(state) {
       renderStoryReel(state);
       return;
     }
-    if (!state.data) {
+    if (!state.initialized) {
+      state.initialized = true;
       el('story-reel-prompt').value = data.prompt;
       el('story-reel-headline').value = data.headline;
       el('story-reel-cta').value = data.cta;
@@ -1640,8 +1642,9 @@ async function refreshStoryReel(state) {
 
 function openStoryReel(index) {
   if (storyReelDialog.open || storageMode !== 'shared') return;
-  const state = { index, samples:new Map(), message:'Loading storyboard clips…' };
+  const state = { index, seconds:5, samples:new Map(), message:'Loading Reel…' };
   storyReel = state;
+  el('story-reel-length').value = '5';
   el('story-reel-audio').value = '';
   el('story-reel-output').removeAttribute('src');
   el('story-reel-output').load();
@@ -1671,7 +1674,7 @@ async function storyReelAction(action) {
   state.message = action === 'save' ? 'Saving and attaching your Reel…' : 'Sending your prompt to Runway…';
   renderStoryReel(state);
   try {
-    const draft = {index:state.index,version:state.data.version,draftKey:state.data.draftKey};
+    const draft = {index:state.index,version:state.data.version,draftKey:state.data.draftKey,seconds:state.seconds};
     const overlay = {headline:el('story-reel-headline').value.trim(),cta:el('story-reel-cta').value.trim()};
     const query = audio ? '?' + new URLSearchParams({...draft,...overlay,audio:extension}) : '';
     const result = await mediaRequest('/api/video-reels/' + action + query,{
@@ -1702,6 +1705,15 @@ async function storyReelAction(action) {
   }
 }
 
+el('story-reel-length').addEventListener('change', event => {
+  if (!storyReel || storyReel.busy) return;
+  clearTimeout(storyReel.timer);
+  const state = {index:storyReel.index, initialized:storyReel.initialized, seconds:Number(event.target.value),
+    samples:new Map(), message:''};
+  storyReel = state;
+  renderStoryReel(state);
+  void refreshStoryReel(state);
+});
 el('story-reel-generate').addEventListener('click', () => void storyReelAction('generate'));
 el('story-reel-save').addEventListener('click', () => void storyReelAction('save'));
 el('story-reel-check').addEventListener('click', () => {

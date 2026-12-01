@@ -3,7 +3,8 @@ import { creditCosts, readJson, respond } from './campaign-store.mjs';
 import { sendMedia } from './media.mjs';
 import { assembleStoryClips } from './reels.mjs';
 
-const slots = [0, 1, 2];
+const legacySlots = [0, 1, 2];
+const reelLengths = [5, 7, 10, 15];
 const taskIdPattern = /^[a-f0-9-]{36}$/i;
 const maxClipBytes = 24 * 1024 * 1024;
 const audioFormats = { mp3:'mp3', wav:'wav', m4a:'mov' };
@@ -25,17 +26,17 @@ function reelBrief(title, storyboard, profile) {
   const benefit = offer ? ' Show how it helps: ' + offer : '';
   return {
     headline:title.trim().slice(0,64), cta, brand,
-    prompt:('Create a 15-second vertical ad' + (brand ? ' for ' + brand : '') + ' about “' + title.slice(0,90) + '”.' + benefit +
+    prompt:('Create a vertical ad' + (brand ? ' for ' + brand : '') + ' about “' + title.slice(0,90) + '”.' + benefit +
       (brand ? ' Have the speaker say “' + brand + '” and explain what it does in plain language.' : '') +
       ' End with a spoken invitation to ' + cta.toLowerCase() + '. ' +
       (visuals ? 'Visual direction: ' + visuals.replace(/\s+/g,' ').slice(0,430) : 'Show a presenter talking to camera with simple props and a clean background.')).trim().slice(0,850)
   };
 }
-function runPrompt(prompt, slot) {
+function runPrompt(prompt, slot, duration, segmented) {
   const beat = ['Hook viewers.', 'Show and explain the product benefit.', 'Give the spoken call to action.'][slot];
-  return 'Five seconds. ' + beat + ' Speak clear English with synced lips. No visible device screens, UI, captions, logos, or lettering. ' + prompt;
+  return duration + ' seconds. ' + (segmented ? beat : 'Show the benefit and close with a call to action.') + ' Speak clear English with synced lips. No visible device screens, UI, captions, logos, or lettering. ' + prompt;
 }
-function generationSlots(clips) {
+function generationSlots(clips, slots) {
   const missing = slots.filter(slot => !clips.some(clip => clip.slot === slot && clip.revision));
   return missing.length ? missing : slots;
 }
@@ -85,7 +86,7 @@ async function downloadClip(output) {
   return bytes;
 }
 
-async function refreshClips(store, workspace, draftKey, clips, key) {
+async function refreshClips(store, workspace, draftKey, clips, key, clipCost) {
   return new Map(await Promise.all(clips.filter(clip => clip.task).map(async clip => {
     const scopedAttempt = workspace + ':' + clip.attempt;
     if (syncing.has(scopedAttempt)) return [clip.attempt, await syncing.get(scopedAttempt)];
@@ -99,7 +100,7 @@ async function refreshClips(store, workspace, draftKey, clips, key) {
         await store.finishReelClip(workspace,draftKey,clip,null,'Runway could not generate this clip. Try a different prompt.');
       } else if (task.status === 'SUCCEEDED') {
         const bytes = await downloadClip(task.output?.[0]);
-        await store.finishReelClip(workspace,draftKey,clip,bytes,null);
+        await store.finishReelClip(workspace,draftKey,clip,bytes,null,clipCost);
       }
       return task.status === 'RUNNING' && typeof task.progress === 'number' && task.progress >= 0 && task.progress < 1
         ? task.progress : null;
@@ -136,7 +137,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
     const id = url.searchParams.get('draft');
     const revision = url.searchParams.get('revision');
     const slot = Number(url.searchParams.get('slot') ?? -1);
-    if (!/^[a-f0-9]{64}$/.test(id ?? '') || !taskIdPattern.test(revision ?? '') || !slots.includes(slot)) return respond(response,404,{});
+    if (!/^[a-f0-9]{64}$/.test(id ?? '') || !taskIdPattern.test(revision ?? '') || !legacySlots.includes(slot)) return respond(response,404,{});
     const bytes = await store.readReelClip(workspace,id,slot,revision);
     if (!bytes) return respond(response,404,{});
     return sendMedia(request,response,{bytes,type:'video/mp4'});
@@ -149,7 +150,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
   let input;
   try { input = audioExtension !== null ? {
     index:Number(url.searchParams.get('index') ?? -1), version:Number(url.searchParams.get('version')),
-    draftKey:url.searchParams.get('draftKey'), headline:url.searchParams.get('headline'), cta:url.searchParams.get('cta')
+    draftKey:url.searchParams.get('draftKey'), headline:url.searchParams.get('headline'), cta:url.searchParams.get('cta'), seconds:Number(url.searchParams.get('seconds') ?? 15)
   } : method === 'POST' ? await readJson(request) : {}; }
   catch { return respond(response,400,{error:'Invalid Reel request.'}); }
   const index = method === 'GET' ? Number(url.searchParams.get('index') ?? -1) : input?.index;
@@ -157,7 +158,14 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
   const draft = Number.isInteger(index) && current.campaign?.drafts?.[index];
   if (!draft || draft[6] !== 'reel') return respond(response,404,{error:'Open an Instagram Reel draft to create a video.'});
   if (method === 'POST' && input.version !== current.version) return respond(response,409,{error:'The draft changed. Refresh it before continuing.'});
-  const draftKey = hash(JSON.stringify(draft[8] ?? draft));
+  const seconds = method === 'GET' ? Number(url.searchParams.get('seconds') ?? 15) : input?.seconds ?? 15;
+  if (!reelLengths.includes(seconds)) return respond(response,400,{error:'Choose a supported Reel length.'});
+  const segmented = seconds === 15;
+  const slots = segmented ? legacySlots : [0];
+  const clipSeconds = segmented ? 5 : seconds;
+  const clipCost = creditCosts.videoClip * clipSeconds / 5;
+  const draftIdentity = JSON.stringify(draft[8] ?? draft);
+  const draftKey = hash(segmented ? draftIdentity : draftIdentity + ':' + seconds);
   if (method === 'POST' && input.draftKey !== draftKey) return respond(response,409,{error:'This Reel draft changed. Reopen the video creator.'});
   const edit = current.campaign.edits?.[index];
   const title = edit?.[0] ?? draft[2];
@@ -168,12 +176,12 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       let warning = '';
       let progress = new Map();
       if (key && clips.some(clip => clip.task)) {
-        try { progress = await refreshClips(store,workspace,draftKey,clips,key); }
+        try { progress = await refreshClips(store,workspace,draftKey,clips,key,clipCost); }
         catch { warning = 'Checking Runway again shortly. Your saved previews are available.'; }
         clips = await store.reelClips(workspace,draftKey);
       }
       return respond(response,200,{
-        enabled:Boolean(key), draftKey, version:current.version, generationCost:generationSlots(clips).length * creditCosts.videoClip, ...brief, warning,
+        enabled:Boolean(key), draftKey, version:current.version, generationCost:generationSlots(clips,slots).length * clipCost, ...brief, warning,
         clips: slots.map(slot => {
           const clip = clips.find(row => row.slot === slot);
           const running = Boolean(clip?.attempt && (clip.task || Date.now() - new Date(clip.started_at).getTime() < 60000));
@@ -187,18 +195,18 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       if (!key) return respond(response,503,{error:'Runway is unavailable. Check the server setup.'});
       const prompt = typeof input.prompt === 'string' && input.prompt.trim();
       if (!prompt || prompt.length > 850) return respond(response,400,{error:'Enter a video prompt up to 850 characters.'});
-      const selected = generationSlots(await store.reelClips(workspace,draftKey));
-      if (input.quotedCost !== selected.length * creditCosts.videoClip) {
+      const selected = generationSlots(await store.reelClips(workspace,draftKey),slots);
+      if (input.quotedCost !== selected.length * clipCost) {
         return respond(response,409,{error:'The generation quote changed. Check the updated credit cost.'});
       }
-      const claim = await store.beginReelClips(workspace,draftKey,selected);
+      const claim = await store.beginReelClips(workspace,draftKey,selected,clipCost);
       if (claim.error) return respond(response,409,{error:claim.error});
       await Promise.all(claim.attempts.map(async ({slot,id}) => {
         let task = null;
         let error = null;
         try {
-          const result = await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:5,audio:true,
-            promptText:runPrompt(prompt,slot).slice(0,1000)});
+          const result = await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:clipSeconds,audio:true,
+            promptText:runPrompt(prompt,slot,clipSeconds,segmented).slice(0,1000)});
           if (!taskIdPattern.test(result.id ?? '')) throw new Error('Runway did not return a task ID.');
           task = result.id;
         } catch (failure) { error = failure.name === 'Error' ? failure.message : 'Runway did not confirm the request. Try again.'; }
@@ -208,7 +216,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
     }
     if (method === 'POST' && action === 'save') {
       const clips = await store.reelClips(workspace,draftKey,true);
-      if (clips.length !== 3 || clips.some(clip => !clip.bytes || clip.attempt)) return respond(response,409,{error:'Wait until all three clips are ready.'});
+      if (clips.length !== slots.length || clips.some(clip => !clip.bytes || clip.attempt)) return respond(response,409,{error:'Wait until the video is ready.'});
       const audio = audioExtension === null ? null : await readSoundtrack(request,audioFormats[audioExtension]);
       if (audioExtension !== null && !audio?.bytes.length) {
         return respond(response,audio ? 400 : 413,{error:'Choose an audio file up to 12 MB.'});
@@ -225,7 +233,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
         saving.set(saveKey,(async () => {
           const existing = (await store.listMedia(workspace)).find(item => item.id === id);
           if (existing) return existing;
-          const bytes = await assembleStoryClips(clips,audio,overlay);
+          const bytes = await assembleStoryClips(clips,audio,overlay,seconds);
           return store.addMedia(workspace,id,{
             name:'Reel · ' + title.slice(0,70) + (audio ? ' · With audio' : '') + '.mp4',type:'video/mp4',bytes
           });

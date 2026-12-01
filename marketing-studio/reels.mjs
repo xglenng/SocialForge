@@ -128,8 +128,9 @@ export async function handleReels(request, response, url, workspace, store) {
   }
 }
 
-export async function assembleStoryClips(clips, audio, overlay) {
-  if (!ffmpeg || clips.length !== 3) throw new Error('Three clips are required.');
+export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
+  if (!ffmpeg || clips.length !== (seconds === 15 ? 3 : 1)) throw new Error('The Reel footage is incomplete.');
+  const clipSeconds = seconds / clips.length;
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
   try {
     const inputs = clips.map((_, slot) => join(directory, slot + '.mp4'));
@@ -138,7 +139,7 @@ export async function assembleStoryClips(clips, audio, overlay) {
     if (audio) await writeFile(audioPath,audio.bytes);
     const output = join(directory, 'reel.mp4');
     const filters = inputs.map((_, slot) =>
-      `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=5,trim=duration=5,setpts=PTS-STARTPTS[v${slot}]`);
+      `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${clipSeconds},trim=duration=${clipSeconds},setpts=PTS-STARTPTS[v${slot}]`);
     const hasAudio = audio ? [] : await Promise.all(inputs.map(async path => {
       try {
         await run(ffmpeg,['-hide_banner','-nostdin','-protocol_whitelist','file','-f','mov','-i',path,
@@ -153,22 +154,22 @@ export async function assembleStoryClips(clips, audio, overlay) {
     if (nativeAudio) {
       for (const [slot, present] of hasAudio.entries()) {
         const source = present ? `[${slot}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad` : 'anullsrc=r=48000:cl=stereo';
-        filters.push(`${source},atrim=duration=5,asetpts=PTS-STARTPTS[a${slot}]`);
+        filters.push(`${source},atrim=duration=${clipSeconds},asetpts=PTS-STARTPTS[a${slot}]`);
       }
-      filters.push('[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[out][sound]');
+      filters.push(hasAudio.map((_,slot) => `[v${slot}][a${slot}]`).join('') + `concat=n=${inputs.length}:v=1:a=1[out][sound]`);
     } else {
-      filters.push('[v0][v1][v2]concat=n=3:v=1:a=0[out]');
+      filters.push(inputs.map((_,slot) => `[v${slot}]`).join('') + `concat=n=${inputs.length}:v=1:a=0[out]`);
     }
     const overlayInputs = [];
     let videoOutput = 'out';
     for (const {text,top,fontSize,width,timing} of [
-      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:190,fontSize:36,width:27,timing:'lt(t,4)'},
-      {text:overlay?.cta,top:950,fontSize:48,width:20,timing:'gte(t,12)'}
+      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
+      {text:overlay?.cta,top:950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(3,seconds / 2)})`}
     ]) {
       if (!text) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');
       await writeFile(path,titleCard(text,{top,fontSize,width}));
-      const inputIndex = 3 + Number(Boolean(audio)) + overlayInputs.length;
+      const inputIndex = inputs.length + Number(Boolean(audio)) + overlayInputs.length;
       const next = 'overlay' + overlayInputs.length;
       filters.push(`[${videoOutput}][${inputIndex}:v]overlay=enable='${timing}'[${next}]`);
       overlayInputs.push(path);
@@ -177,7 +178,7 @@ export async function assembleStoryClips(clips, audio, overlay) {
     const audioInput = audio ? ['-threads','1','-protocol_whitelist','file','-f',audio.format,'-i',audioPath] : [];
     const encodeAudio = ['-c:a','aac','-b:a','160k','-ac','2'];
     const audioOutput = audio
-      ? ['-map','3:a:0','-af','aresample=48000,apad=whole_dur=15,atrim=duration=15',...encodeAudio]
+      ? ['-map',inputs.length + ':a:0','-af',`aresample=48000,apad=whole_dur=${seconds},atrim=duration=${seconds}`,...encodeAudio]
       : nativeAudio ? ['-map','[sound]',...encodeAudio] : ['-an'];
     await run(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-max_alloc', '67108864', '-filter_complex_threads', '1',
@@ -185,7 +186,7 @@ export async function assembleStoryClips(clips, audio, overlay) {
       ...audioInput,
       ...overlayInputs.flatMap(path => ['-threads','1','-protocol_whitelist','file','-f','image2','-i',path]),
       '-filter_complex', filters.join(';'),
-      '-map','[' + videoOutput + ']',...audioOutput,'-map_metadata','-1','-t','15','-c:v','libx264','-threads','2',
+      '-map','[' + videoOutput + ']',...audioOutput,'-map_metadata','-1','-t',String(seconds),'-c:v','libx264','-threads','2',
       '-preset','veryfast','-crf','22','-maxrate','3M','-bufsize','6M','-movflags','+faststart',output
     ], { timeout:65000, maxBuffer:128 * 1024 });
     if ((await stat(output)).size > maxVideoBytes) throw new Error('Reel exceeds the Media Library size limit.');

@@ -545,3 +545,6 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .story-reel-audio input { width: 100%; }
 
 .story-reel-audio input::file-selector-button { margin-right: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+
+.story-reel-length { display: grid; gap: 6px; max-width: 220px; margin-top: 16px; font-weight: 700; }
+.story-reel-length select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
