@@ -4,6 +4,8 @@ import { sendMedia } from './media.mjs';
 import { assembleStoryClips, readReferenceFrame, readReferenceRequest, referenceFrame, storyReelSegments } from './reels.mjs';
 
 const legacySlots = [0, 1, 2];
+const reelCosts = Object.fromEntries(Object.keys(storyReelSegments).map(seconds =>
+  [seconds, Number(seconds) * creditCosts.videoClip / 5]));
 const taskIdPattern = /^[a-f0-9-]{36}$/i;
 const maxClipBytes = 24 * 1024 * 1024;
 const audioFormats = { mp3:'mp3', wav:'wav', m4a:'mov' };
@@ -183,7 +185,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
         clips = await store.reelClips(workspace,draftKey);
       }
       return respond(response,200,{
-        enabled:Boolean(key), mediaRoom:await store.hasMediaRoom(workspace), draftKey, version:current.version, generationCost:costFor(generationSlots(clips,slots)), ...brief, warning,
+        enabled:Boolean(key), reelCosts, mediaRoom:await store.hasMediaRoom(workspace), draftKey, version:current.version, generationCost:costFor(generationSlots(clips,slots)), ...brief, warning,
         clips: slots.map(slot => {
           const clip = clips.find(row => row.slot === slot);
           const running = Boolean(clip?.attempt && (clip.task || Date.now() - new Date(clip.started_at).getTime() < 60000));

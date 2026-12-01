@@ -1715,7 +1715,14 @@ function renderStoryReel(state) {
   const ready = data?.clips.every(clip => clip.url);
   generate.hidden = !data?.enabled;
   generate.textContent = (ready ? 'Regenerate clip' : 'Generate clip') + (data ? ' · ' + cost + ' credits' : '');
-  el('story-reel-length').disabled = Boolean(state.busy);
+  const length = el('story-reel-length');
+  length.disabled = Boolean(state.busy);
+  if (data?.reelCosts) {
+    for (const option of length.options) {
+      const credits = data.reelCosts[option.value];
+      if (Number.isInteger(credits)) option.textContent = option.value + ' seconds · ' + credits + ' credits';
+    }
+  }
   const shortfall = data?.enabled && balance !== undefined ? Math.max(0,cost - balance) : 0;
   const libraryFull = data?.mediaRoom === false;
   generate.disabled = locked || shortfall > 0 || libraryFull;
