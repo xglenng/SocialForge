@@ -1597,6 +1597,22 @@ async function mediaRequest(path, options = {}) {
   return data;
 }
 
+function updateReferenceClear(id) {
+  const input = el(id);
+  const clear = el(id + '-clear');
+  clear.hidden = input.files.length === 0;
+  clear.disabled = input.disabled;
+}
+for (const id of ['story-reel-reference','image-reference']) {
+  const input = el(id);
+  input.addEventListener('change', () => updateReferenceClear(id));
+  el(id + '-clear').addEventListener('click', () => {
+    input.value = '';
+    updateReferenceClear(id);
+    input.focus();
+  });
+}
+
 async function generationRequest(input, data) {
   const file = input.files[0];
   if (!file) return {headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
@@ -1673,6 +1689,7 @@ function renderStoryReel(state) {
   el('story-reel-brief').hidden = !data;
   el('story-reel-prompt').disabled = locked;
   for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio','story-reel-reference']) el(id).disabled = Boolean(locked);
+  updateReferenceClear('story-reel-reference');
   el('story-reel-audio-options').hidden = !data;
   el('story-reel-save').disabled = locked || !ready || libraryFull;
   el('story-reel-timing').textContent = data && !state.stale ? storyReelTiming(data.clips, state.samples, state.observedAt) : '';
@@ -1939,7 +1956,7 @@ async function openMedia(targets, showGenerator = false, showReel = false) {
   generationStarting = false;
   if (showGenerator) {
     el('media-title').textContent = 'Generate media';
-    el('generate-images').querySelector('button').disabled = true;
+    el('generate-images').querySelector('button[type=submit]').disabled = true;
   }
   const attachment = targets.length === 1 ? campaign.media?.[targets[0]] : null;
   const format = reelDraft || showReel ? 'reel' : attachment?.format ?? (draft?.[6] === 'carousel' ? 'carousel' : 'photo');
@@ -1995,7 +2012,8 @@ function updateImageGenerationControls() {
     progress.removeAttribute('value');
   }
   el('image-reference').disabled = generationStarting || running;
-  imageForm.querySelector('button').disabled = generationStarting || !generationEnabled ||
+  updateReferenceClear('image-reference');
+  imageForm.querySelector('button[type=submit]').disabled = generationStarting || !generationEnabled ||
     imageJob?.status === 'running' || Number(imageForm.elements.count.value) * 5 > (generationUsage?.creditsRemaining ?? Infinity);
   const count = Number(imageForm.elements.count.value);
   const verb = imageJob?.hasPrevious || imageJob?.outputIds.length ? 'Regenerate' : 'Generate';
