@@ -188,7 +188,7 @@ createServer(async (request, response) => {
         return respond(response, 400, { error: 'Choose a compatible post format and keep your prompt under 1,200 characters.' });
       }
       const reservation = await campaignStore.reserveGeneration(workspace, creditCosts.post);
-      if (!reservation) return respond(response, 429, { error: 'You need 1 credit to generate this draft.' });
+      if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.post + ' credits to generate this draft.' });
       try {
         const draft = await generateComposerDraft(OPENAI_API_KEY, profile, { format, channels, brief: brief.trim(),
           existing: { title: existing.title, copy: existing.copy, details: existing.details } });
