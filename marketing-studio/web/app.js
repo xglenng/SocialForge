@@ -1409,8 +1409,15 @@ async function loadGenerationUsage() {
   } catch { /* Existing server limits still apply if the allowance cannot be displayed. */ }
 }
 
-window.addEventListener('focus', () => {
-  if (storageMode === 'shared') void loadGenerationUsage();
+function refreshCreditsOnReturn() {
+  if (storageMode !== 'shared') return;
+  void loadGenerationUsage().then(() => {
+    if (storyReel && storyReelDialog.open) renderStoryReel(storyReel);
+  });
+}
+window.addEventListener('focus',refreshCreditsOnReturn);
+document.addEventListener('visibilitychange',() => {
+  if (document.visibilityState === 'visible' && storyReelDialog.open) refreshCreditsOnReturn();
 });
 
 el('retry-campaign-media').addEventListener('click', async () => {
@@ -1659,7 +1666,9 @@ function renderStoryReel(state) {
   generate.hidden = !data?.enabled;
   generate.textContent = (ready ? 'Regenerate clip' : 'Generate clip') + (data ? ' · ' + cost + ' credits' : '');
   el('story-reel-length').disabled = Boolean(state.busy);
-  generate.disabled = locked || (balance !== undefined && balance < cost);
+  const shortfall = data?.enabled && balance !== undefined ? Math.max(0,cost - balance) : 0;
+  generate.disabled = locked || shortfall > 0;
+  el('story-reel-buy-credits').hidden = !data?.enabled;
   el('story-reel-brief').hidden = !data;
   el('story-reel-prompt').disabled = locked;
   for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio','story-reel-reference']) el(id).disabled = Boolean(locked);
@@ -1672,7 +1681,9 @@ function renderStoryReel(state) {
   const failed = data?.clips.find(clip => clip.error);
   el('story-reel-status').textContent = state.message || data?.warning || failed?.error || '';
   el('story-reel-credits').textContent = data
-    ? (balance === undefined ? '' : balance + ' credits available. ') + 'Continue saves and attaches the Reel for free.' : '';
+    ? (balance === undefined ? '' : balance + ' credits available. ') +
+      (shortfall ? 'You need ' + shortfall + ' more ' + (shortfall === 1 ? 'credit' : 'credits') + ' to generate. ' : '') +
+      'Continue saves and attaches the Reel for free.' : '';
   const output = el('story-reel-output');
   const urls = ready ? data.clips.map(clip => clip.url) : [];
   if (urls.join() !== state.previewUrls?.join()) {

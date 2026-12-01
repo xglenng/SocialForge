@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 import { sendMedia } from './media.mjs';
-import { assembleStoryClips, readReferenceFrame } from './reels.mjs';
+import { assembleStoryClips, readReferenceFrame, storyReelSegments } from './reels.mjs';
 
 const legacySlots = [0, 1, 2];
-const reelLengths = [5, 7, 10, 15, 30];
 const taskIdPattern = /^[a-f0-9-]{36}$/i;
 const maxClipBytes = 24 * 1024 * 1024;
 const audioFormats = { mp3:'mp3', wav:'wav', m4a:'mov' };
@@ -86,7 +85,7 @@ async function downloadClip(output) {
   return bytes;
 }
 
-async function refreshClips(store, workspace, draftKey, clips, key, clipCost) {
+async function refreshClips(store, workspace, draftKey, clips, key, clipCosts) {
   return new Map(await Promise.all(clips.filter(clip => clip.task).map(async clip => {
     const scopedAttempt = workspace + ':' + clip.attempt;
     if (syncing.has(scopedAttempt)) return [clip.attempt, await syncing.get(scopedAttempt)];
@@ -100,7 +99,7 @@ async function refreshClips(store, workspace, draftKey, clips, key, clipCost) {
         await store.finishReelClip(workspace,draftKey,clip,null,'Runway could not generate this clip. Try a different prompt.');
       } else if (task.status === 'SUCCEEDED') {
         const bytes = await downloadClip(task.output?.[0]);
-        await store.finishReelClip(workspace,draftKey,clip,bytes,null,clipCost);
+        await store.finishReelClip(workspace,draftKey,clip,bytes,null,clipCosts[clip.slot]);
       }
       return task.status === 'RUNNING' && typeof task.progress === 'number' && task.progress >= 0 && task.progress < 1
         ? task.progress : null;
@@ -159,10 +158,11 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
   if (!draft || draft[6] !== 'reel') return respond(response,404,{error:'Open an Instagram Reel draft to create a video.'});
   if (method === 'POST' && input.version !== current.version) return respond(response,409,{error:'The draft changed. Refresh it before continuing.'});
   const seconds = method === 'GET' ? Number(url.searchParams.get('seconds') ?? 15) : input?.seconds ?? 15;
-  if (!reelLengths.includes(seconds)) return respond(response,400,{error:'Choose a supported Reel length.'});
-  const slots = seconds === 15 ? legacySlots : seconds === 30 ? [0,1] : [0];
-  const clipSeconds = seconds / slots.length;
-  const clipCost = creditCosts.videoClip * clipSeconds / 5;
+  if (typeof seconds !== 'number' || !Object.hasOwn(storyReelSegments,seconds)) return respond(response,400,{error:'Choose a supported Reel length.'});
+  const durations = storyReelSegments[seconds];
+  const slots = durations.map((_,slot) => slot);
+  const clipCosts = durations.map(duration => creditCosts.videoClip * duration / 5);
+  const costFor = selected => selected.reduce((total,slot) => total + clipCosts[slot],0);
   const draftIdentity = JSON.stringify(draft[8] ?? draft);
   const draftKey = hash(seconds === 15 ? draftIdentity : draftIdentity + ':' + seconds);
   if (method === 'POST' && input.draftKey !== draftKey) return respond(response,409,{error:'This Reel draft changed. Reopen the video creator.'});
@@ -175,12 +175,12 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       let warning = '';
       let progress = new Map();
       if (key && clips.some(clip => clip.task)) {
-        try { progress = await refreshClips(store,workspace,draftKey,clips,key,clipCost); }
+        try { progress = await refreshClips(store,workspace,draftKey,clips,key,clipCosts); }
         catch { warning = 'Checking Runway again shortly. Your saved previews are available.'; }
         clips = await store.reelClips(workspace,draftKey);
       }
       return respond(response,200,{
-        enabled:Boolean(key), draftKey, version:current.version, generationCost:generationSlots(clips,slots).length * clipCost, ...brief, warning,
+        enabled:Boolean(key), draftKey, version:current.version, generationCost:costFor(generationSlots(clips,slots)), ...brief, warning,
         clips: slots.map(slot => {
           const clip = clips.find(row => row.slot === slot);
           const running = Boolean(clip?.attempt && (clip.task || Date.now() - new Date(clip.started_at).getTime() < 60000));
@@ -195,7 +195,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       const prompt = typeof input.prompt === 'string' && input.prompt.trim();
       if (!prompt || prompt.length > 850) return respond(response,400,{error:'Enter a video prompt up to 850 characters.'});
       const selected = generationSlots(await store.reelClips(workspace,draftKey),slots);
-      if (input.quotedCost !== selected.length * clipCost) {
+      if (input.quotedCost !== costFor(selected)) {
         return respond(response,409,{error:'The generation quote changed. Check the updated credit cost.'});
       }
       let promptImage;
@@ -205,14 +205,14 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
           promptImage = 'data:image/jpeg;base64,' + frame.toString('base64');
         } catch (error) { return respond(response,422,{error:error.message}); }
       }
-      const claim = await store.beginReelClips(workspace,draftKey,selected,clipCost);
+      const claim = await store.beginReelClips(workspace,draftKey,selected,clipCosts);
       if (claim.error) return respond(response,409,{error:claim.error});
       await Promise.all(claim.attempts.map(async ({slot,id}) => {
         let task = null;
         let error = null;
         try {
-          const result = await runway(key,promptImage ? '/image_to_video' : '/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:clipSeconds,audio:true,...(promptImage ? {promptImage} : {}),
-            promptText:runPrompt(prompt,slot,clipSeconds,slots.length).slice(0,1000)});
+          const result = await runway(key,promptImage ? '/image_to_video' : '/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:durations[slot],audio:true,...(promptImage ? {promptImage} : {}),
+            promptText:runPrompt(prompt,slot,durations[slot],slots.length).slice(0,1000)});
           if (!taskIdPattern.test(result.id ?? '')) throw new Error('Runway did not return a task ID.');
           task = result.id;
         } catch (failure) { error = failure.name === 'Error' ? failure.message : 'Runway did not confirm the request. Try again.'; }

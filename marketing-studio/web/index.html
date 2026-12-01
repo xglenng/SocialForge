@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=mobile-single-scroll">
-<script type="module" src="app.js?v=mobile-reel-references"></script>
+<link rel="stylesheet" href="styles.css?v=reel-credit-top-up">
+<script type="module" src="app.js?v=reel-credit-top-up"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -224,7 +224,7 @@
       <form method="dialog"><button class="secondary" aria-label="Close video creator">×</button></form>
     </header>
     <label class="story-reel-length">Reel length
-      <select id="story-reel-length"><option value="5">5 seconds</option><option value="7">7 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select>
+      <select id="story-reel-length"><option value="5">5 seconds</option><option value="7">7 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="25">25 seconds</option><option value="30">30 seconds</option></select>
     </label>
     <div id="story-reel-brief" class="story-reel-brief" hidden>
       <label for="story-reel-prompt"><strong>Video prompt</strong></label>
@@ -254,6 +254,7 @@
     </div>
     <footer class="story-reel-footer">
       <p class="date" id="story-reel-credits"></p>
+      <a class="credit-link" id="story-reel-buy-credits" href="/billing#credits" target="_blank" rel="noopener" hidden>Buy credits <span class="date">(opens in a new tab)</span></a>
       <div class="draft-actions">
         <button class="secondary" id="story-reel-check" type="button" hidden>Check clips</button>
         <button class="primary" id="story-reel-generate" type="button" hidden></button>

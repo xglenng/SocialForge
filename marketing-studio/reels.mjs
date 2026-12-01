@@ -128,9 +128,13 @@ export async function handleReels(request, response, url, workspace, store) {
   }
 }
 
+export const storyReelSegments = {
+  5:[5], 7:[7], 10:[10], 15:[5,5,5], 20:[10,10], 25:[12,13], 30:[15,15]
+};
+
 export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
-  if (!ffmpeg || clips.length !== (seconds === 15 ? 3 : seconds === 30 ? 2 : 1)) throw new Error('The Reel footage is incomplete.');
-  const clipSeconds = seconds / clips.length;
+  const durations = storyReelSegments[seconds];
+  if (!ffmpeg || !durations || clips.length !== durations.length) throw new Error('The Reel footage is incomplete.');
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
   try {
     const inputs = clips.map((_, slot) => join(directory, slot + '.mp4'));
@@ -139,7 +143,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
     if (audio) await writeFile(audioPath,audio.bytes);
     const output = join(directory, 'reel.mp4');
     const filters = inputs.map((_, slot) =>
-      `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${clipSeconds},trim=duration=${clipSeconds},setpts=PTS-STARTPTS[v${slot}]`);
+      `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${durations[slot]},trim=duration=${durations[slot]},setpts=PTS-STARTPTS[v${slot}]`);
     const hasAudio = audio ? [] : await Promise.all(inputs.map(async path => {
       try {
         await run(ffmpeg,['-hide_banner','-nostdin','-protocol_whitelist','file','-f','mov','-i',path,
@@ -154,7 +158,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
     if (nativeAudio) {
       for (const [slot, present] of hasAudio.entries()) {
         const source = present ? `[${slot}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad` : 'anullsrc=r=48000:cl=stereo';
-        filters.push(`${source},atrim=duration=${clipSeconds},asetpts=PTS-STARTPTS[a${slot}]`);
+        filters.push(`${source},atrim=duration=${durations[slot]},asetpts=PTS-STARTPTS[a${slot}]`);
       }
       filters.push(hasAudio.map((_,slot) => `[v${slot}][a${slot}]`).join('') + `concat=n=${inputs.length}:v=1:a=1[out][sound]`);
     } else {

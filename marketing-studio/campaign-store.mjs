@@ -595,7 +595,7 @@ export async function createCampaignStore(connectionString) {
         WHERE workspace = $1 AND draft_key = $2 AND slot = $3 AND revision = $4`, [workspace,key,slot,revision]);
       return row?.bytes;
     },
-    async beginReelClips(workspace, key, slots, clipCost) {
+    async beginReelClips(workspace, key, slots, clipCosts) {
       return lockedMedia(workspace, async client => {
         const { rows: stale } = await client.query(`SELECT slot, attempt FROM socialforge_reel_clips
           WHERE workspace = $1 AND draft_key = $2 AND attempt IS NOT NULL AND task IS NULL
@@ -611,9 +611,9 @@ export async function createCampaignStore(connectionString) {
         const attempts = [];
         for (const slot of slots) {
           const id = randomUUID();
-          if (!await reserveCredits(client, workspace, id, clipCost, '24 hours')) {
+          if (!await reserveCredits(client, workspace, id, clipCosts[slot], '24 hours')) {
             for (const attempt of attempts) await settleCredits(client, workspace, attempt.id, 0);
-            return { error: 'You need ' + slots.length * clipCost + ' credits for this generation.' };
+            return { error: 'You need ' + slots.reduce((total,slot) => total + clipCosts[slot],0) + ' credits for this generation.' };
           }
           attempts.push({ slot, id });
         }
