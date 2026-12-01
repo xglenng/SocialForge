@@ -1593,7 +1593,9 @@ function updateMediaTools() {
 async function mediaRequest(path, options = {}) {
   const response = await fetch(path, { cache:'no-store', ...options });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Could not update the media library.');
+  if (!response.ok) throw new Error(data.error || (response.status === 413
+    ? 'This upload is too large. For inspiration, try uploading a screenshot from the video.'
+    : 'The request failed (' + response.status + '). Try again.'));
   return data;
 }
 
@@ -1613,31 +1615,64 @@ for (const id of ['story-reel-reference','image-reference']) {
   });
 }
 
+async function referenceJpeg(source, width, height) {
+  const scale = Math.min(1,1600 / Math.max(width,height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1,Math.round(width * scale));
+  canvas.height = Math.max(1,Math.round(height * scale));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0,0,canvas.width,canvas.height);
+  context.drawImage(source,0,0,canvas.width,canvas.height);
+  return new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',.9));
+}
+
+async function videoReferenceJpeg(file) {
+  const video = document.createElement('video');
+  video.preload = 'auto';
+  video.muted = true;
+  video.playsInline = true;
+  const url = URL.createObjectURL(file);
+  try {
+    await new Promise((resolve,reject) => {
+      const timeout = setTimeout(() => reject(new Error('Reference preview timed out.')),12000);
+      video.onloadeddata = () => { clearTimeout(timeout); resolve(); };
+      video.onerror = () => { clearTimeout(timeout); reject(new Error('Unsupported reference video.')); };
+      video.src = url;
+      video.load();
+    });
+    if (!video.videoWidth || !video.videoHeight) return null;
+    return await referenceJpeg(video,video.videoWidth,video.videoHeight);
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function generationRequest(input, data) {
   const file = input.files[0];
   if (!file) return {headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
   const extension = file.name.split('.').pop().toLowerCase();
-  const type = extension === 'mp4' ? 'video/mp4' : 'image/jpeg';
-  if (!['jpg','jpeg','png','mp4'].includes(extension) || !file.size ||
-      file.size > (type === 'video/mp4' ? 24 : 8) * 1024 * 1024) {
-    throw new Error('Choose a JPEG or PNG up to 8 MB, or an MP4 up to 24 MB.');
+  const isVideo = ['mp4','mov'].includes(extension);
+  if ((!isVideo && !['jpg','jpeg','png'].includes(extension)) || !file.size) {
+    throw new Error('Choose a JPEG, PNG, MP4, or MOV reference.');
   }
+  if (!isVideo && file.size > 8 * 1024 * 1024) throw new Error('Reference images can be up to 8 MB.');
+  let type = isVideo ? 'video/mp4' : 'image/jpeg';
   let body = file;
   let name = file.name;
-  if (extension === 'png') {
+  if (isVideo && (extension === 'mov' || file.size > 24 * 1024 * 1024)) {
+    try { body = await videoReferenceJpeg(file); }
+    catch { body = null; }
+    if (!body) throw new Error('This browser could not read the video frame. Upload a screenshot from the video or an MP4 up to 24 MB.');
+    type = 'image/jpeg';
+    name = file.name.replace(/\.[^.]+$/i,'-reference.jpg');
+  } else if (extension === 'png') {
     try {
       const bitmap = await createImageBitmap(file);
-      try {
-        const scale = Math.min(1,1600 / Math.max(bitmap.width,bitmap.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1,Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1,Math.round(bitmap.height * scale));
-        const context = canvas.getContext('2d');
-        context.fillStyle = '#fff';
-        context.fillRect(0,0,canvas.width,canvas.height);
-        context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-        body = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',.9));
-      } finally { bitmap.close(); }
+      try { body = await referenceJpeg(bitmap,bitmap.width,bitmap.height); }
+      finally { bitmap.close(); }
     } catch { body = null; }
     if (!body) throw new Error('Could not open this PNG. Try a JPEG instead.');
     name = file.name.replace(/\.png$/i,'.jpg');

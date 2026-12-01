@@ -151,7 +151,10 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
     index:Number(url.searchParams.get('index') ?? -1), version:Number(url.searchParams.get('version')),
     draftKey:url.searchParams.get('draftKey'), headline:url.searchParams.get('headline'), cta:url.searchParams.get('cta'), seconds:Number(url.searchParams.get('seconds') ?? 15)
   } : method === 'POST' ? await (action === 'generate' ? readReferenceRequest(request) : readJson(request)) : {}; }
-  catch { return respond(response,400,{error:'Could not read the Reel request. Check the reference file and try again.'}); }
+  catch {
+    console.warn('Reel request rejected before generation', {stage:'read-request',action});
+    return respond(response,400,{error:'Could not read the Reel request. Check the reference file and try again.'});
+  }
   const index = method === 'GET' ? Number(url.searchParams.get('index') ?? -1) : input?.index;
   const current = await store.readCampaign(workspace);
   const draft = Number.isInteger(index) && current.campaign?.drafts?.[index];
@@ -206,7 +209,10 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
         try {
           const frame = Buffer.isBuffer(input.reference?.bytes) ? await referenceFrame(input.reference,true) : await readReferenceFrame(store,workspace,input.referenceId,true);
           promptImage = 'data:image/jpeg;base64,' + frame.toString('base64');
-        } catch (error) { return respond(response,422,{error:error.message}); }
+        } catch (error) {
+          console.warn('Reel request rejected before generation', {stage:'reference-frame'});
+          return respond(response,422,{error:error.message});
+        }
       }
       const claim = await store.beginReelClips(workspace,draftKey,selected,clipCosts);
       if (claim.error) return respond(response,409,{error:claim.error});

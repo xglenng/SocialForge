@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=clear-generation-reference">
-<script type="module" src="app.js?v=clear-generation-reference"></script>
+<link rel="stylesheet" href="styles.css?v=iphone-video-reference">
+<script type="module" src="app.js?v=iphone-video-reference"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -232,8 +232,8 @@
       <p class="date" id="story-reel-prompt-help">Tell us what to show, what the speaker should say, and what viewers should do next.</p>
       <textarea id="story-reel-prompt" rows="5" maxlength="850" aria-describedby="story-reel-prompt-help"></textarea>
       <label class="generation-reference">Reference image or video <span class="date">Optional</span>
-        <input id="story-reel-reference" type="file" accept=".jpg,.jpeg,.png,.mp4" aria-describedby="story-reel-reference-help">
-        <small class="date" id="story-reel-reference-help">Runway uses the image or the first frame of your video. JPEG or PNG up to 8 MB, MP4 up to 24 MB.</small>
+        <input id="story-reel-reference" type="file" accept=".jpg,.jpeg,.png,.mp4,.mov" aria-describedby="story-reel-reference-help">
+        <small class="date" id="story-reel-reference-help">Runway uses the image or the first frame of your video. JPEG or PNG up to 8 MB. MOV and larger MP4 files use a frame extracted on this device.</small>
       </label>
       <button class="secondary" type="button" id="story-reel-reference-clear" hidden>Remove reference</button>
       <div class="story-reel-text">
@@ -278,8 +278,8 @@
     <p class="date" id="image-generator-help">SocialForge uses your draft and business profile. Review the images before attaching them.</p>
     <form id="generate-images" class="form-stack">
       <label class="generation-reference">Reference image or video <span class="date">Optional</span>
-        <input id="image-reference" type="file" accept=".jpg,.jpeg,.png,.mp4" aria-describedby="image-reference-help">
-        <small class="date" id="image-reference-help">Uses the image or the first frame of your video. JPEG or PNG up to 8 MB, MP4 up to 24 MB.</small>
+        <input id="image-reference" type="file" accept=".jpg,.jpeg,.png,.mp4,.mov" aria-describedby="image-reference-help">
+        <small class="date" id="image-reference-help">Uses the image or the first frame of your video. JPEG or PNG up to 8 MB. MOV and larger MP4 files use a frame extracted on this device.</small>
       </label>
       <button class="secondary" type="button" id="image-reference-clear" hidden>Remove reference</button>
       <label id="image-count-field">Images<select name="count"><option value="1">One photo</option><option value="2">Two carousel slides</option><option value="3">Three carousel slides</option><option value="4">Four carousel slides</option></select></label>
