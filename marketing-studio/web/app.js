@@ -291,6 +291,14 @@ const ideaTemplates = [
   {"goal": "local", "format": "carousel", "title": "Plan a local event post", "preview": ["market", "An outdoor neighborhood market with lights"], "hook": "Save the date. We’d love to see you there.", "direction": "Add confirmed event details, times and location. Include practical arrival information."},
   {"goal": "offers", "format": "photo", "title": "Fill a last-minute opening", "preview": ["opening", "An available chair in a salon"], "hook": "An appointment opened up. Here’s how to book it.", "direction": "Confirm the available time and remove or update the post when the slot fills."},
   {"goal": "results", "format": "reel", "title": "Show a project reveal", "preview": ["project-reveal", "Renovation tools on a kitchen countertop"], "hook": "Here’s the moment the project came together.", "direction": "Open with the finished result, show two process clips and close on a real customer takeaway."},
+  { format: 'photo', goal: 'seasonal', title: 'Make a seasonal offer', preview: ['offer', 'Skincare products on a display pedestal'],
+    hook: 'Planning for the season? Here’s one thing you can cross off your list.',
+    direction: 'Connect one timely customer need to a real seasonal offer. Include dates and terms.' },
+  { format: 'carousel', goal: 'comparisons', title: 'Help customers compare options', preview: ['tips', 'Three numbered carousel slides'],
+    hook: 'Which option fits what you need?',
+    direction: 'Compare two real options by cost, timing, or fit. End with a clear way to ask for help.' },
+  { format: 'reel', goal: 'myths', title: 'Show what really happens', hook: 'Here’s what to expect the first time.',
+    direction: 'Open with a common misconception and show what actually happens in one simple sequence.' },
 ];
 const ideaFormatNames = { photo: 'Image', carousel: 'Carousel', reel: 'Reel' };
 const maiaIdeaPreviews = [
@@ -300,7 +308,8 @@ const maiaIdeaPreviews = [
 ];
 const inspirationGoals = {
   offers: 'Offers and openings', results: 'Before and after', work: 'Show your work',
-  launches: 'New services', people: 'People and customer stories', local: 'Local events', tips: 'Tips and FAQs'
+  launches: 'New services', people: 'People and customer stories', local: 'Local events', tips: 'Tips and FAQs',
+  seasonal: 'Seasonal campaigns', comparisons: 'Buying guides', myths: 'Myths and misconceptions'
 };
 let inspirationGoal = 'all';
 let dashboardIdeas = [];
@@ -357,14 +366,13 @@ function renderDashboard() {
       '</p><button type="button" class="secondary" data-idea="' + index + '">Use template</button></div></article>';
   }
   el('business-ideas').innerHTML = dashboardIdeas.slice(0, 3).map(card).join('');
-  const featuredTopics = [
-    ['work', 'Demos and behind the scenes'],
-    ['results', 'Before and after'],
-    ['offers', 'Offers and launches', 'launches']
-  ];
-  el('idea-templates').innerHTML = featuredTopics.map(([goal, label, extraGoal]) => {
+  const topicPool = Object.entries(inspirationGoals);
+  const month = new Date();
+  const offset = ((month.getFullYear() * 12 + month.getMonth()) * 3) % topicPool.length;
+  const featuredTopics = [...topicPool.slice(offset), ...topicPool.slice(0, offset)].slice(0, 7);
+  el('idea-templates').innerHTML = featuredTopics.map(([goal, label]) => {
     const matches = dashboardIdeas.slice(3).map((idea, index) => ({ idea, index: index + 3 }))
-      .filter(({ idea }) => idea.goal === goal || idea.goal === extraGoal);
+      .filter(({ idea }) => idea.goal === goal);
     const titleId = 'topic-' + goal;
     return '<section class="dashboard-topic"><h3 id="' + titleId + '">' + label +
       '</h3><div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + titleId + '">' +
@@ -1767,7 +1775,7 @@ function renderRunwayLibrary() {
     '</h3>' + runwayPreview(recipe.id) + '<p class="date">' + safe(recipe.description) +
     '</p><button class="secondary" type="button" data-runway-recipe="' +
     safe(recipe.id) + '">Use recipe · ' + recipe.cost + ' credits</button></article>';
-  el('runway-trending').innerHTML = sorted.slice(0,2).map(card).join('');
+  el('runway-trending').innerHTML = sorted.slice(0,7).map(card).join('');
   el('runway-library-list').innerHTML = sorted.map(card).join('');
 }
 
