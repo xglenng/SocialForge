@@ -199,7 +199,7 @@ function updateControls() {
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
   el('schedule').disabled = blocked || assets.every((_, index) => isImmediate(index) || isScheduled(index));
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'approve-media', 'asset-media', 'generate-media', 'create-video-reel', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now', 'set-immediate']) {
+  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'review-add-to-plan', 'approve-media', 'asset-media', 'generate-media', 'create-video-reel', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now', 'set-immediate']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -497,7 +497,7 @@ function renderCalendar() {
   return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button></div>' +
     '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div><div class="calendar-agenda">' + (agenda || '<p class="empty-state">No drafts this month.</p>') + '</div>';
 }
-function preview(index) {
+function preview(index, finalReview = false) {
   if (!assets[index]) return;
   activeAsset = index;
   const [,channel,title,copy,details] = assets[index];
@@ -506,14 +506,15 @@ function preview(index) {
   const hasStory = Boolean(campaign.instagramStories?.[index]);
   const campaignDraft = Boolean(campaign.drafts?.[index]) && assets[index][7] !== 'manual';
   const storyParent = instagramStoryParent(campaign, index);
+  const canPublish = postChannels(index).includes('instagram');
   const immediateAction = storyParent !== null
     ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>`
     : isImmediate(index) && postChannels(index).includes('instagram')
     ? `<div class="post-now-action">
-      ${!hasStory && assets[index][6] !== 'story'
+      ${!finalReview && !hasStory && assets[index][6] !== 'story'
         ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>'
         : hasStory ? '<small>Includes Instagram Story</small>' : ''}
-      <button class="primary" type="button" id="post-now">Post now</button>
+      <button class="primary" type="button" id="post-now">${finalReview ? 'Post immediately' : 'Post now'}</button>
       <div class="post-now-feedback">
         <progress id="post-now-progress" aria-label="Instagram publishing progress" hidden></progress>
         <small id="post-now-status" role="status"></small>
@@ -526,12 +527,12 @@ function preview(index) {
   const detailsLabel = ['video', 'instagram'].includes(channel) ? 'Storyboard' : 'Creative details';
   const dateLabel = isImmediate(index) ? '' : formatDate(assets[index], index) + ' · ';
   el('preview-content').innerHTML = `
-    <div class="post-preview-layout">
+    <div class="post-preview-layout${finalReview ? ' reel-final-review' : ''}">
       <header class="dialog-top scrollable-dialog-header post-preview-header">
         <div>
-          <div class="eyebrow">${safe(channelLabel(index))}</div>
+          <div class="eyebrow">${finalReview ? 'Review Reel' : safe(channelLabel(index))}</div>
           <h2 id="preview-title">${safe(title)}</h2>
-          <p class="date">${safe(dateLabel)}${safe(statusLabel(index))}</p>
+          ${finalReview ? '' : `<p class="date">${safe(dateLabel)}${safe(statusLabel(index))}</p>`}
         </div>
         <button class="secondary" type="button" data-close aria-label="Close preview">${icon('close')}</button>
       </header>
@@ -543,7 +544,7 @@ function preview(index) {
       </fieldset>
       <div class="post-preview-columns${details ? '' : ' without-details'}">
         <div class="post-preview-pane" data-pane="media" role="region" aria-label="Media and destinations" tabindex="0">
-          ${renderAttachment(index)}
+          ${renderAttachment(index, finalReview)}
           ${renderDestinations(index)}
         </div>
         <section class="post-preview-pane" data-pane="caption" aria-labelledby="preview-caption-title" tabindex="0">
@@ -556,11 +557,18 @@ function preview(index) {
         </section>` : ''}
       </div>
       <footer class="draft-actions post-preview-footer">
+        ${finalReview ? `
+          <button class="secondary" type="button" id="review-add-to-plan">Add to plan</button>
+          ${canPublish ? (isImmediate(index) ? immediateAction : '<button class="primary" type="button" id="set-immediate">Post immediately</button>')
+            : '<button class="primary" type="button" disabled>Post immediately</button>'}
+          ${!canPublish || postChannels(index).length > 1 ? '<p class="date review-publish-note">Direct publishing is available for Instagram. Use Add to plan for other destinations.</p>' : ''}
+        ` : `
         <button class="secondary" id="edit-asset">Edit draft</button>
         ${campaignDraft ? '' : `<button class="primary" id="approve-asset">${isApproved(index) ? 'Remove copy approval' : 'Approve copy'}</button>`}
         <button class="secondary" id="schedule-asset">${icon(scheduled ? 'close' : 'calendar')}${scheduled ? 'Remove from plan' : 'Add to plan'}</button>
         <button class="secondary" id="reschedule-asset">Set date</button>
         ${immediateAction}
+        `}
       </footer>
     </div>`;
   el('post-now-story')?.addEventListener('change', event => {
@@ -629,7 +637,7 @@ async function publishInstagramNow(button, index) {
     }
   }
 }
-async function setImmediateTiming(index) {
+async function setImmediateTiming(index, finalReview = false) {
   const group = campaignTimingGroup(campaign, index);
   const immediate = { ...campaign.immediate };
   const planDates = { ...campaign.planDates };
@@ -639,28 +647,32 @@ async function setImmediateTiming(index) {
   }
   const saved = await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => !group.includes(item)) });
   if (saved && el('preview').open && activeAsset === index) {
-    preview(index);
+    preview(index, finalReview);
     (el('post-now') ?? el('preview').querySelector('[data-asset]'))?.focus();
   }
   return saved;
 }
-function showReschedule() {
+function showReschedule(finalReview = false) {
   const index = activeAsset;
-  const current = localInputValue(eventTime(assets[index],index));
+  const current = finalReview && !campaign.planDates?.[index] ? '' : localInputValue(eventTime(assets[index],index));
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   el('preview-content').innerHTML = '<div class="dialog-inner"><h2 id="preview-title">Set plan date</h2>' +
     '<p class="date">Times are shown in ' + safe(timezone) + '.</p><form id="reschedule-form" class="form-stack">' +
-    (postChannels(index).includes('instagram') ? '<label>When<select name="timing"><option value="scheduled">Choose a date and time</option><option value="immediate">Post immediately</option></select></label>' : '') +
+    (!finalReview && postChannels(index).includes('instagram') ? '<label>When<select name="timing"><option value="scheduled">Choose a date and time</option><option value="immediate">Post immediately</option></select></label>' : '') +
     '<label id="plan-date-field">Date and time<input name="when" type="datetime-local" value="' + current + '" required></label>' +
-    '<div class="draft-actions"><button class="primary" id="save-date" type="submit">Save plan date</button>' +
+    '<div class="draft-actions' + (finalReview ? ' mobile-composer-actions' : '') + '"><button class="primary" id="save-date" type="submit">Save plan date</button>' +
     '<button type="button" class="secondary" id="cancel-edit">Cancel</button></div></form></div>';
   const form = el('reschedule-form');
   const timing = form.elements.timing;
+  if (finalReview) {
+    el('cancel-edit').id = 'cancel-review-date';
+    el('cancel-review-date').addEventListener('click',() => preview(index,true));
+  }
   function updateTiming() {
     const immediately = timing?.value === 'immediate';
     form.elements.when.disabled = immediately;
     el('plan-date-field').hidden = immediately;
-    el('save-date').textContent = immediately ? 'Save immediate option' : 'Save plan date';
+    el('save-date').textContent = immediately ? 'Save immediate option' : finalReview ? 'Add to plan' : 'Save plan date';
   }
   if (timing) {
     timing.value = isImmediate(index) ? 'immediate' : 'scheduled';
@@ -690,7 +702,8 @@ function showReschedule() {
     if (saved && el('preview').open) {
       calendarDate = new Date(date.getFullYear(),date.getMonth(),1);
       render();
-      preview(index);
+      if (finalReview) el('preview').close();
+      else preview(index);
       announce('Plan date saved.');
     }
   });
@@ -726,23 +739,23 @@ function renderDestinations(index) {
 
 }
 
-function renderAttachment(index) {
+function renderAttachment(index, readOnly = false) {
   if (storageMode !== 'shared') return '';
   const attachment = campaign.media?.[index];
   const embedded = attachment?.ids.map((id, position) => attachment.format === 'reel'
     ? '<video playsinline controls preload="metadata" src="/api/media/' + safe(id) + '"></video>'
     : imagePreviewButton(id, attachment.format === 'carousel' ? 'Slide ' + (position + 1) : 'Attached photo')).join('') ?? '';
   return '<section class="attachments"><h3>Media</h3>' +
-    (attachment ? '<p class="date">' + formatLabel[attachment.format] + ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval') + '</p><div class="attachments-preview">' + embedded + '</div>'
+    (attachment ? '<p class="date">' + formatLabel[attachment.format] + (readOnly ? '' : ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval')) + '</p><div class="attachments-preview">' + embedded + '</div>'
       : '<p class="date">No media attached.</p>') +
-    '<div class="draft-actions"><button class="secondary" id="asset-media">' + (attachment ? 'Change media' : 'Attach media') + '</button>' +
+    (readOnly ? '' : '<div class="draft-actions"><button class="secondary" id="asset-media">' + (attachment ? 'Change media' : 'Attach media') + '</button>' +
     (assets[index][6] === 'reel'
       ? '<button class="primary" id="create-video-reel">Create video Reel</button>'
       : '<button class="secondary" id="generate-media">Generate media</button>') +
     (['instagram','facebook','tiktok','video'].includes(assets[index][1]) && assets[index][6] !== 'story'
       ? '<button class="secondary" id="build-reel">Build Reel</button>' : '') +
     (attachment ? '<button class="' + (attachment.approved ? 'secondary' : 'primary') + '" id="approve-media">' + (attachment.approved ? 'Remove media approval' : 'Approve media') + '</button>' +
-      '<button class="secondary" id="remove-attachments">Remove attachments</button>' : '') + '</div></section>';
+      '<button class="secondary" id="remove-attachments">Remove attachments</button>' : '') + '</div>') + '</section>';
 }
 
 function editDraft() {
@@ -868,6 +881,8 @@ function showCreateEditor(keys) {
   el('create-formats').hidden = true;
   createDestinations.hidden = true;
   createForm.hidden = false;
+  el('create-plan-date').hidden = chosenFormats[0]?.format === 'reel';
+  createForm.elements.when.disabled = el('create-plan-date').hidden;
   createForm.elements.title.focus();
 }
 
@@ -1064,7 +1079,7 @@ composerAI.addEventListener('click', async () => {
     for (const field of updated) createForm.elements[field].value = draft[field];
     void loadGenerationUsage();
     composerAIStatus.textContent = updated.length === fields.length
-      ? 'Draft ready. Select Save draft to keep it.'
+      ? 'Draft ready. Select Continue to save it.'
       : 'Draft generated. Fields you edited while it was writing were kept.';
   } catch (error) {
     if (!controller.signal.aborted) composerAIStatus.textContent = error.name === 'TimeoutError' ? 'AI took too long. Try again.' : error.message;
@@ -1198,7 +1213,8 @@ createForm.addEventListener('submit', async event => {
       setComposerDraftRisk('');
       createDialog.close();
       preview(index);
-      if (alsoStory) announce('Saved post and Instagram Story drafts.');
+      if (format.format === 'reel') openStoryReel(index,true);
+      else if (alsoStory) announce('Saved post and Instagram Story drafts.');
     } else {
       status.textContent = 'Could not save this draft. Try again with the current campaign.';
     }
@@ -1275,14 +1291,15 @@ document.addEventListener('click', async event => {
     el('preview').close();
   } else if (button.id === 'set-immediate') {
     const index = activeAsset;
-    if (await setImmediateTiming(index) &&
+    const finalReview = Boolean(el('preview-content').querySelector('.reel-final-review'));
+    if (await setImmediateTiming(index,finalReview) &&
         el('preview').open && activeAsset === index) {
       await publishInstagramNow(el('post-now'), index);
     }
   } else if (button.id === 'post-now') {
     await publishInstagramNow(button, activeAsset);
-  } else if (button.id === 'reschedule-asset') {
-    showReschedule();
+  } else if (button.id === 'reschedule-asset' || button.id === 'review-add-to-plan') {
+    showReschedule(button.id === 'review-add-to-plan');
   } else if (button.id === 'open-library') {
     openMedia([]);
   } else if (button.id === 'approve-selected') {
@@ -1800,9 +1817,9 @@ async function refreshStoryReel(state) {
   if (storyReel === state) renderStoryReel(state);
 }
 
-function openStoryReel(index) {
+function openStoryReel(index, finalReview = false) {
   if (storyReelDialog.open || storageMode !== 'shared') return;
-  const state = { index, seconds:5, samples:new Map(), message:'Loading Reel…' };
+  const state = { index, finalReview, seconds:5, samples:new Map(), message:'Loading Reel…' };
   storyReel = state;
   el('story-reel-length').value = '5';
   el('story-reel-audio').value = '';
@@ -1851,7 +1868,7 @@ async function storyReelAction(action) {
         state.message = 'The campaign changed. Your MP4 is in the Media Library.';
       } else if (await updateCampaign({media:{...campaign.media,[state.index]:{format:'reel',ids:[result.item.id],approved:false}}})) {
         if (storyReel === state) storyReelDialog.close();
-        if (el('preview').open && activeAsset === state.index) preview(state.index);
+        if (el('preview').open && activeAsset === state.index) preview(state.index,state.finalReview);
         announce('Reel attached to draft.');
         return;
       } else {
@@ -1872,7 +1889,7 @@ async function storyReelAction(action) {
 el('story-reel-length').addEventListener('change', event => {
   if (!storyReel || storyReel.busy) return;
   clearTimeout(storyReel.timer);
-  const state = {index:storyReel.index, initialized:storyReel.initialized, seconds:Number(event.target.value),
+  const state = {index:storyReel.index, finalReview:storyReel.finalReview, initialized:storyReel.initialized, seconds:Number(event.target.value),
     samples:new Map(), message:''};
   storyReel = state;
   renderStoryReel(state);

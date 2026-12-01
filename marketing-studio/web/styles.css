@@ -588,3 +588,24 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   #story-reel-dialog .scrollable-dialog-header > div { min-inline-size: 0; }
   #story-reel-dialog .scrollable-dialog-header form { flex: none; }
 }
+
+#create-plan-date[hidden] { display: none; }
+.reel-final-review .post-preview-footer { justify-content: flex-end; }
+.reel-final-review .review-publish-note { flex-basis: 100%; text-align: right; }
+@media (max-width: 800px) {
+  .mobile-composer-actions, .reel-final-review .post-preview-footer {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+    width: 100%;
+  }
+  .mobile-composer-actions > button, .reel-final-review .post-preview-footer > button,
+  .reel-final-review #post-now {
+    width: 100%;
+    min-height: 52px;
+    font-size: 1rem;
+  }
+  .reel-final-review .post-now-action { width: 100%; }
+  .reel-final-review .review-publish-note { text-align: start; }
+  #create-dialog .create-formats { grid-template-columns: minmax(0,1fr); }
+}

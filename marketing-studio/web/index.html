@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=iphone-video-reference">
-<script type="module" src="app.js?v=reel-length-credit-labels"></script>
+<link rel="stylesheet" href="styles.css?v=mobile-post-steps">
+<script type="module" src="app.js?v=mobile-post-steps"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -184,8 +184,8 @@
       <input type="checkbox" id="create-also-story" disabled>
     </label>
     <p id="create-channel-status" class="date" role="status"></p>
-    <div class="draft-actions"><button type="button" class="secondary" id="create-channel-back">Back</button>
-      <button type="button" class="primary" id="create-channel-next" disabled>Continue</button></div>
+    <div class="draft-actions mobile-composer-actions"><button type="button" class="primary" id="create-channel-next" disabled>Continue</button>
+      <button type="button" class="secondary" id="create-channel-back">Back</button></div>
   </section>
   <form id="create-draft" class="form-stack" hidden>
     <p class="date" id="create-format-label"></p>
@@ -194,7 +194,7 @@
       <label for="create-ai-brief">What should this post be about? <span class="date">Optional</span></label>
       <textarea id="create-ai-brief" rows="3" maxlength="1200" placeholder="Example: Show how a studio can collect a deposit before booking."></textarea>
       <button type="button" class="secondary" id="create-ai-generate">Generate draft · 5 credits</button>
-      <p class="date">Save the draft before closing. Completed AI writing uses credits even if you discard the result.</p>
+      <p class="date">Continue to save the draft before closing. Completed AI writing uses credits even if you discard the result.</p>
       <a class="credit-link" href="/billing#credits">View credits or buy more</a>
       <progress id="create-ai-progress" aria-label="AI draft generation in progress" hidden></progress>
       <p id="create-ai-status" class="date" role="status"></p>
@@ -202,8 +202,8 @@
     <label>Title<input name="title" maxlength="150" required></label>
     <label>Caption or copy<textarea name="copy" maxlength="8000" rows="4" required></textarea></label>
     <label>Creative notes <span class="date">Optional</span><textarea name="details" maxlength="8000" rows="3"></textarea></label>
-    <label>Plan date and time <span class="date">Optional</span><input name="when" type="datetime-local"></label>
-    <div class="draft-actions"><button class="primary" type="submit">Save draft</button><button type="button" class="secondary" id="change-create-format">Change type or channels</button></div>
+    <label id="create-plan-date">Plan date and time <span class="date">Optional</span><input name="when" type="datetime-local"></label>
+    <div class="draft-actions mobile-composer-actions"><button class="primary" type="submit">Continue</button><button type="button" class="secondary" id="change-create-format">Change type or channels</button></div>
     <p id="create-status" class="account-status" role="status"></p>
   </form>
 </div></dialog>
@@ -258,7 +258,7 @@
       <p class="account-status" id="story-reel-footer-error" role="alert"></p>
       <p class="date" id="story-reel-credits"></p>
       <a class="credit-link" id="story-reel-buy-credits" href="/billing#credits" target="_blank" rel="noopener" hidden>Buy credits <span class="date">(opens in a new tab)</span></a>
-      <div class="draft-actions">
+      <div class="draft-actions mobile-composer-actions">
         <button class="secondary" id="story-reel-manage-media" type="button" hidden>Open Media Library</button>
         <button class="secondary" id="story-reel-check" type="button" hidden>Check clips</button>
         <button class="primary" id="story-reel-generate" type="button" hidden></button>
