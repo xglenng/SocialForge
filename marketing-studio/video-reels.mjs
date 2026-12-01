@@ -178,13 +178,17 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
         typeof input.prompts[slot] === 'string' && input.prompts[slot].trim() && input.prompts[slot].length <= 1000)) {
         return respond(response,400,{error:'Provide a shot description for each selected clip.'});
       }
+      if (input.quotedClipCost !== creditCosts.videoClip) {
+        return respond(response,409,{error:'The clip price changed. Refresh SocialForge to see the current credit cost.'});
+      }
       const claim = await store.beginReelClips(workspace,draftKey,selected);
       if (claim.error) return respond(response,409,{error:claim.error});
       await Promise.all(claim.attempts.map(async ({slot,id}) => {
         let task = null;
         let error = null;
         try {
-          const result = await runway(key,'/text_to_video',{model:'gen4.5',ratio:'720:1280',duration:5,promptText:input.prompts[slot].trim()});
+          const result = await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:5,audio:true,
+            promptText:('Generate natural synchronized audio. If a character speaks, sync their lips to the spoken line. ' + input.prompts[slot].trim()).slice(0,1000)});
           if (!taskIdPattern.test(result.id ?? '')) throw new Error('Runway did not return a task ID.');
           task = result.id;
         } catch (failure) { error = failure.name === 'Error' ? failure.message : 'Runway did not confirm the request. Try again.'; }
@@ -199,7 +203,7 @@ export async function handleVideoReels(request,response,url,workspace,store,key)
       if (audioExtension !== null && !audio?.bytes.length) {
         return respond(response,audio ? 400 : 413,{error:'Choose an audio file up to 12 MB.'});
       }
-      const saveKey = workspace + ':' + clips.map(clip => clip.revision).join(':') +
+      const saveKey = 'native-audio-v1:' + workspace + ':' + clips.map(clip => clip.revision).join(':') +
         (audio ? ':' + audio.format + ':' + hash(audio.bytes) : '');
       const digest = hash(saveKey);
       const id = [digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20,32)].join('-');

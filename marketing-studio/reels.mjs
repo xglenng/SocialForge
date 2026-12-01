@@ -139,15 +139,36 @@ export async function assembleStoryClips(clips, audio) {
     const output = join(directory, 'reel.mp4');
     const filters = inputs.map((_, slot) =>
       `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=5,trim=duration=5,setpts=PTS-STARTPTS[v${slot}]`);
+    const hasAudio = audio ? [] : await Promise.all(inputs.map(async path => {
+      try {
+        await run(ffmpeg,['-hide_banner','-nostdin','-protocol_whitelist','file','-f','mov','-i',path,
+          '-map','0:a:0','-t','0','-f','null','-'], { timeout:5000 });
+        return true;
+      } catch (error) {
+        if (error.stderr?.includes('matches no streams')) return false;
+        throw error;
+      }
+    }));
+    const nativeAudio = hasAudio.some(Boolean);
+    if (nativeAudio) {
+      for (const [slot, present] of hasAudio.entries()) {
+        const source = present ? `[${slot}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad` : 'anullsrc=r=48000:cl=stereo';
+        filters.push(`${source},atrim=duration=5,asetpts=PTS-STARTPTS[a${slot}]`);
+      }
+      filters.push('[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[out][sound]');
+    } else {
+      filters.push('[v0][v1][v2]concat=n=3:v=1:a=0[out]');
+    }
     const audioInput = audio ? ['-threads','1','-protocol_whitelist','file','-f',audio.format,'-i',audioPath] : [];
+    const encodeAudio = ['-c:a','aac','-b:a','160k','-ac','2'];
     const audioOutput = audio
-      ? ['-map','3:a:0','-af','aresample=48000,apad=whole_dur=15,atrim=duration=15','-c:a','aac','-b:a','160k','-ac','2']
-      : ['-an'];
+      ? ['-map','3:a:0','-af','aresample=48000,apad=whole_dur=15,atrim=duration=15',...encodeAudio]
+      : nativeAudio ? ['-map','[sound]',...encodeAudio] : ['-an'];
     await run(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-max_alloc', '67108864', '-filter_complex_threads', '1',
       ...inputs.flatMap(path => ['-threads','1','-protocol_whitelist','file','-f','mov','-i',path]),
       ...audioInput,
-      '-filter_complex', [...filters,'[v0][v1][v2]concat=n=3:v=1:a=0[out]'].join(';'),
+      '-filter_complex', filters.join(';'),
       '-map','[out]',...audioOutput,'-map_metadata','-1','-t','15','-c:v','libx264','-threads','2',
       '-preset','veryfast','-crf','22','-maxrate','3M','-bufsize','6M','-movflags','+faststart',output
     ], { timeout:65000, maxBuffer:128 * 1024 });

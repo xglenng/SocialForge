@@ -1688,7 +1688,7 @@ async function storyReelAction(action, slot) {
     const query = audio ? '?' + new URLSearchParams({...draft,audio:extension}) : '';
     const result = await mediaRequest('/api/video-reels/' + action + query,{
       method:'POST',headers:{'Content-Type':audio ? 'application/octet-stream' : 'application/json'},
-      body:audio || JSON.stringify({...draft,slot,prompts})
+      body:audio || JSON.stringify({...draft,slot,prompts,quotedClipCost:state.data.cost})
     });
     if (storyReel !== state) return;
     state.item = result.item;

@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=reel-soundtrack">
-<script type="module" src="app.js?v=reel-soundtrack"></script>
+<link rel="stylesheet" href="styles.css?v=reel-native-audio">
+<script type="module" src="app.js?v=reel-native-audio"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -241,7 +241,7 @@
     <div id="story-reel-audio-options" class="story-reel-audio" hidden>
       <label for="story-reel-audio"><strong>Audio track</strong> <span class="date">Optional</span></label>
       <input id="story-reel-audio" type="file" accept=".mp3,.wav,.m4a" aria-describedby="story-reel-audio-help">
-      <p class="date" id="story-reel-audio-help">Upload music or a voiceover up to 12 MB. Audio starts with the first clip and is trimmed to 15 seconds.</p>
+      <p class="date" id="story-reel-audio-help">Leave this empty to keep the clips’ original sound. Upload music or a voiceover up to 12 MB to replace that sound.</p>
     </div>
     <video id="story-reel-output" controls playsinline preload="metadata" aria-label="Finished Reel preview" hidden></video>
     <footer class="story-reel-footer">
