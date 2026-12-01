@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=temporary-reel-references">
-<script type="module" src="app.js?v=temporary-reel-references"></script>
+<link rel="stylesheet" href="styles.css?v=ai-draft-progress">
+<script type="module" src="app.js?v=ai-draft-progress"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -196,6 +196,7 @@
       <button type="button" class="secondary" id="create-ai-generate">Generate draft · 5 credits</button>
       <p class="date">Save the draft before closing. Completed AI writing uses credits even if you discard the result.</p>
       <a class="credit-link" href="/billing#credits">View credits or buy more</a>
+      <progress id="create-ai-progress" aria-label="AI draft generation in progress" hidden></progress>
       <p id="create-ai-status" class="date" role="status"></p>
     </details>
     <label>Title<input name="title" maxlength="150" required></label>

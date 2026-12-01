@@ -786,6 +786,7 @@ const postTypes = {
 };
 const composerAI = el('create-ai-generate');
 const composerAIStatus = el('create-ai-status');
+const composerAIProgress = el('create-ai-progress');
 let composerDraftRequest;
 let composerDraftRisk = '';
 let composerSaving = false;
@@ -837,6 +838,7 @@ function showPostTypes() {
   destinationCheck?.abort();
   composerDraftRequest?.abort();
   composerAIStatus.textContent = '';
+  composerAIProgress.hidden = true;
   destinationType = null;
   storyOption.checked = false;
   storyOption.disabled = true;
@@ -1044,6 +1046,7 @@ composerAI.addEventListener('click', async () => {
   const fields = ['title','copy','details'];
   const existing = Object.fromEntries(fields.map(field => [field, createForm.elements[field].value]));
   composerAI.disabled = true;
+  composerAIProgress.hidden = false;
   composerAIStatus.textContent = 'Writing your draft…';
   try {
     const response = await fetch('/api/post-draft', { method:'POST', headers:{ 'Content-Type':'application/json' },
@@ -1068,6 +1071,7 @@ composerAI.addEventListener('click', async () => {
   } finally {
     if (composerDraftRequest === controller) {
       composerDraftRequest = null;
+      composerAIProgress.hidden = true;
       composerAI.disabled = false;
     }
   }
