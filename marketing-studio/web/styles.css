@@ -547,3 +547,31 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 
 .story-reel-length { display: grid; gap: 6px; max-width: 220px; margin-top: 16px; font-weight: 700; }
 .story-reel-length select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+
+.generation-reference { display: grid; gap: 6px; min-width: 0; }
+.generation-reference input, .story-reel-audio input { width: 100%; max-width: 100%; min-width: 0; }
+@media (max-width: 800px) {
+  html:has(#preview[open], #story-reel-dialog[open]) { overflow: hidden; }
+  #preview:has(.post-preview-layout), #story-reel-dialog {
+    position: fixed;
+    inset-inline: 8px;
+    width: auto;
+    max-width: calc(100vw - 16px);
+    margin-inline: auto;
+    overscroll-behavior-x: none;
+  }
+  #story-reel-dialog { inset-block: 0; overflow: hidden auto; }
+  #story-reel-dialog .dialog-inner, #preview-content, .post-preview-layout, .post-preview-columns,
+  .post-preview-header > div, .post-preview-switch, .story-reel-brief > *,
+  .story-reel-text > *, .story-reel-audio { min-width: 0; max-width: 100%; }
+  .post-preview-pane { overflow: hidden auto; }
+  .post-preview-switch { max-width: calc(100% - 24px); }
+  .post-preview-switch label, .post-preview-layout .draft-actions > *, .story-reel-footer .draft-actions > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  #story-reel-dialog .scrollable-dialog-header { flex-wrap: nowrap; }
+  #story-reel-dialog .scrollable-dialog-header > div { min-width: 0; overflow-wrap: anywhere; }
+  #story-reel-dialog .scrollable-dialog-header form { flex: none; }
+}

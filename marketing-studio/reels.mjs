@@ -129,7 +129,7 @@ export async function handleReels(request, response, url, workspace, store) {
 }
 
 export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
-  if (!ffmpeg || clips.length !== (seconds === 15 ? 3 : 1)) throw new Error('The Reel footage is incomplete.');
+  if (!ffmpeg || clips.length !== (seconds === 15 ? 3 : seconds === 30 ? 2 : 1)) throw new Error('The Reel footage is incomplete.');
   const clipSeconds = seconds / clips.length;
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
   try {
@@ -191,6 +191,34 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15) {
     ], { timeout:65000, maxBuffer:128 * 1024 });
     if ((await stat(output)).size > maxVideoBytes) throw new Error('Reel exceeds the Media Library size limit.');
     return await readFile(output);
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+}
+
+
+export async function readReferenceFrame(store, workspace, id, portrait = false) {
+  if (typeof id !== 'string' || !mediaId.test(id)) throw new Error('Choose a JPEG or MP4 reference.');
+  const item = await store.readMedia(workspace,id);
+  if (!item || !['image/jpeg','video/mp4'].includes(item.type)) throw new Error('The reference could not be found in your Media Library.');
+  if (!portrait && item.type === 'image/jpeg') return item.bytes;
+  if (!ffmpeg) throw new Error('Reference processing is unavailable.');
+  const directory = await mkdtemp(join(tmpdir(),'socialforge-reference-'));
+  try {
+    const source = join(directory,item.type === 'video/mp4' ? 'reference.mp4' : 'reference.jpg');
+    const output = join(directory,'frame.jpg');
+    await writeFile(source,item.bytes);
+    const filters = portrait
+      ? 'scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1'
+      : "scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease,setsar=1";
+    await run(ffmpeg,[
+      '-hide_banner','-loglevel','error','-nostdin','-max_alloc','67108864','-filter_threads','1',
+      '-threads','1','-protocol_whitelist','file','-f',item.type === 'video/mp4' ? 'mov' : 'image2','-i',source,
+      '-map','0:v:0','-frames:v','1','-vf',filters,'-c:v','mjpeg','-threads','1','-q:v','3','-update','1',output
+    ],{timeout:12000,maxBuffer:128*1024});
+    return await readFile(output);
+  } catch {
+    throw new Error('Could not read a frame from this reference. Try another JPEG or MP4.');
   } finally {
     await rm(directory,{recursive:true,force:true});
   }

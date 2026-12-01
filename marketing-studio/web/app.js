@@ -1586,6 +1586,46 @@ async function mediaRequest(path, options = {}) {
   return data;
 }
 
+const referenceUploads = new WeakMap();
+
+async function uploadGenerationReference(input) {
+  const file = input.files[0];
+  if (!file) return null;
+  const previous = referenceUploads.get(input);
+  if (previous?.file === file) return previous.id;
+  const extension = file.name.split('.').pop().toLowerCase();
+  const type = extension === 'mp4' ? 'video/mp4' : 'image/jpeg';
+  if (!['jpg','jpeg','png','mp4'].includes(extension) || !file.size ||
+      file.size > (type === 'video/mp4' ? 24 : 8) * 1024 * 1024) {
+    throw new Error('Choose a JPEG or PNG up to 8 MB, or an MP4 up to 24 MB.');
+  }
+  let body = file;
+  let name = file.name;
+  if (extension === 'png') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const scale = Math.min(1,1600 / Math.max(bitmap.width,bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1,Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1,Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff';
+        context.fillRect(0,0,canvas.width,canvas.height);
+        context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        body = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',.9));
+      } finally { bitmap.close(); }
+    } catch { body = null; }
+    if (!body) throw new Error('Could not open this PNG. Try a JPEG instead.');
+    name = file.name.replace(/\.png$/i,'.jpg');
+  }
+  const {item} = await mediaRequest('/api/media',{
+    method:'POST',headers:{'Content-Type':type,'X-File-Name':encodeURIComponent(name)},body
+  });
+  referenceUploads.set(input,{file,id:item.id});
+  return item.id;
+}
+
 const storyReelDialog = el('story-reel-dialog');
 let storyReel;
 
@@ -1622,7 +1662,7 @@ function renderStoryReel(state) {
   generate.disabled = locked || (balance !== undefined && balance < cost);
   el('story-reel-brief').hidden = !data;
   el('story-reel-prompt').disabled = locked;
-  for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio']) el(id).disabled = Boolean(locked);
+  for (const id of ['story-reel-headline','story-reel-cta','story-reel-audio','story-reel-reference']) el(id).disabled = Boolean(locked);
   el('story-reel-audio-options').hidden = !data;
   el('story-reel-save').disabled = locked || !ready;
   el('story-reel-timing').textContent = data && !state.stale ? storyReelTiming(data.clips, state.samples, state.observedAt) : '';
@@ -1692,6 +1732,7 @@ function openStoryReel(index) {
   storyReel = state;
   el('story-reel-length').value = '5';
   el('story-reel-audio').value = '';
+  el('story-reel-reference').value = '';
   el('story-reel-output').removeAttribute('src');
   el('story-reel-output').load();
   renderStoryReel(state);
@@ -1720,12 +1761,14 @@ async function storyReelAction(action) {
   state.message = action === 'save' ? 'Saving and attaching your Reel…' : 'Sending your prompt to Runway…';
   renderStoryReel(state);
   try {
+    const referenceId = action === 'generate' ? await uploadGenerationReference(el('story-reel-reference')) : null;
+    if (storyReel !== state || !storyReelDialog.open) return;
     const draft = {index:state.index,version:state.data.version,draftKey:state.data.draftKey,seconds:state.seconds};
     const overlay = {headline:el('story-reel-headline').value.trim(),cta:el('story-reel-cta').value.trim()};
     const query = audio ? '?' + new URLSearchParams({...draft,...overlay,audio:extension}) : '';
     const result = await mediaRequest('/api/video-reels/' + action + query,{
       method:'POST',headers:{'Content-Type':audio ? 'application/octet-stream' : 'application/json'},
-      body:audio || JSON.stringify({...draft,...overlay,prompt,quotedCost:state.data.generationCost})
+      body:audio || JSON.stringify({...draft,...overlay,prompt,referenceId,quotedCost:state.data.generationCost})
     });
     if (storyReel !== state) return;
     state.message = '';
@@ -1932,6 +1975,7 @@ function updateImageGenerationControls() {
   } else {
     progress.removeAttribute('value');
   }
+  el('image-reference').disabled = generationStarting || running;
   imageForm.querySelector('button').disabled = generationStarting || !generationEnabled ||
     imageJob?.status === 'running' || Number(imageForm.elements.count.value) * 5 > (generationUsage?.creditsRemaining ?? Infinity);
   const count = Number(imageForm.elements.count.value);
@@ -2035,12 +2079,13 @@ imageForm.addEventListener('submit', async event => {
   el('generation-job-status').textContent = 'Starting image generation…';
   try {
     const draftKey = await imageDraftKey(mediaTargets[0]);
+    const referenceId = await uploadGenerationReference(el('image-reference'));
     if (panel !== imagePanel) return;
     const { job } = await mediaRequest('/api/image-generation?draft=' + draftKey, {
       method:'POST', headers:{ 'Content-Type':'application/json' },
       body:JSON.stringify({
         requestId:crypto.randomUUID(), channel:asset[1], title:asset[2].slice(0,150), copy:asset[3].slice(0,1500), details:asset[4]?.slice(0,1500) ?? '',
-        count:Number(imageForm.elements.count.value), brief:imageForm.elements.brief.value
+        count:Number(imageForm.elements.count.value), brief:imageForm.elements.brief.value, referenceId
       })
     });
     if (panel !== imagePanel) return;

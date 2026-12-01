@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=post-details-destinations">
-<script type="module" src="app.js?v=post-details-destinations"></script>
+<link rel="stylesheet" href="styles.css?v=mobile-reel-references">
+<script type="module" src="app.js?v=mobile-reel-references"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -224,12 +224,16 @@
       <form method="dialog"><button class="secondary" aria-label="Close video creator">×</button></form>
     </header>
     <label class="story-reel-length">Reel length
-      <select id="story-reel-length"><option value="5">5 seconds</option><option value="7">7 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select>
+      <select id="story-reel-length"><option value="5">5 seconds</option><option value="7">7 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select>
     </label>
     <div id="story-reel-brief" class="story-reel-brief" hidden>
       <label for="story-reel-prompt"><strong>Video prompt</strong></label>
       <p class="date" id="story-reel-prompt-help">Tell us what to show, what the speaker should say, and what viewers should do next.</p>
       <textarea id="story-reel-prompt" rows="5" maxlength="850" aria-describedby="story-reel-prompt-help"></textarea>
+      <label class="generation-reference">Reference image or video <span class="date">Optional</span>
+        <input id="story-reel-reference" type="file" accept=".jpg,.jpeg,.png,.mp4" aria-describedby="story-reel-reference-help">
+        <small class="date" id="story-reel-reference-help">Runway uses the image or the first frame of your video as a starting frame.</small>
+      </label>
       <div class="story-reel-text">
         <label>On-screen headline<input id="story-reel-headline" maxlength="64"></label>
         <label>Call to action<input id="story-reel-cta" maxlength="34"></label>
@@ -268,6 +272,10 @@
     <h3 id="image-generator-heading">Generate media</h3>
     <p class="date" id="image-generator-help">SocialForge uses your draft and business profile. Review the images before attaching them.</p>
     <form id="generate-images" class="form-stack">
+      <label class="generation-reference">Reference image or video <span class="date">Optional</span>
+        <input id="image-reference" type="file" accept=".jpg,.jpeg,.png,.mp4" aria-describedby="image-reference-help">
+        <small class="date" id="image-reference-help">The image or the first frame of your video guides the generated visual.</small>
+      </label>
       <label id="image-count-field">Images<select name="count"><option value="1">One photo</option><option value="2">Two carousel slides</option><option value="3">Three carousel slides</option><option value="4">Four carousel slides</option></select></label>
       <details id="image-advanced" class="image-advanced">
         <summary>Advanced options</summary>

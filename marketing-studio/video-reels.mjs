@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 import { sendMedia } from './media.mjs';
-import { assembleStoryClips } from './reels.mjs';
+import { assembleStoryClips, readReferenceFrame } from './reels.mjs';
 
 const legacySlots = [0, 1, 2];
-const reelLengths = [5, 7, 10, 15];
+const reelLengths = [5, 7, 10, 15, 30];
 const taskIdPattern = /^[a-f0-9-]{36}$/i;
 const maxClipBytes = 24 * 1024 * 1024;
 const audioFormats = { mp3:'mp3', wav:'wav', m4a:'mov' };
@@ -32,9 +32,9 @@ function reelBrief(title, storyboard, profile) {
       (visuals ? 'Visual direction: ' + visuals.replace(/\s+/g,' ').slice(0,430) : 'Show a presenter talking to camera with simple props and a clean background.')).trim().slice(0,850)
   };
 }
-function runPrompt(prompt, slot, duration, segmented) {
+function runPrompt(prompt, slot, duration, count) {
   const beat = ['Hook viewers.', 'Show and explain the product benefit.', 'Give the spoken call to action.'][slot];
-  return duration + ' seconds. ' + (segmented ? beat : 'Show the benefit and close with a call to action.') + ' Speak clear English with synced lips. No visible device screens, UI, captions, logos, or lettering. ' + prompt;
+  return duration + ' seconds. ' + (count === 3 ? beat : count === 2 && slot === 0 ? 'Open with the hook and introduce the main benefit.' : 'Show the benefit and close with a call to action.') + ' Speak clear English with synced lips. No visible device screens, UI, captions, logos, or lettering. ' + prompt;
 }
 function generationSlots(clips, slots) {
   const missing = slots.filter(slot => !clips.some(clip => clip.slot === slot && clip.revision));
@@ -160,12 +160,11 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
   if (method === 'POST' && input.version !== current.version) return respond(response,409,{error:'The draft changed. Refresh it before continuing.'});
   const seconds = method === 'GET' ? Number(url.searchParams.get('seconds') ?? 15) : input?.seconds ?? 15;
   if (!reelLengths.includes(seconds)) return respond(response,400,{error:'Choose a supported Reel length.'});
-  const segmented = seconds === 15;
-  const slots = segmented ? legacySlots : [0];
-  const clipSeconds = segmented ? 5 : seconds;
+  const slots = seconds === 15 ? legacySlots : seconds === 30 ? [0,1] : [0];
+  const clipSeconds = seconds / slots.length;
   const clipCost = creditCosts.videoClip * clipSeconds / 5;
   const draftIdentity = JSON.stringify(draft[8] ?? draft);
-  const draftKey = hash(segmented ? draftIdentity : draftIdentity + ':' + seconds);
+  const draftKey = hash(seconds === 15 ? draftIdentity : draftIdentity + ':' + seconds);
   if (method === 'POST' && input.draftKey !== draftKey) return respond(response,409,{error:'This Reel draft changed. Reopen the video creator.'});
   const edit = current.campaign.edits?.[index];
   const title = edit?.[0] ?? draft[2];
@@ -199,14 +198,21 @@ export async function handleVideoReels(request,response,url,workspace,store,key,
       if (input.quotedCost !== selected.length * clipCost) {
         return respond(response,409,{error:'The generation quote changed. Check the updated credit cost.'});
       }
+      let promptImage;
+      if (input.referenceId != null) {
+        try {
+          const frame = await readReferenceFrame(store,workspace,input.referenceId,true);
+          promptImage = 'data:image/jpeg;base64,' + frame.toString('base64');
+        } catch (error) { return respond(response,422,{error:error.message}); }
+      }
       const claim = await store.beginReelClips(workspace,draftKey,selected,clipCost);
       if (claim.error) return respond(response,409,{error:claim.error});
       await Promise.all(claim.attempts.map(async ({slot,id}) => {
         let task = null;
         let error = null;
         try {
-          const result = await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:clipSeconds,audio:true,
-            promptText:runPrompt(prompt,slot,clipSeconds,segmented).slice(0,1000)});
+          const result = await runway(key,promptImage ? '/image_to_video' : '/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:clipSeconds,audio:true,...(promptImage ? {promptImage} : {}),
+            promptText:runPrompt(prompt,slot,clipSeconds,slots.length).slice(0,1000)});
           if (!taskIdPattern.test(result.id ?? '')) throw new Error('Runway did not return a task ID.');
           task = result.id;
         } catch (failure) { error = failure.name === 'Error' ? failure.message : 'Runway did not confirm the request. Try again.'; }

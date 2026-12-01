@@ -1,3 +1,4 @@
+import { readReferenceFrame } from './reels.mjs';
 import { campaignMediaIndices } from './web/campaign-refresh.js';
 import { spawn } from 'node:child_process';
 import ffmpeg from 'ffmpeg-static';
@@ -46,16 +47,24 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
   ].filter(Boolean).join('\n');
 }
 
-async function generateImage(apiKey, workspace, prompt) {
-  const response = await fetch('https://api.openai.com/v1/images/generations', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'gpt-image-2.6-flare', prompt, n: 1, size: '1024x1280', quality: 'medium',
-      output_format: 'jpeg', output_compression: 85,
-      safety_identifier: createHash('sha256').update('socialforge:' + workspace).digest('hex')
-    }),
-    redirect: 'error', signal: AbortSignal.timeout(150000)
+async function generateImage(apiKey, workspace, prompt, reference) {
+  const input = {
+    model:'gpt-image-2.6-flare', prompt, n:1, size:'1024x1280', quality:'medium',
+    output_format:'jpeg', output_compression:85,
+    safety_identifier:createHash('sha256').update('socialforge:' + workspace).digest('hex')
+  };
+  const headers = { Authorization:'Bearer ' + apiKey };
+  let body;
+  if (reference) {
+    body = new FormData();
+    for (const [key,value] of Object.entries(input)) body.set(key,String(value));
+    body.set('image[]',new Blob([reference],{type:'image/jpeg'}),'reference.jpg');
+  } else {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(input);
+  }
+  const response = await fetch('https://api.openai.com/v1/images/' + (reference ? 'edits' : 'generations'), {
+    method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(150000)
   });
   if (response.status === 401 || response.status === 403 || response.status === 404) {
     throw new Error('Image generation is unavailable for the configured OpenAI project. Check its model access and organization verification.');
@@ -119,7 +128,7 @@ async function runJob(store, apiKey, workspace, draftKey, job, input) {
         (job.total > 1 ? ' · Slide ' + (index + 1) : '') + '.jpg';
       const save = async instruction => {
         if (!await store.touchImageJob(workspace, job.id)) return 'unavailable';
-        const bytes = await generateImage(apiKey, workspace, instruction);
+        const bytes = await generateImage(apiKey, workspace, input.reference ? 'Use the attached image for visual inspiration. Create a new image using this brief.\n' + instruction : instruction, input.reference);
         const sample = await imageSample(bytes);
         if (samples.some(previous => visuallySimilar(sample, previous))) return 'duplicate';
         const result = await store.saveGeneratedImage(workspace, job.id, randomUUID(), { name, type: 'image/jpeg', bytes });
@@ -213,12 +222,17 @@ export async function handleImageGeneration(request, response, url, workspace, s
     return respond(response, 400, { error: 'Choose one image or up to four carousel slides and enter a short brief.' });
   }
 
+  let reference;
+  if (input.referenceId != null) {
+    try { reference = await readReferenceFrame(store,workspace,input.referenceId); }
+    catch (error) { return respond(response,422,{error:error.message}); }
+  }
   const { job, started, blocked, quotaReached } = await store.startImageJob(workspace, draftKey, requestId, count);
   if (quotaReached) return respond(response, 429, { error: 'You don’t have enough credits for these images.' });
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, draftKey, job, { title, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
+    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }
