@@ -709,3 +709,19 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   .creation-types,.creation-results {grid-template-columns:1fr}
   .creation-results :is(img,video) {height:260px}
 }
+
+#creation-generate {justify-self:stretch;min-height:50px}
+.creation-credit-cost {display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#ffffff28;font-variant-numeric:tabular-nums}
+.creation-credit-cost svg {width:16px;height:16px}
+.creation-tuning,.creation-media,.creation-direction-preview {padding:14px;border:1px solid var(--line);border-radius:10px}
+.creation-tuning summary {cursor:pointer;font-weight:700}
+#creation-tuning-options,.creation-media {display:grid;gap:12px}
+#creation-tuning-options {margin-top:14px}
+#creation-tuning-options label {border-radius:999px;font-size:.85rem;cursor:pointer}
+.creation-direction-preview {background:var(--soft)}
+.creation-direction-preview p {margin-top:4px}
+#create-post {color:#fff;background:#234fbd;position:relative;overflow:hidden;isolation:isolate}
+#create-post::after {content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;transform:translateX(-105%);background:linear-gradient(110deg,transparent 24%,#ffffff32 46%,transparent 65%);animation:create-post-glimmer 4.5s ease-in-out infinite}
+#create-post:disabled::after {animation:none}
+@keyframes create-post-glimmer {0%, 55% {transform:translateX(-105%)} 84%, 100% {transform:translateX(105%)}}
+@media(prefers-reduced-motion:reduce) {#create-post::after {animation:none}}

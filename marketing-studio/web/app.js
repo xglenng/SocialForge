@@ -4,6 +4,7 @@ import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediateP
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   wand: '<path d="m4 20 2 2L20 8l-2-2L4 20Zm10-10 2 2M5 3v6M2 6h6m11 8v5m-2.5-2.5h5M12 2v4m-2-2h4"/>',
+  credits: '<circle cx="15" cy="8" r="5"/><path d="M15 6v4M9 12a5 5 0 1 0 6 6m-7-4v4"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
@@ -2929,6 +2930,17 @@ const creationStyles = {
     ['Behind the scenes', 'Use the supplied footage to tell a short, conversational story about how the business works.']
   ]
 };
+const creationTuning = [
+  { label:'Purpose', options:['Product launch', 'Educational post', 'Brand story', 'Offer spotlight'] },
+  { label:'Tone', options:['Conversational', 'Calm and confident', 'Bold and energetic', 'Playful'] },
+  { label:'Angle', options:['Problem to solution', 'Before and after', 'How it works', 'Day in the life'] },
+  { label:'Opening hook', type:'video', options:['Direct question', 'Name the frustration', 'Lead with the benefit', 'Relatable moment'] },
+  { label:'Narration pace', type:'video', options:['Short, punchy lines', 'Steady explanation', 'Build to a payoff'] },
+  { label:'Visual treatment', type:'image', options:['Natural photography', 'Editorial illustration', 'Graphic collage', 'Minimal still life'] },
+  { label:'Lighting', type:'image', options:['Soft daylight', 'Golden hour', 'Dramatic contrast', 'Even studio light'] },
+  { label:'Palette', type:'image', options:['Brand colors', 'Warm neutrals', 'Cool tones', 'Black and white'] },
+  { label:'Text on image', type:'image', options:['No text', 'One short headline', 'Small product label'] }
+];
 const creationPage = el('creation-page');
 const creationSocials = el('creation-socials');
 const creationPrompt = el('creation-prompt');
@@ -3082,7 +3094,20 @@ creationSocials.addEventListener('submit', async event => {
   sources.replaceChildren();
   const button = el('creation-generate');
   const upload = el('creation-upload');
-  button.textContent = isVideo ? 'Generate video · 15 credits' : 'Generate 4 images · 20 credits';
+  el('creation-generate-label').textContent = isVideo ? 'Generate video' : 'Generate 4 images';
+  el('creation-credit-count').textContent = isVideo ? '15' : '20';
+  el('creation-cost-help').textContent = isVideo
+    ? '15 credits for one narrated video, charged when it’s saved to the Media Library.'
+    : '5 credits per image saved. Four finished images use 20 credits.';
+  el('creation-media-title').textContent = isVideo ? 'What viewers will see' : 'Brand reference';
+  el('creation-media-help').textContent = isVideo
+    ? 'Choose one to three photos, screenshots, or clips in playback order. Describe each so the narration matches what viewers see.'
+    : 'Optional. Use a product photo, screenshot, or clip from your website or social feed to guide the look.';
+  el('creation-upload-label').textContent = isVideo ? 'Upload a photo, screenshot, or clip' : 'Upload a brand reference';
+  el('creation-tuning-options').innerHTML = creationTuning.filter(group => !group.type || group.type === session.type)
+    .map(group => '<fieldset class="creation-fieldset"><legend>' + safe(group.label) + '</legend><div class="creation-styles">' +
+      group.options.map(option => '<label><input type="checkbox" data-tuning-group="' + safe(group.label) + '" value="' +
+        safe(option) + '"> ' + safe(option) + '</label>').join('') + '</div></fieldset>').join('');
   updateCreationDirection();
   button.disabled = true;
   upload.disabled = true;
@@ -3094,11 +3119,12 @@ creationSocials.addEventListener('submit', async event => {
     const count = isVideo ? 3 : 1;
     for (let index = 0; index < count; index++) {
       const label = document.createElement('label');
-      label.textContent = isVideo ? 'Scene ' + (index + 1) + (index ? ' (optional)' : '') : 'Brand reference (optional)';
+      label.textContent = isVideo ? ['First scene', 'Second scene (optional)', 'Third scene (optional)'][index] : 'Choose an existing reference';
       const select = document.createElement('select');
       select.name = 'source' + index;
       select.required = isVideo && index === 0;
-      select.replaceChildren(new Option('Choose a library asset', ''), ...references.map(item => new Option(item.name, item.id)));
+      select.setAttribute('aria-describedby', 'creation-media-help');
+      select.replaceChildren(new Option(isVideo ? 'Choose a photo or clip' : 'Choose from Media Library', ''), ...references.map(item => new Option(item.name, item.id)));
       label.append(select);
       sources.append(label);
       if (isVideo) {
@@ -3107,6 +3133,7 @@ creationSocials.addEventListener('submit', async event => {
         const input = document.createElement('input');
         input.name = 'description' + index;
         input.maxLength = 140;
+        input.placeholder = 'Example: Maia drafts a reply to a new booking inquiry';
         description.hidden = true;
         description.append(input);
         select.addEventListener('change', () => {
@@ -3159,9 +3186,19 @@ el('creation-upload').addEventListener('change', async event => {
 function updateCreationDirection() {
   const index = Number(creationPrompt.elements.style.value);
   const [, direction] = creationStyles[creation.type][index];
-  el('creation-direction').textContent = [direction, creationPrompt.elements.tone.value].filter(Boolean).join(' ');
+  const options = Array.from(creationPrompt.querySelectorAll('[data-tuning-group]:checked'), input =>
+    input.dataset.tuningGroup + ': ' + input.value + '.');
+  el('creation-direction').textContent = [direction, ...options].join(' ');
 }
-creationPrompt.addEventListener('change', updateCreationDirection);
+creationPrompt.addEventListener('change', event => {
+  const choice = event.target;
+  if (choice.checked && choice.dataset.tuningGroup) {
+    for (const input of choice.closest('fieldset').querySelectorAll('input:checked')) {
+      if (input !== choice) input.checked = false;
+    }
+  }
+  updateCreationDirection();
+});
 
 async function generateCreationImages(session, input) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));

@@ -77,11 +77,19 @@
     <p id="creation-brand" class="date"></p>
     <fieldset class="creation-fieldset"><legend>Creative style</legend><div id="creation-styles" class="creation-styles"></div></fieldset>
     <label>Creative brief <span class="date">Optional</span><textarea name="brief" rows="4" maxlength="600" placeholder="Describe what to feature, who it’s for, and what the viewer should do."></textarea></label>
-    <label>Direction<select name="tone"><option value="">Use the brand voice</option><option value="Keep it conversational and approachable.">Conversational</option><option value="Use measured, reassuring language.">Calm and confident</option><option value="Use a direct hook and energetic delivery.">Bold and energetic</option></select></label>
-    <p id="creation-direction" class="date"></p>
-    <div id="creation-sources"></div>
-    <label>Upload a brand reference<input id="creation-upload" type="file" accept="image/jpeg,video/mp4"><small class="date">Use a product photo, screenshot, or clip from your website or social feed. Uploads stay in the Media Library.</small></label>
-    <button class="primary" type="submit" id="creation-generate">Generate</button>
+    <details class="creation-tuning">
+      <summary>Fine-tune the prompt</summary>
+      <div id="creation-tuning-options"></div>
+    </details>
+    <div class="creation-direction-preview"><strong>Creative direction</strong><p id="creation-direction" class="date"></p></div>
+    <fieldset class="creation-fieldset creation-media">
+      <legend id="creation-media-title">Source media</legend>
+      <p class="date" id="creation-media-help"></p>
+      <div id="creation-sources"></div>
+      <label><span id="creation-upload-label">Upload media</span><input id="creation-upload" type="file" accept="image/jpeg,video/mp4"><small class="date">JPEG or MP4. Uploads are saved to your Media Library.</small></label>
+    </fieldset>
+    <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
+    <p class="date" id="creation-cost-help"></p>
     <progress id="creation-progress" aria-label="Generating content" hidden></progress>
   </form>
   <form id="creation-review" class="form-stack" hidden>
