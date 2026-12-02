@@ -75,10 +75,37 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
         });
         const long = await metaJson(longExchange);
         if (typeof long.access_token !== 'string' || !long.access_token) throw new Error('Meta returned no long-lived user token');
+        const debug = new URL('debug_token', graph);
+        debug.searchParams.set('input_token', long.access_token);
+        const { data: grant } = await metaJson(debug, appId + '|' + appSecret);
+        if (!grant?.is_valid || grant.app_id !== appId || !Array.isArray(grant.scopes)) {
+          return redirect(response, 'failed');
+        }
+        if (grant.scopes.some(scope => !['public_profile', 'pages_show_list', 'pages_read_engagement'].includes(scope))) {
+          return redirect(response, 'unexpected-permissions');
+        }
+        const pageGrants = (grant.granular_scopes ?? []).filter(entry => entry.scope === 'pages_show_list');
+        const pageIds = [...new Set(pageGrants.flatMap(entry => entry.target_ids ?? []))];
+        if (pageIds.length !== 1 || !numeric(pageIds[0])) return redirect(response, 'select-one');
+        if ((grant.granular_scopes ?? []).some(entry =>
+          entry.scope === 'pages_read_engagement' &&
+          (!entry.target_ids?.length || entry.target_ids.some(id => id !== pageIds[0]))
+        )) return redirect(response, 'unexpected-permissions');
+
+        const [pageId] = pageIds;
         const pages = await metaJson(graph + 'me/accounts?fields=id,name,access_token&limit=2', long.access_token);
-        if (!Array.isArray(pages.data) || !pages.data.length) return redirect(response, 'no-pages');
-        if (pages.data.length !== 1 || pages.paging?.next) return redirect(response, 'select-one');
-        const page = pages.data[0];
+        if (pages.data?.some(page => page.id !== pageId) || pages.paging?.next) {
+          return redirect(response, 'select-one');
+        }
+        let page = pages.data?.find(page => page.id === pageId);
+        if (!page?.access_token) {
+          try {
+            page = await metaJson(new URL(pageId + '?fields=id,name,access_token', graph), long.access_token);
+          } catch {
+            return redirect(response, 'no-pages');
+          }
+        }
+        if (page.id !== pageId || !page.access_token) return redirect(response, 'no-pages');
         if (!numeric(page.id) || typeof page.name !== 'string' || !page.name.trim() || page.name.length > 255 ||
             typeof page.access_token !== 'string' || !page.access_token) throw new Error('Meta returned an invalid Page');
         const nonce = randomBytes(12);

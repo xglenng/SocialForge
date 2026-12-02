@@ -232,6 +232,7 @@ function connectionNotices(label) {
 
 setupSocialConnection('facebook', 'Facebook Page', facebookResult, {
   ...connectionNotices('Facebook Page'),
+  'unexpected-permissions': 'Meta returned permissions outside the selected Facebook Page. SocialForge did not save the connection.',
   'no-pages': 'Meta did not return a Page. Sign in with a Facebook profile that manages the Page and grant access.',
   'select-one': 'Choose one Facebook Page when Meta asks which Pages to share.'
 });
