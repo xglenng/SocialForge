@@ -2792,15 +2792,24 @@ const assetGrid = el('asset-grid');
 const assetStatus = el('asset-status');
 let assetPageFiles = [];
 let assetPageRequest = 0;
+const assetPosterObserver = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    target.poster = target.getAttribute('src') + '?poster';
+    assetPosterObserver.unobserve(target);
+  }
+}, { rootMargin:'150px' });
 
 function closeAssetPage() {
   assetPageRequest++;
+  assetPosterObserver.disconnect();
   assetPage.hidden = true;
   assetPage.parentElement.classList.remove('is-showing-assets');
   el('breadcrumb').innerHTML = 'Workspace <span>/</span> ' + titles[view];
 }
 
 function renderAssetPage() {
+  assetPosterObserver.disconnect();
   const type = el('asset-filter').value;
   const visible = assetPageFiles.filter(item => type === 'all' || item.type === type);
   assetGrid.replaceChildren();
@@ -2819,6 +2828,7 @@ function renderAssetPage() {
       media.controls = true;
       media.playsInline = true;
       media.preload = 'none';
+      assetPosterObserver.observe(media);
     } else {
       media.alt = item.name;
       media.loading = 'lazy';

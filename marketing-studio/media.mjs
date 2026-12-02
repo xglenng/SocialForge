@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
+import { referenceFrame } from './reels.mjs';
 
 const limits = { 'image/jpeg': 8 * 1024 * 1024, 'video/mp4': 24 * 1024 * 1024 };
 const idPattern = /^[a-f0-9-]{36}$/;
+const videoPosters = new Map();
 function matchesMedia(bytes, type) {
   return type === 'image/jpeg'
     ? bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
@@ -44,6 +46,22 @@ export async function handleMedia(request, response, url, workspace, store) {
   if (['GET', 'HEAD'].includes(request.method) && id) {
     const item = await store.readMedia(workspace, id);
     if (!item) return respond(response, 404, { error: 'Media not found.' });
+    if (url.searchParams.has('poster')) {
+      if (item.type !== 'video/mp4') return respond(response, 404, { error: 'Video not found.' });
+      const key = workspace + ':' + id;
+      let frame = videoPosters.get(key);
+      if (!frame) {
+        if (videoPosters.size >= 32) videoPosters.delete(videoPosters.keys().next().value);
+        frame = referenceFrame(item);
+        videoPosters.set(key, frame);
+      }
+      try {
+        return sendMedia(request, response, { bytes: await frame, type:'image/jpeg' });
+      } catch {
+        if (videoPosters.get(key) === frame) videoPosters.delete(key);
+        return respond(response, 422, { error: 'Could not preview this video.' });
+      }
+    }
     return sendMedia(request,response,item);
   }
   if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to edit your media.' });
