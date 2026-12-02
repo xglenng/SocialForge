@@ -13,6 +13,11 @@ const mediaTypes = new Map([['image/jpeg', 'mjpeg'], ['video/mp4', 'mov']]);
 const mediaId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const maiaScreens = new Map(['maia-inquiry', 'maia-draft', 'maia-calendar'].map(name =>
   [name, new URL('./web/idea-previews/' + name + '.jpg', import.meta.url)]));
+const maiaFocus = {
+  'maia-inquiry': { label: 'THE INQUIRY', x: 0.48, y: 0.35, zoom: 1.42 },
+  'maia-draft': { label: 'THE REPLY DRAFT', x: 0.46, y: 0.44, zoom: 1.18 },
+  'maia-calendar': { label: 'THE APPOINTMENT', x: 0.28, y: 0.65, zoom: 1.58 }
+};
 const maxVideoBytes = 24 * 1024 * 1024;
 const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 let creating = false;
@@ -37,7 +42,8 @@ async function planDemo(apiKey, brief, direction, descriptions, profile) {
     max_output_tokens: 1800,
     instructions: [
       'Write a short narrated app demo using only the named screens.',
-      'Write a problem-led title of at most 65 characters, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
+      'Write a spoken opening hook of at most 8 words as the title, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
+      'Write all lines as one flowing thought a colleague could say out loud. Use contractions, concrete verbs, and everyday words. Avoid marketing clichés and phrases like “shown here” or “now we see.”',
       'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
       'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
       'Return only the words to be spoken in each line, without speaker labels, stage directions, or emoji.'
@@ -94,11 +100,12 @@ async function narrate(apiKey, line) {
   return { bytes, caption: transcript || line.trim() };
 }
 
-async function narrateFallback(apiKey, line) {
+async function narrateSpeech(apiKey, line) {
   const response = await openAI('audio/speech', apiKey, {
     model: 'gpt-4o-mini-tts',
-    voice: 'alloy',
+    voice: 'marin',
     input: line.trim(),
+    instructions: 'Sound like a real studio colleague explaining one thing to another person. Use a relaxed, conversational pace, light emphasis, and natural phrasing. No announcer voice or sales pitch.',
     response_format: 'wav'
   });
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -119,13 +126,19 @@ function svgText(text, y, width, size, color) {
       '<tspan x="360" y="' + (y + i * (size + 6)) + '">' + escapeXml(line) + '</tspan>').join('') + '</text>';
 }
 
-function demoCard(title, caption, closing) {
-  const body = closing ? svgText(title, 490, 23, 47, '#ffffff') + svgText(caption, 735, 24, 37, '#c5f58d') +
-      svgText('AI narration', 990, 24, 22, '#c4d4cb')
-    : '<rect x="24" y="219" width="672" height="712" rx="24" fill="#0c1714"/>' +
-      svgText(title, 110, 31, 35, '#c5f58d') + svgText(caption, 991, 35, 29, '#ffffff');
+function demoCard(title, caption, kind) {
+  const body = kind === 'closing'
+    ? svgText(title, 484, 23, 47, '#ffffff') +
+      '<rect x="120" y="664" width="480" height="145" rx="34" fill="#c7b7ff"/>' +
+      svgText(caption, 714, 26, 30, '#1b1429') + svgText('AI narration', 1008, 24, 22, '#cfc8df')
+    : kind === 'hook'
+      ? svgText(title, 316, 32, 24, '#c7b7ff') + svgText(caption, 500, 18, 58, '#ffffff')
+      : svgText(title, 147, 32, 27, '#c7b7ff') +
+        '<rect x="44" y="207" width="632" height="690" rx="23" fill="#0e0c14" stroke="#51476a" stroke-width="2"/>' +
+        '<rect x="42" y="929" width="636" height="164" rx="20" fill="#2d2440"/>' +
+        svgText(caption, 971, 33, 30, '#ffffff');
   return new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">' +
-    '<rect width="720" height="1280" fill="#142922"/><circle cx="680" cy="30" r="260" fill="#213c32"/>' +
+    '<rect width="720" height="1280" fill="#191522"/><circle cx="680" cy="30" r="270" fill="#252036"/>' +
     body + '</svg>').render().asPng();
 }
 
@@ -134,26 +147,32 @@ async function renderDemo(directory, plan, screens, narration) {
     '-protocol_whitelist', 'file', ...args], { cwd: directory, timeout: 25_000 });
   const segments = [];
   for (const [index, voice] of narration.entries()) {
-    const screen = screens[index];
+    const screen = screens[index - 1];
+    const kind = screen ? 'screen' : index === 0 ? 'hook' : 'closing';
     const overlay = 'card-' + index + '.png';
     const voiceFile = 'voice-' + index + '.wav';
     const segment = 'scene-' + index + '.mkv';
-    await writeFile(join(directory, overlay), demoCard(screen ? plan.title : plan.brand, voice.caption, !screen));
+    await writeFile(join(directory, overlay), demoCard(screen?.focus?.label ?? plan.brand, voice.caption, kind));
     await writeFile(join(directory, voiceFile), voice.bytes);
     const args = ['-loop', '1', '-framerate', '30', '-i', overlay, '-f', 'wav', '-i', voiceFile];
     if (screen) {
       const file = 'screen-' + index;
       const demuxer = mediaTypes.get(screen.type);
+      const focus = screen.focus ?? { x: 0.5, y: 0.5, zoom: 1.14 };
+      const zoom = '1+' + (focus.zoom - 1).toFixed(2) + '*min(on/24,1)';
+      const picture = demuxer === 'mjpeg'
+        ? `scale=1224:1328:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1224:1328:(ow-iw)/2:(oh-ih)/2:color=0x0e0c14,zoompan=z='${zoom}':x='(iw-iw/zoom)*${focus.x}':y='(ih-ih/zoom)*${focus.y}':d=1:s=612x664:fps=30`
+        : 'fps=30,scale=612:664:force_original_aspect_ratio=decrease:force_divisible_by=2';
       await writeFile(join(directory, file), screen.bytes);
       args.push(...(demuxer === 'mjpeg' ? ['-loop', '1', '-framerate', '30', '-f', 'image2', '-c:v', 'mjpeg']
         : ['-f', 'mov', '-enable_drefs', '0']), '-i', file,
         '-filter_complex_threads', '1', '-filter_complex',
-        '[2:v]fps=30,scale=648:688:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[screen];[0:v][screen]overlay=x=(W-w)/2:y=575-h/2:eof_action=repeat[out]',
+        '[2:v]' + picture + ',setsar=1[screen];[0:v][screen]overlay=x=(W-w)/2:y=552-h/2:eof_action=repeat[out]',
         '-map', '[out]');
     } else {
       args.push('-map', '0:v:0', '-vf', 'setsar=1');
     }
-    await transcode([...args, '-map', '1:a:0', '-af', 'apad=pad_dur=' + (screen ? '0.25' : '1'),
+    await transcode([...args, '-map', '1:a:0', '-af', 'apad=pad_dur=' + (kind === 'closing' ? '2' : '0.12'),
       '-shortest', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast',
       '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1', segment]);
     segments.push('file ' + segment);
@@ -199,7 +218,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     const sources = [];
     for (const { id } of screens) {
       const source = maiaScreens.has(id)
-        ? { type: 'image/jpeg', bytes: await readFile(maiaScreens.get(id)) }
+        ? { type: 'image/jpeg', bytes: await readFile(maiaScreens.get(id)), focus: maiaFocus[id] }
         : await store.readMedia(workspace, id);
       if (!mediaTypes.has(source?.type)) return respond(response, 404, { error: 'A selected screen is missing from your Media Library.' });
       sources.push(source);
@@ -210,11 +229,11 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     stage = 'script';
     const plan = await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile);
     stage = 'narration';
-    const narration = await Promise.all([...plan.lines, plan.cta].map(async line => {
-      try { return await narrate(apiKey, line); }
+    const narration = await Promise.all([plan.title, ...plan.lines, plan.cta].map(async line => {
+      try { return await narrateSpeech(apiKey, line); }
       catch (error) {
-        if (!['Missing narration audio', 'Narration exceeded the script'].includes(error.message)) throw error;
-        return narrateFallback(apiKey, line);
+        if (!['Missing narration audio', 'OpenAI HTTP 404'].includes(error.message)) throw error;
+        return narrate(apiKey, line);
       }
     }));
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
