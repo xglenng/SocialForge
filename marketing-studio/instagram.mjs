@@ -99,10 +99,13 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
           publishing.some(entry => !Array.isArray(entry.target_ids) || !entry.target_ids.length) ||
           targets.length !== 1 || !numericId(targets[0])) {
         console.warn('Instagram authorization could not resolve one account', {
-          assignedCount: assigned.length, moreAssigned: Boolean(accounts.paging?.next), publishingTargetCount: targets.length
+          assignedCount: assigned.length, moreAssigned: Boolean(accounts.paging?.next), publishingTargetCount: targets.length,
+          validGrant: grant?.is_valid === true, matchingApp: grant?.app_id === metaAppId,
+          hasBusinessId: numericId(business.client_business_id),
+          validProfiles: assigned.every(item => numericId(item.id) && validHandle(item.username)),
+          scopeNames: Array.isArray(grant?.scopes) ? grant.scopes.filter(scope => typeof scope === 'string' && /^[a-z_]{1,80}$/.test(scope)).join(',') : ''
         });
         if (grant?.is_valid === true && grant.app_id === metaAppId &&
-            Array.isArray(grant.scopes) && grant.scopes.includes('instagram_content_publish') &&
             !publishing.length && assigned.length > 1 && !accounts.paging?.next &&
             numericId(business.client_business_id) &&
             assigned.every(item => numericId(item.id) && validHandle(item.username))) {
@@ -228,8 +231,21 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
       if (candidate.expiresAt && Date.parse(candidate.expiresAt) <= Date.now()) {
         return respond(response, 409, { error: 'Instagram authorization expired. Reconnect to try again.' });
       }
+      const credential = Buffer.from(candidate.credential, 'base64');
+      try {
+        const decipher = createDecipheriv('aes-256-gcm', encryptionKey, credential.subarray(0, 12));
+        decipher.setAAD(Buffer.from(workspace + ':' + candidate.userId));
+        decipher.setAuthTag(credential.subarray(12, 28));
+        const token = Buffer.concat([decipher.update(credential.subarray(28)), decipher.final()]).toString('utf8');
+        const limits = await metaJson(new URL(candidate.userId + '/content_publishing_limit', graph), {
+          headers: { Authorization: 'Bearer ' + token }
+        }, 'selected Instagram publishing access');
+        if (!Array.isArray(limits?.data) || !limits.data.length) throw new Error('Publishing access unavailable');
+      } catch {
+        return respond(response, 409, { error: 'Meta did not confirm publishing access for this Instagram account.' });
+      }
       const saved = await store.connectInstagram(workspace, pending.state_hash, {
-        ...candidate, encrypted: Buffer.from(candidate.credential, 'base64')
+        ...candidate, encrypted: credential
       });
       return saved ? respond(response, 200, { connected: true })
         : respond(response, 409, { error: 'This account selection expired. Reconnect Instagram to try again.' });
