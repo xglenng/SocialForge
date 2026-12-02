@@ -291,7 +291,7 @@ const ideaTemplates = [
   {"goal": "local", "format": "carousel", "title": "Plan a local event post", "preview": ["market", "An outdoor neighborhood market with lights"], "hook": "Save the date. We’d love to see you there.", "direction": "Add confirmed event details, times and location. Include practical arrival information."},
   {"goal": "offers", "format": "photo", "title": "Fill a last-minute opening", "preview": ["opening", "An available chair in a salon"], "hook": "An appointment opened up. Here’s how to book it.", "direction": "Confirm the available time and remove or update the post when the slot fills."},
   {"goal": "results", "format": "reel", "title": "Show a project reveal", "preview": ["project-reveal", "Renovation tools on a kitchen countertop"], "hook": "Here’s the moment the project came together.", "direction": "Open with the finished result, show two process clips and close on a real customer takeaway."},
-  { format: 'photo', goal: 'seasonal', title: 'Make a seasonal offer', preview: ['tips', 'A seasonal arrangement with flowers and greenery'],
+  { format: 'photo', goal: 'seasonal', title: 'Make a seasonal offer', preview: ['tips', 'Three numbered flower-care carousel slides'],
     hook: 'Planning for the season? Here’s one thing you can cross off your list.',
     direction: 'Connect one timely customer need to a real seasonal offer. Include dates and terms.' },
   { format: 'carousel', goal: 'comparisons', title: 'Help customers compare options', preview: ['tips', 'Three numbered carousel slides'],
@@ -386,12 +386,16 @@ function renderDashboard() {
   const month = new Date();
   const offset = ((month.getFullYear() * 12 + month.getMonth()) * 3) % topicPool.length;
   const featuredTopics = [...topicPool.slice(offset), ...topicPool.slice(0, offset)].slice(0, 7);
+  const primaryPhotos = new Map(featuredTopics.map(([goal]) => {
+    const idea = dashboardIdeas.slice(3).find(idea => idea.goal === goal);
+    return [templatePhoto(idea)[0], goal];
+  }));
   const displayedPhotos = new Set();
   el('idea-templates').innerHTML = featuredTopics.map(([goal, label]) => {
     const matches = dashboardIdeas.slice(3).map((idea, index) => ({ idea, index: index + 3 }))
       .filter(({ idea }) => {
         const [photo] = templatePhoto(idea);
-        if (idea.goal !== goal || displayedPhotos.has(photo)) return false;
+        if (idea.goal !== goal || displayedPhotos.has(photo) || (primaryPhotos.has(photo) && primaryPhotos.get(photo) !== goal)) return false;
         displayedPhotos.add(photo);
         return true;
       });
