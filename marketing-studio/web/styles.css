@@ -420,7 +420,7 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   width: min(1160px, calc(100% - 28px));
   height: auto;
   max-height: 94dvh;
-  overflow: hidden;
+  overflow: hidden auto;
   border-radius: 16px;
   padding: 0;
 }
@@ -504,7 +504,7 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .post-now-feedback {
   flex: 0 0 100%;
   display: grid;
-  grid-template-rows: 8px 3em;
+  grid-auto-rows: auto;
   gap: 4px;
   font-size: 13px;
 }
@@ -512,7 +512,6 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 #post-now-status {
   font-size: inherit;
   line-height: 1.5;
-  overflow: auto;
   overflow-wrap: anywhere;
   text-align: right;
 }
@@ -584,8 +583,6 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
   .post-preview-layout { display: block; max-height: none; }
   .post-preview-pane { overflow: visible; }
   .post-preview-switch { min-inline-size: 0; max-inline-size: calc(100% - 24px); }
-  .post-now-feedback { grid-template-rows: 8px minmax(3em,auto); }
-  #post-now-status { overflow: visible; }
   #story-reel-dialog .scrollable-dialog-header > div { min-inline-size: 0; }
   #story-reel-dialog .scrollable-dialog-header form { flex: none; }
 }
