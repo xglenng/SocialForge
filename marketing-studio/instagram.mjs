@@ -84,10 +84,29 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
       metaJson(graph + 'me?fields=client_business_id', { headers }, 'business lookup'),
       metaJson(graph + 'me/assigned_instagram_accounts?fields=id,username&limit=2', { headers }, 'assigned Instagram lookup')
     ]);
-    if (!Array.isArray(accounts.data) || accounts.data.length !== 1 || accounts.paging?.next) {
-      return { selectionRequired: true };
+    const assigned = Array.isArray(accounts.data) ? accounts.data : [];
+    let account = assigned[0];
+    if (assigned.length !== 1 || accounts.paging?.next) {
+      const debugUrl = new URL('debug_token', graph);
+      debugUrl.searchParams.set('input_token', token.access_token);
+      const { data: grant } = await metaJson(debugUrl, {
+        headers: { Authorization: 'Bearer ' + metaAppId + '|' + metaAppSecret }
+      }, 'Instagram grant lookup');
+      const publishing = Array.isArray(grant?.granular_scopes)
+        ? grant.granular_scopes.filter(entry => entry.scope === 'instagram_content_publish') : [];
+      const targets = [...new Set(publishing.flatMap(entry => entry.target_ids ?? []).map(String))];
+      if (grant?.is_valid !== true || grant.app_id !== metaAppId || !publishing.length ||
+          publishing.some(entry => !Array.isArray(entry.target_ids) || !entry.target_ids.length) ||
+          targets.length !== 1 || !numericId(targets[0])) {
+        console.warn('Instagram authorization could not resolve one account', {
+          assignedCount: assigned.length, moreAssigned: Boolean(accounts.paging?.next), publishingTargetCount: targets.length
+        });
+        return { selectionRequired: true };
+      }
+      const [target] = targets;
+      account = await metaJson(new URL(target + '?fields=id,username', graph), { headers }, 'authorized Instagram profile lookup');
+      if (String(account.id) !== target) return { selectionRequired: true };
     }
-    const account = accounts.data[0];
     if (!numericId(business.client_business_id) || !numericId(account.id) || !validHandle(account.username)) {
       console.warn('Instagram authorization API returned an incomplete profile', {
         hasBusinessId: numericId(business.client_business_id),
