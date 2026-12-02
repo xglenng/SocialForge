@@ -992,8 +992,8 @@ function showCreateEditor(keys) {
   createForm.elements.title.focus();
 }
 
-async function connectComposerAccount(provider, button) {
-  const status = el('create-channel-status');
+async function connectComposerAccount(provider, button, session = null) {
+  const status = el(session ? 'creation-connections' : 'create-channel-status');
   const tab = window.open('about:blank', '_blank');
   if (!tab) {
     const link = document.createElement('a');
@@ -1010,19 +1010,28 @@ async function connectComposerAccount(provider, button) {
     const data = await response.json();
     if (!response.ok || !data.authorize) throw new Error(data.error || 'Could not start authorization.');
     tab.location.replace(data.authorize);
-    authorizationTab = tab;
-    authorizingProvider = provider;
-    replacingComposerAccount = button.dataset.replaceConnection === 'true';
+    if (session) {
+      if (creation !== session || session.step !== 1) return;
+      session.connectionTab = tab;
+      session.connectionProvider = provider;
+    } else {
+      authorizationTab = tab;
+      authorizingProvider = provider;
+      replacingComposerAccount = button.dataset.replaceConnection === 'true';
+    }
     status.textContent = 'Finish connecting in the new tab, then return here.';
   } catch (error) {
     tab.close();
-    if (createDestinations.hidden || !button.isConnected) return;
+    if ((session ? creation !== session || session.step !== 1 : createDestinations.hidden) || !button.isConnected) return;
     status.textContent = error.message;
     button.disabled = false;
   }
 }
 
 function refreshComposerConnections() {
+  if (creation?.step === 1 && (creation.connectionTab || creation.refreshConnections)) {
+    void chooseCreationSocials(true);
+  }
   if (!authorizationTab || !createDialog.open || createDestinations.hidden || !destinationType) return;
   void choosePostType(destinationType, true);
 }
@@ -3015,28 +3024,42 @@ function openCreation(asset) {
   if (asset) void chooseCreationSocials();
 }
 
-async function chooseCreationSocials() {
+async function chooseCreationSocials(refresh = false) {
   const session = creation;
-  showCreationStep(1);
+  if (!refresh) showCreationStep(1);
   const options = el('creation-destinations');
   const next = creationSocials.querySelector('button[type=submit]');
   const status = el('creation-connections');
-  options.replaceChildren();
-  next.disabled = true;
+  if (!refresh) {
+    options.replaceChildren();
+    next.disabled = true;
+  }
+  const checkId = session.connectionCheck = Symbol();
   status.textContent = 'Checking connected accounts…';
   const accounts = await Promise.all(['instagram', 'facebook', 'tiktok'].map(async provider => {
-    const { connection } = await mediaRequest('/api/' + provider).catch(() => ({}));
-    return [provider, connection && !connection.expired && !connection.statusUnknown ? connection : null];
+    const { connection, configured } = await mediaRequest('/api/' + provider, {
+      signal:AbortSignal.timeout(10000)
+    }).catch(() => ({}));
+    return { provider, connection, configured, ready:Boolean(connection && !connection.expired && !connection.statusUnknown) };
   }));
-  if (creation !== session || session.step !== 1) return;
-  session.instagramReady = Boolean(accounts[0][1]);
-  for (const [provider, account] of accounts) {
+  if (creation !== session || session.step !== 1 || session.connectionCheck !== checkId) return;
+  const selected = refresh ? new FormData(creationSocials).getAll('destination') : session.destinations;
+  session.refreshConnections = false;
+  if (session.connectionTab?.closed || accounts.some(({ provider, ready }) => provider === session.connectionProvider && ready)) {
+    session.connectionTab = null;
+    session.connectionProvider = null;
+  }
+  options.replaceChildren();
+  session.instagramReady = accounts[0].ready;
+  for (const { provider, connection:account, configured, ready } of accounts) {
+    const row = document.createElement('div');
+    row.className = 'create-channel-row';
     const label = document.createElement('label');
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.name = 'destination';
     check.value = provider;
-    check.checked = session.destinations.includes(provider);
+    check.checked = selected.includes(provider);
     const platform = document.createElement('span');
     platform.className = 'connection-icon ' + provider;
     platform.setAttribute('aria-hidden', 'true');
@@ -3062,16 +3085,36 @@ async function chooseCreationSocials() {
       identity.append(avatar);
     }
     const handleText = document.createElement('span');
-    handleText.textContent = handle || (account ? 'Connected' : 'No account connected');
+    handleText.textContent = (handle || (account ? 'Connected' : 'No account connected')) +
+      (account && !ready ? ' · Needs attention' : '');
     identity.append(handleText);
     const text = document.createElement('span');
     text.className = 'create-channel-text';
     text.append(name, identity);
     label.append(platform, text, check);
-    options.append(label);
+    row.append(label);
+    if (!ready) {
+      const action = document.createElement(configured ? 'button' : 'a');
+      action.className = 'secondary create-channel-connect';
+      action.textContent = configured ? (account ? 'Reconnect' : 'Connect') : 'Manage';
+      action.setAttribute('aria-label', action.textContent + ' ' + channels[provider][0]);
+      if (configured) {
+        action.type = 'button';
+        action.disabled = session.connectionProvider === provider;
+        action.addEventListener('click', () => void connectComposerAccount(provider, action, session));
+      } else {
+        action.href = '/connections#connect-' + provider;
+        action.target = '_blank';
+        action.rel = 'noopener';
+        action.addEventListener('click', () => { session.refreshConnections = true; });
+      }
+      row.append(action);
+    }
+    options.append(row);
   }
   next.disabled = !options.querySelector(':checked');
-  status.textContent = 'Instagram supports direct publishing. Facebook and TikTok posts can be saved and planned for manual publishing.';
+  status.textContent = session.connectionTab ? 'Finish connecting in the new tab, then return here.'
+    : 'Instagram supports direct publishing. Facebook and TikTok posts can be saved and planned for manual publishing.';
 }
 
 creationSocials.addEventListener('change', () => {
