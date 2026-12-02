@@ -196,16 +196,13 @@
       <div id="composer-media-preview"></div>
       <button type="button" class="secondary" id="remove-composer-media">Remove media</button>
     </section>
-    <details class="composer-ai">
-      <summary>Generate with AI</summary>
-      <label for="create-ai-brief">What should this post be about? <span class="date">Optional</span></label>
-      <textarea id="create-ai-brief" rows="3" maxlength="1200" placeholder="Example: Show how a studio can collect a deposit before booking."></textarea>
-      <button type="button" class="secondary" id="create-ai-generate">Generate draft · 5 credits</button>
-      <p class="date">Continue to save the draft before closing. Completed AI writing uses credits even if you discard the result.</p>
-      <a class="credit-link" href="/billing#credits">View credits or buy more</a>
-      <progress id="create-ai-progress" aria-label="AI draft generation in progress" hidden></progress>
-      <p id="create-ai-status" class="date" role="status"></p>
-    </details>
+    <textarea id="create-ai-brief" maxlength="1200" hidden></textarea>
+    <div class="composer-suggestion">
+      <button type="button" class="secondary" id="create-ai-generate" aria-describedby="create-ai-cost"><span data-icon="wand"></span> Suggested</button>
+      <span id="create-ai-cost" class="date">5 credits</span>
+    </div>
+    <progress id="create-ai-progress" aria-label="AI draft generation in progress" hidden></progress>
+    <p id="create-ai-status" class="date" role="status" hidden></p>
     <label>Title<input name="title" maxlength="150" required></label>
     <label>Caption or copy<textarea name="copy" maxlength="8000" rows="4" required></textarea></label>
     <label>Creative notes <span class="date">Optional</span><textarea name="details" maxlength="8000" rows="3"></textarea></label>
@@ -284,6 +281,42 @@
     <label>Upload JPEG images or MP4 videos<input type="file" name="files" accept="image/jpeg,video/mp4" multiple required></label>
     <button class="secondary" type="submit">Upload files</button>
   </form>
+  <details id="app-demo" class="attachments" hidden>
+    <summary>App demo</summary>
+    <p class="date">Turn real product screens into a vertical video with an AI voiceover and captions. Use screenshots or screen recordings with sample data.</p>
+    <form id="app-demo-form" class="form-stack">
+      <fieldset class="app-demo-direction">
+        <legend>Video style</legend>
+        <div class="app-demo-presets">
+          <label><input type="radio" name="preset" value="walkthrough" checked><span>App walkthrough</span></label>
+          <label><input type="radio" name="preset" value="spotlight"><span>Feature spotlight</span></label>
+          <label><input type="radio" name="preset" value="problem"><span>Problem and solution</span></label>
+          <label><input type="radio" name="preset" value="tutorial"><span>Quick tutorial</span></label>
+        </div>
+        <p class="date" id="app-demo-direction"></p>
+      </fieldset>
+      <label>Short brief<textarea name="brief" rows="3" maxlength="600" placeholder="Show how Maia drafts a reply while a tattoo artist is with a client." required></textarea></label>
+      <details class="app-demo-options">
+        <summary>Fine-tune the direction</summary>
+        <div class="form-grid">
+          <label>Opening hook<select name="hook"><option value="">Use the style’s default</option><option value="Open with a question the viewer recognizes.">Question</option><option value="Start with the viewer’s specific frustration.">Problem callout</option><option value="Lead with the clearest benefit shown on screen.">Lead with the benefit</option></select></label>
+          <label>Tone<select name="tone"><option value="">Use the brand voice</option><option value="Use a calm, reassuring tone.">Calm</option><option value="Use a conversational, approachable tone.">Conversational</option><option value="Use energetic, concise language.">Energetic</option></select></label>
+        </div>
+      </details>
+      <fieldset class="app-demo-screens">
+        <legend>Screens in playback order</legend>
+        <label>Screen 1<select name="screen1" required></select></label>
+        <label>What screen 1 shows<input name="description1" maxlength="140" placeholder="Maia inbox with a new booking inquiry" required></label>
+        <label>Screen 2 <span class="date">Optional</span><select name="screen2"></select></label>
+        <label>What screen 2 shows<input name="description2" maxlength="140" disabled></label>
+        <label>Screen 3 <span class="date">Optional</span><select name="screen3"></select></label>
+        <label>What screen 3 shows<input name="description3" maxlength="140" disabled></label>
+      </fieldset>
+      <button type="submit" class="primary" disabled>Create App demo · 15 credits</button>
+      <progress id="app-demo-progress" aria-label="Creating App demo" hidden></progress>
+      <p class="account-status" id="app-demo-status" role="status"></p>
+    </form>
+  </details>
   <section id="image-generator" class="attachments" hidden>
     <h3 id="image-generator-heading">Generate media</h3>
     <p class="date" id="image-generator-help">SocialForge uses your draft and business profile. Review the images before attaching them.</p>

@@ -1,0 +1,209 @@
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { Resvg } from '@resvg/resvg-js';
+import ffmpeg from 'ffmpeg-static';
+import { creditCosts, readJson, respond } from './campaign-store.mjs';
+
+const run = promisify(execFile);
+const mediaTypes = new Map([['image/jpeg', 'mjpeg'], ['video/mp4', 'mov']]);
+const mediaId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const maiaScreens = new Map(['maia-inquiry', 'maia-draft', 'maia-calendar'].map(name =>
+  [name, new URL('./web/idea-previews/' + name + '.jpg', import.meta.url)]));
+const maxVideoBytes = 24 * 1024 * 1024;
+const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+let creating = false;
+
+async function openAI(path, apiKey, payload) {
+  const response = await fetch('https://api.openai.com/v1/' + path, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(35_000),
+    body: JSON.stringify({ ...payload, store: false })
+  });
+  if (!response.ok) throw new Error('OpenAI HTTP ' + response.status);
+  return response.json();
+}
+
+async function planDemo(apiKey, brief, direction, descriptions, profile) {
+  const screens = Object.fromEntries(descriptions.map((description, index) => ['screen' + (index + 1), description]));
+  const screenKeys = Object.keys(screens);
+  const result = await openAI('responses', apiKey, {
+    model: 'gpt-5-mini',
+    reasoning: { effort: 'minimal' },
+    max_output_tokens: 1800,
+    instructions: [
+      'Write a short narrated app demo using only the named screens.',
+      'Write a problem-led title of at most 65 characters, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
+      'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
+      'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
+      'Use plain text without emoji.'
+    ].join(' '),
+    input: JSON.stringify({
+      brief, direction, screens,
+      brand: { name: profile?.name, audience: profile?.audience, voice: profile?.voice, cta: profile?.cta }
+    }),
+    text: { format: {
+      type: 'json_schema', name: 'app_demo', strict: true,
+      schema: {
+        type: 'object', additionalProperties: false, required: ['title', 'lines', 'cta'],
+        properties: {
+          title: { type: 'string' }, cta: { type: 'string' },
+          lines: {
+            type: 'object', additionalProperties: false, required: screenKeys,
+            properties: Object.fromEntries(screenKeys.map(key => [key, { type: 'string' }]))
+          }
+        }
+      }
+    } }
+  });
+  const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
+  if (result.status !== 'completed' || !output) throw new Error('Missing app demo script');
+  const script = JSON.parse(output.text);
+  const plan = { title: script.title, cta: script.cta, lines: screenKeys.map(key => script.lines?.[key]) };
+  if (!validText(plan.title, 80) || !validText(plan.cta, 65) ||
+      !plan.lines.every(line => validText(line, 110))) {
+    throw new Error('Invalid app demo script');
+  }
+  return plan;
+}
+
+async function narrate(apiKey, line) {
+  const result = await openAI('chat/completions', apiKey, {
+    model: 'gpt-audio-1.5',
+    modalities: ['text', 'audio'],
+    audio: { format: 'wav', voice: 'alloy' },
+    messages: [
+      { role: 'system', content: 'You are a warm, concise voiceover artist. Read the supplied line verbatim as a voiceover with no extra words.' },
+      { role: 'user', content: line }
+    ]
+  });
+  const audio = result.choices?.[0]?.message?.audio;
+  if (!audio?.data || !validText(audio.transcript, 125)) throw new Error('Missing narration');
+  return { bytes: Buffer.from(audio.data, 'base64'), caption: audio.transcript.trim() };
+}
+
+function svgText(text, y, width, size, color) {
+  const lines = [];
+  for (const word of text.trim().split(/\s+/u)) {
+    for (const part of word.match(new RegExp('.{1,' + width + '}', 'gu')) ?? []) {
+      if (lines.length && lines.at(-1).length + part.length < width) lines[lines.length - 1] += ' ' + part;
+      else lines.push(part);
+    }
+  }
+  return '<text x="360" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="' + size +
+    '" fill="' + color + '">' + lines.map((line, i) =>
+      '<tspan x="360" y="' + (y + i * (size + 6)) + '">' + escapeXml(line) + '</tspan>').join('') + '</text>';
+}
+
+function demoCard(title, caption, closing) {
+  const body = closing ? svgText(title, 490, 23, 47, '#ffffff') + svgText(caption, 735, 24, 37, '#c5f58d') +
+      svgText('AI narration', 990, 24, 22, '#c4d4cb')
+    : '<rect x="24" y="219" width="672" height="712" rx="24" fill="#0c1714"/>' +
+      svgText(title, 110, 31, 35, '#c5f58d') + svgText(caption, 991, 35, 29, '#ffffff');
+  return new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">' +
+    '<rect width="720" height="1280" fill="#142922"/><circle cx="680" cy="30" r="260" fill="#213c32"/>' +
+    body + '</svg>').render().asPng();
+}
+
+async function renderDemo(directory, plan, screens, narration) {
+  const transcode = args => run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
+    '-protocol_whitelist', 'file', ...args], { cwd: directory, timeout: 25_000 });
+  const segments = [];
+  for (const [index, voice] of narration.entries()) {
+    const screen = screens[index];
+    const overlay = 'card-' + index + '.png';
+    const voiceFile = 'voice-' + index + '.wav';
+    const segment = 'scene-' + index + '.mkv';
+    await writeFile(join(directory, overlay), demoCard(screen ? plan.title : plan.brand, voice.caption, !screen));
+    await writeFile(join(directory, voiceFile), voice.bytes);
+    const args = ['-loop', '1', '-framerate', '30', '-i', overlay, '-f', 'wav', '-i', voiceFile];
+    if (screen) {
+      const file = 'screen-' + index;
+      const demuxer = mediaTypes.get(screen.type);
+      await writeFile(join(directory, file), screen.bytes);
+      args.push(...(demuxer === 'mjpeg' ? ['-loop', '1', '-framerate', '30', '-f', 'image2', '-c:v', 'mjpeg']
+        : ['-f', 'mov', '-enable_drefs', '0']), '-i', file,
+        '-filter_complex_threads', '1', '-filter_complex',
+        '[2:v]fps=30,scale=648:688:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,tpad=stop_mode=clone:stop_duration=16[screen];[0:v][screen]overlay=x=(W-w)/2:y=575-h/2[out]',
+        '-map', '[out]');
+    } else {
+      args.push('-map', '0:v:0', '-vf', 'setsar=1');
+    }
+    await transcode([...args, '-map', '1:a:0', '-af', 'apad=pad_dur=' + (screen ? '0.25' : '1'),
+      '-t', '16', '-shortest', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast',
+      '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1', segment]);
+    segments.push('file ' + segment);
+  }
+  await writeFile(join(directory, 'scenes.txt'), segments.join('\n') + '\n');
+  await transcode(['-f', 'concat', '-safe', '1', '-i', 'scenes.txt', '-vf', 'fps=30',
+    '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'demo.mp4']);
+  const output = join(directory, 'demo.mp4');
+  if ((await stat(output)).size > maxVideoBytes) throw new Error('App demo exceeds MP4 size limit');
+  return readFile(output);
+}
+
+function validText(value, maxLength) {
+  return typeof value === 'string' && Boolean(value.trim()) && value.length <= maxLength &&
+    !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(value);
+}
+
+export async function handleAppDemo(request, response, url, workspace, store, apiKey, profile) {
+  if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
+  if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to create an App demo.' });
+  if (!store || !apiKey || !ffmpeg) return respond(response, 503, { error: 'App demo generation is unavailable.' });
+  let input;
+  try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
+  const { brief, direction = '', screens } = input ?? {};
+  if (!validText(brief, 600) || !Array.isArray(screens) || screens.length < 1 || screens.length > 3 ||
+      (direction !== '' && !validText(direction, 300)) ||
+      !screens.every(screen => typeof screen?.id === 'string' &&
+        (mediaId.test(screen.id) || (workspace === 'maia' && maiaScreens.has(screen.id))) &&
+        validText(screen.description, 140)) ||
+      new Set(screens.map(screen => screen.id)).size !== screens.length) {
+    return respond(response, 400, { error: 'Add a brief and describe each of your 1 to 3 distinct screens.' });
+  }
+  if (creating) return respond(response, 409, { error: 'An App demo is rendering. Try again in a moment.' });
+  creating = true;
+  let directory;
+  let reservation;
+  try {
+    if (!await store.hasMediaRoom(workspace)) {
+      return respond(response, 409, { error: 'Make room in the Media Library for the finished App demo.' });
+    }
+    const sources = [];
+    for (const { id } of screens) {
+      const source = maiaScreens.has(id)
+        ? { type: 'image/jpeg', bytes: await readFile(maiaScreens.get(id)) }
+        : await store.readMedia(workspace, id);
+      if (!mediaTypes.has(source?.type)) return respond(response, 404, { error: 'A selected screen is missing from your Media Library.' });
+      sources.push(source);
+    }
+    reservation = await store.reserveGeneration(workspace, creditCosts.appDemo);
+    if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
+    directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
+    const plan = await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile);
+    const narration = await Promise.all([...plan.lines, plan.cta].map(line => narrate(apiKey, line)));
+    const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
+    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration);
+    const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
+      name: 'App demo - ' + plan.title.trim() + '.mp4', type: 'video/mp4', bytes
+    });
+    reservation = null;
+    if (!item) return respond(response, 409, { error: 'The App demo could not be saved. Check your Media Library and try again.' });
+    return respond(response, 201, { item });
+  } catch (error) {
+    console.warn('App demo generation failed:', error.code ?? error.name, error.message?.startsWith('OpenAI HTTP ') ? error.message : '');
+    if (reservation) await store.settleGeneration(workspace, reservation, 0);
+    return respond(response, 502, { error: 'Could not finish the App demo. Check that your screens play or open and try again.' });
+  } finally {
+    creating = false;
+    if (directory) await rm(directory, { recursive: true, force: true }).catch(error => {
+      console.warn('Could not clean App demo temporary files:', error.code);
+    });
+  }
+}

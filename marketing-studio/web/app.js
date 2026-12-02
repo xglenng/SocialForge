@@ -3,6 +3,7 @@ import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediateP
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
+  wand: '<path d="m4 20 2 2L20 8l-2-2L4 20Zm10-10 2 2M5 3v6M2 6h6m11 8v5m-2.5-2.5h5M12 2v4m-2-2h4"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
@@ -894,6 +895,7 @@ let composerDraftRequest;
 let composerMedia;
 let composerDraftRisk = '';
 let composerSaving = false;
+let afterComposerDiscard;
 const discardAIDialog = el('discard-ai-draft');
 
 function warnBeforeLeavingComposer(event) {
@@ -920,9 +922,12 @@ function requestComposerClose(event) {
 createDialog.querySelector('.create-close').addEventListener('submit',requestComposerClose);
 createDialog.addEventListener('cancel',requestComposerClose);
 el('keep-ai-draft').addEventListener('click', () => discardAIDialog.close());
+discardAIDialog.addEventListener('close', () => { afterComposerDiscard = null; });
 el('confirm-discard-ai-draft').addEventListener('click', () => {
+  const next = afterComposerDiscard;
   discardAIDialog.close();
   createDialog.close();
+  next?.();
 });
 const createDestinations = el('create-destinations');
 const createChannelOptions = el('create-channel-options');
@@ -936,12 +941,15 @@ let replacingComposerAccount = false;
 el('create-formats').innerHTML = Object.entries(postTypes).map(([key, type]) =>
   '<button type="button" class="create-format" data-create-format="' + key + '"><span class="create-format-icon">' +
   icon(type.icon) + '</span><span class="create-format-text"><strong>' + type.label +
-  '</strong><span>' + type.hint + '</span></span></button>').join('');
+  '</strong><span>' + type.hint + '</span></span></button>').join('') +
+  '<button type="button" class="create-format" id="create-app-demo"><span class="create-format-icon">' +
+  icon('wand') + '</span><span class="create-format-text"><strong>App demo</strong><span>Narrate real product screens</span></span></button>';
 
 function showPostTypes() {
   destinationCheck?.abort();
   composerDraftRequest?.abort();
   composerAIStatus.textContent = '';
+  composerAIStatus.hidden = true;
   composerAIProgress.hidden = true;
   destinationType = null;
   storyOption.checked = false;
@@ -955,7 +963,6 @@ el('create-post').addEventListener('click', () => {
   composerMedia = null;
   createForm.reset();
   composerAIStatus.textContent = '';
-  composerAI.closest('details').open = false;
   chosenFormats = [];
   showPostTypes();
   el('create-status').textContent = '';
@@ -1155,6 +1162,7 @@ composerAI.addEventListener('click', async () => {
   const existing = Object.fromEntries(fields.map(field => [field, createForm.elements[field].value]));
   composerAI.disabled = true;
   composerAIProgress.hidden = false;
+  composerAIStatus.hidden = false;
   composerAIStatus.textContent = 'Writing your draft…';
   try {
     const response = await fetch('/api/post-draft', { method:'POST', headers:{ 'Content-Type':'application/json' },
@@ -2247,6 +2255,42 @@ storyReelDialog.addEventListener('close', () => {
   el('story-reel-output').pause();
 });
 
+const appDemo = el('app-demo');
+const appDemoForm = el('app-demo-form');
+const appDemoPresets = {
+  walkthrough: 'Orient the viewer, then walk through the screens in order and explain what each step does.',
+  spotlight: 'Open with the visible benefit and focus on one feature across the supplied screens.',
+  problem: 'Name a specific frustration, then show how the visible workflow helps resolve it.',
+  tutorial: 'Frame the demo as a short how-to with one clear action per screen.'
+};
+function appDemoDirection() {
+  const { preset, hook, tone } = appDemoForm.elements;
+  return [appDemoPresets[preset.value], hook.value, tone.value].filter(Boolean).join(' ');
+}
+el('create-app-demo').addEventListener('click', () => {
+  const openDemo = () => {
+    void openMedia([]);
+    if (!mediaDialog.open) return;
+    appDemo.open = true;
+    appDemoForm.elements.brief.focus();
+  };
+  if (composerDraftRisk) {
+    afterComposerDiscard = openDemo;
+    requestComposerClose(new Event('cancel'));
+    return;
+  }
+  createDialog.close();
+  openDemo();
+});
+const appDemoFields = [1, 2, 3].map(number => ({
+  screen: appDemoForm.elements['screen' + number],
+  description: appDemoForm.elements['description' + number]
+}));
+const maiaDemoScreens = new Map(maiaIdeaPreviews);
+for (const { screen, description } of appDemoFields) {
+  screen.addEventListener('change', () => { description.value = maiaDemoScreens.get(screen.value) ?? ''; });
+}
+
 function updateLibraryControls() {
   el('close-media').disabled = libraryBusy && !libraryLoading;
   const cost = reelCreditCost(Number(reelForm.elements.seconds.value), generationUsage?.costs?.image);
@@ -2264,6 +2308,16 @@ function updateLibraryControls() {
   el('upload-media').querySelector('button').disabled = libraryBusy;
   attachForm.querySelector('button').disabled = libraryBusy || !mediaTargets.length;
   el('media-items').querySelectorAll('input,button').forEach(control => { control.disabled = libraryBusy; });
+  const demoCost = generationUsage?.costs?.appDemo ?? 15;
+  const demoButton = appDemoForm.querySelector('button');
+  demoButton.textContent = 'Create App demo · ' + demoCost + ' credits';
+  demoButton.disabled = libraryBusy || !appDemoFields[0].screen.value || generationUsage?.creditsRemaining < demoCost;
+  appDemoForm.elements.brief.disabled = libraryBusy;
+  for (const { screen, description } of appDemoFields) {
+    screen.disabled = libraryBusy;
+    description.disabled = libraryBusy || !screen.value;
+    description.required = Boolean(screen.value);
+  }
 }
 
 function renderLibrary() {
@@ -2283,6 +2337,8 @@ function renderLibrary() {
       (item.type === 'video/mp4' ? '<a href="/api/media/' + item.id + '" target="_blank" rel="noopener">Open</a>'
         : el('image-generator').hidden ? '' : '<button class="secondary" type="button" data-preview-image="' + safe(item.id) +
           '" data-image-label="' + name + '">Preview</button>') +
+      (!mediaTargets.length && item.type === 'video/mp4' && !el('create-post').disabled
+        ? '<button class="secondary" type="button" data-create-media-post="' + item.id + '">Create post</button>' : '') +
       (mediaTargets.length ? '' : '<button class="secondary" type="button" data-delete-media="' + item.id + '">Remove</button>') + '</div>';
   }).join('') : '<p class="empty-state">No matching files yet. Upload a file to get started.</p>';
   if (!el('reel-builder').hidden) {
@@ -2293,6 +2349,17 @@ function renderLibrary() {
       ...choices.map(item => new Option(item.name, item.id)));
     if (choices.some(item => item.id === selected)) source.value = selected;
   }
+  if (!appDemo.hidden) {
+    const choices = workspace === 'maia'
+      ? [...maiaIdeaPreviews.map(([id, name]) => ({ id, name })), ...library]
+      : library;
+    for (const { screen } of appDemoFields) {
+      const selected = screen.value;
+      screen.replaceChildren(new Option(choices.length ? 'Choose a screen' : 'Upload a JPEG or MP4 first', ''),
+        ...choices.map(item => new Option(item.name, item.id)));
+      screen.value = choices.some(item => item.id === selected) ? selected : '';
+    }
+  }
   updateLibraryControls();
 }
 
@@ -2300,6 +2367,11 @@ async function openMedia(targets, showGenerator = false, showReel = false, choos
   if (storageMode !== 'shared' || busy || mediaDialog.open) return;
   const panel = ++imagePanel;
   mediaTargets = targets;
+  appDemo.hidden = Boolean(targets.length || storyReelDialog.open);
+  appDemo.open = false;
+  appDemoForm.reset();
+  el('app-demo-direction').textContent = appDemoDirection();
+  el('app-demo-status').textContent = '';
   const draft = targets.length === 1 ? assets[targets[0]] : null;
   const reelDraft = draft?.[6] === 'reel';
   if (reelDraft && showGenerator) {
@@ -2360,7 +2432,7 @@ async function openMedia(targets, showGenerator = false, showReel = false, choos
   if (showGenerator) {
     void loadImageJob(panel);
   }
-  if (showGenerator || showReel) void loadGenerationUsage();
+  if (showGenerator || showReel || !appDemo.hidden) void loadGenerationUsage();
   try {
     const { items } = await mediaRequest('/api/media');
     if (panel === imagePanel) {
@@ -2378,6 +2450,46 @@ async function openMedia(targets, showGenerator = false, showReel = false, choos
     }
   }
 }
+
+appDemoForm.addEventListener('change', () => {
+  el('app-demo-direction').textContent = appDemoDirection();
+  updateLibraryControls();
+});
+appDemoForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (libraryBusy) return;
+  const status = el('app-demo-status');
+  const progress = el('app-demo-progress');
+  const brief = appDemoForm.elements.brief.value.trim();
+  const direction = appDemoDirection();
+  const screens = appDemoFields.filter(({ screen }) => screen.value)
+    .map(({ screen, description }) => ({ id: screen.value, description: description.value.trim() }));
+  if (!brief || screens.some(screen => !screen.description) || new Set(screens.map(screen => screen.id)).size !== screens.length) {
+    status.textContent = 'Add a brief, then choose and describe distinct screens.';
+    return;
+  }
+  libraryBusy = true;
+  progress.hidden = false;
+  status.textContent = 'Writing narration and rendering your App demo…';
+  updateLibraryControls();
+  try {
+    const { item } = await mediaRequest('/api/app-demo', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brief, direction, screens })
+    });
+    library = [item, ...library];
+    status.textContent = 'Saved to the Media Library. Open the video to preview it or choose Create post.';
+    appDemoForm.reset();
+    el('app-demo-direction').textContent = appDemoDirection();
+    void loadGenerationUsage();
+  } catch (error) {
+    status.textContent = error.message;
+    void loadGenerationUsage();
+  } finally {
+    progress.hidden = true;
+    libraryBusy = false;
+    renderLibrary();
+  }
+});
 
 const imageForm = el('generate-images');
 let imageJob;
@@ -2589,6 +2701,17 @@ document.addEventListener('change', event => {
 });
 attachForm.elements.format.addEventListener('change', () => { chosenMedia = []; renderLibrary(); });
 el('media-items').addEventListener('click', async event => {
+  const post = event.target.closest('[data-create-media-post]');
+  if (post && !libraryBusy && !el('create-post').disabled) {
+    const item = library.find(file => file.id === post.dataset.createMediaPost && file.type === 'video/mp4');
+    if (item) {
+      const title = item.name.replace(/^App demo - /, '').replace(/\.mp4$/i, '').trim() || 'Video Reel';
+      mediaDialog.close();
+      openInspiredDraft('reel', title, item.name.startsWith('App demo - ') ? title : '', '',
+        { format: 'reel', files: [{ id: item.id }] }, true);
+    }
+    return;
+  }
   const button = event.target.closest('[data-delete-media]');
   if (!button || libraryBusy || !window.confirm('Remove this file from the workspace media library?')) return;
   libraryBusy = true;

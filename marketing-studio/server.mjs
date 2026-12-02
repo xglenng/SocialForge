@@ -14,6 +14,7 @@ import { instagramMediaPath, instagramPublishPath } from './instagram-publishing
 import { handleRunwayRecipes } from './runway-recipes.mjs';
 import { handleVideoReels } from './video-reels.mjs';
 import { handleReels } from './reels.mjs';
+import { handleAppDemo } from './app-demo.mjs';
 import { handleMedia } from './media.mjs';
 import { handleImageGeneration, prepareCampaignMedia } from './image-generation.mjs';
 
@@ -170,6 +171,9 @@ createServer(async (request, response) => {
     }
     if (url.pathname === '/api/reels') {
       return await handleReels(request, response, url, workspace, campaignStore);
+    }
+    if (url.pathname === '/api/app-demo') {
+      return await handleAppDemo(request, response, url, workspace, campaignStore, OPENAI_API_KEY, profile);
     }
     if (/^\/api\/media(?:\/[^/]+)?$/.test(url.pathname)) {
       await handleMedia(request, response, url, workspace, campaignStore);

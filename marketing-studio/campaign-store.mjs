@@ -11,7 +11,7 @@ const paths = {
   contact: '/contact/'
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
-export const creditCosts = { post: 5, image: 5, reel: 15, videoClip: 65, campaign: campaignPeriods.month.credits };
+export const creditCosts = { post: 5, image: 5, reel: 15, appDemo: 15, videoClip: 65, campaign: campaignPeriods.month.credits };
 export const creditPlans = { starter: 500, growth: 1250, studio: 3000 };
 export const creditPack = 100;
 const maxMediaAssets = 100;
@@ -820,6 +820,17 @@ export async function createCampaignStore(connectionString) {
     },
     async addMedia(workspace, id, item) {
       return await lockedMedia(workspace, client => insertMedia(client, workspace, id, item));
+    },
+    async saveAppDemo(workspace, reservation, id, item) {
+      return lockedMedia(workspace, async client => {
+        await expireCreditHolds(client, workspace);
+        const { rowCount } = await client.query(
+          'SELECT 1 FROM socialforge_credit_reservations WHERE workspace = $1 AND id = $2', [workspace, reservation]);
+        if (!rowCount) return null;
+        const saved = await insertMedia(client, workspace, id, item);
+        await settleCredits(client, workspace, reservation, saved ? creditCosts.appDemo : 0);
+        return saved;
+      });
     },
     async readImageJob(workspace, draftKey, id) {
       return await lockedMedia(workspace, async client => {

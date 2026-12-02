@@ -314,10 +314,8 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .create-channel-connect{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:38px;padding:6px 9px;flex:none;font-size:.8rem}
 @media(max-width:480px){.create-channel-options .create-channel-row label{gap:7px;padding-inline:8px}.create-channel-connect{min-height:44px}}
 
-.composer-ai{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}
-.composer-ai summary{cursor:pointer;font-weight:700;color:var(--accent)}
-.composer-ai label,.composer-ai textarea,.composer-ai button{margin-top:10px}
-.composer-ai .date:empty{display:none}
+.composer-suggestion{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#create-ai-generate{color:var(--accent)}
 
 .credit-link{font-weight:700;color:var(--accent);font-size:.875rem}
 .campaign-credit-option{display:flex;align-items:flex-start;gap:6px;font-size:.875rem;margin-top:10px}
@@ -631,3 +629,16 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .creative-recipe-card > img{aspect-ratio:16/10;object-fit:cover}
 #composer-media-preview{display:flex;flex-wrap:wrap;gap:8px;max-width:100%}
 #composer-media-preview img{max-width:min(132px,100%)}
+.app-demo-screens {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+}
+.app-demo-direction{border:0;padding:0;margin:0;min-width:0}
+.app-demo-direction legend{padding:0;margin-bottom:7px;font-size:14px;font-weight:700}
+.app-demo-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px}
+.app-demo-presets label{display:flex;align-items:center;gap:7px;padding:8px;border:1px solid var(--line);border-radius:8px;font-weight:600}
+.app-demo-presets label:has(:checked){border-color:var(--accent)}
+.app-demo-presets input{width:auto;margin:0;accent-color:var(--accent)}
+.app-demo-options summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:700}
+.app-demo-options .form-grid{margin-top:8px}
