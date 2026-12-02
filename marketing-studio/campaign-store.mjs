@@ -187,6 +187,7 @@ export async function createCampaignStore(connectionString) {
         claimed boolean NOT NULL DEFAULT false
       )
     `);
+    await client.query(`ALTER TABLE socialforge_instagram_states ADD COLUMN IF NOT EXISTS candidates jsonb`);
     await client.query(`
       CREATE TABLE IF NOT EXISTS socialforge_instagram_connections (
         workspace text PRIMARY KEY,
@@ -1082,7 +1083,7 @@ export async function createCampaignStore(connectionString) {
       await pool.query(`
         INSERT INTO socialforge_instagram_states (workspace, state_hash, expires_at)
         VALUES ($1, $2, now() + interval '10 minutes')
-        ON CONFLICT (workspace) DO UPDATE SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false
+        ON CONFLICT (workspace) DO UPDATE SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false, candidates = NULL
       `, [workspace, hash]);
     },
     async claimInstagramState(workspace, hash) {
@@ -1091,6 +1092,18 @@ export async function createCampaignStore(connectionString) {
         WHERE workspace = $1 AND state_hash = $2 AND expires_at > now() AND NOT claimed
       `, [workspace, hash]);
       return result.rowCount === 1;
+    },
+    async stageInstagramSelection(workspace, hash, candidates) {
+      const result = await pool.query(`UPDATE socialforge_instagram_states SET candidates = $3,
+        expires_at = now() + interval '10 minutes'
+        WHERE workspace = $1 AND state_hash = $2 AND claimed AND expires_at > now()`,
+        [workspace, hash, JSON.stringify(candidates)]);
+      return result.rowCount === 1;
+    },
+    async readInstagramSelection(workspace) {
+      const { rows: [pending] } = await pool.query(`SELECT state_hash, candidates FROM socialforge_instagram_states
+        WHERE workspace = $1 AND candidates IS NOT NULL AND claimed AND expires_at > now()`, [workspace]);
+      return pending;
     },
     async clearInstagramState(workspace, hash) {
       await pool.query('DELETE FROM socialforge_instagram_states WHERE workspace = $1 AND state_hash = $2', [workspace, hash]);

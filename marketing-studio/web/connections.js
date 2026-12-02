@@ -4,6 +4,7 @@ const disconnect = el('disconnect-instagram');
 const message = el('connection-message');
 const notices = {
   connected: 'Instagram is connected to this workspace.',
+  'choose-account': 'Choose which Instagram account to link to this workspace.',
   cancelled: 'Instagram authorization was cancelled.',
   failed: 'Instagram could not authorize this account. Check the Meta app and try again.',
   expired: 'That authorization request expired. Start the connection again.',
@@ -76,6 +77,41 @@ function renderConnection(provider, label, { configured, connection }, name, det
   connect.disabled = !configured;
 }
 
+const instagramSelection = document.createElement('form');
+instagramSelection.className = 'draft-actions';
+instagramSelection.hidden = true;
+el('instagram-signin-hint').after(instagramSelection);
+
+function renderInstagramSelection(selection) {
+  instagramSelection.replaceChildren();
+  instagramSelection.hidden = !selection;
+  if (!selection) return;
+
+  const label = document.createElement('label');
+  label.textContent = 'Instagram account for this workspace';
+  const accounts = document.createElement('select');
+  accounts.required = true;
+  accounts.append(new Option('Choose an account', ''), ...selection.accounts.map(account =>
+    new Option('@' + account.username, account.id)));
+  label.append(accounts);
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.className = 'primary';
+  submit.textContent = 'Link Instagram account';
+  instagramSelection.append(label, submit);
+  instagramSelection.onsubmit = async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await request('/api/instagram/confirm', 'POST', { selectionId: selection.id, accountId: accounts.value });
+      location.assign('/connections?instagram=connected');
+    } catch (error) {
+      message.textContent = error.message;
+      submit.disabled = false;
+    }
+  };
+}
+
 function render() {
   const { connection, profile } = current;
   const expiry = connection?.expiresAt
@@ -89,6 +125,7 @@ function render() {
   else placement.before(hint);
   connect.setAttribute('aria-describedby', hint.hidden ? 'connection-state' : hint.id);
   disconnect.disabled = false;
+  renderInstagramSelection(current.selection);
 }
 
 connect.addEventListener('click', async () => {

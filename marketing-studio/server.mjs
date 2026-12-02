@@ -186,7 +186,7 @@ createServer(async (request, response) => {
       await facebook(request, response, url, workspace);
       return;
     }
-    if (['/api/instagram', '/api/instagram/start', '/api/instagram/callback', instagramPublishPath].includes(url.pathname)) {
+    if (['/api/instagram', '/api/instagram/start', '/api/instagram/callback', '/api/instagram/confirm', instagramPublishPath].includes(url.pathname)) {
       await instagram(request, response, url, workspace, profile);
       return;
     }

@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
-import { respond } from './campaign-store.mjs';
+import { readJson, respond } from './campaign-store.mjs';
 import { createInstagramPublishing, instagramMediaPath, instagramPublishPath } from './instagram-publishing.mjs';
 
 const callbackPath = '/api/instagram/callback';
@@ -82,7 +82,7 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
     const headers = { Authorization: 'Bearer ' + token.access_token };
     const [business, accounts] = await Promise.all([
       metaJson(graph + 'me?fields=client_business_id', { headers }, 'business lookup'),
-      metaJson(graph + 'me/assigned_instagram_accounts?fields=id,username&limit=2', { headers }, 'assigned Instagram lookup')
+      metaJson(graph + 'me/assigned_instagram_accounts?fields=id,username&limit=25', { headers }, 'assigned Instagram lookup')
     ]);
     const assigned = Array.isArray(accounts.data) ? accounts.data : [];
     let account = assigned[0];
@@ -101,6 +101,17 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
         console.warn('Instagram authorization could not resolve one account', {
           assignedCount: assigned.length, moreAssigned: Boolean(accounts.paging?.next), publishingTargetCount: targets.length
         });
+        if (grant?.is_valid === true && grant.app_id === metaAppId &&
+            Array.isArray(grant.scopes) && grant.scopes.includes('instagram_content_publish') &&
+            !publishing.length && assigned.length > 1 && !accounts.paging?.next &&
+            numericId(business.client_business_id) &&
+            assigned.every(item => numericId(item.id) && validHandle(item.username))) {
+          return {
+            choices: assigned, businessId: String(business.client_business_id), accessToken: token.access_token,
+            expiresAt: Number.isFinite(token.expires_in) && token.expires_in > 0
+              ? new Date(Date.now() + token.expires_in * 1000) : null
+          };
+        }
         return { selectionRequired: true };
       }
       const [target] = targets;
@@ -155,7 +166,11 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
         expiresAt: account.expires_at,
         expired: Boolean(account.expires_at && account.expires_at <= new Date())
       } : null;
-      return respond(response, 200, { configured: configured && origin === callback.origin, facebookLogin: unified, connection });
+      const pending = configured && origin === callback.origin ? await store.readInstagramSelection(workspace) : null;
+      const selection = pending ? {
+        id: pending.state_hash, accounts: pending.candidates.map(({ userId, username }) => ({ id: userId, username }))
+      } : null;
+      return respond(response, 200, { configured: configured && origin === callback.origin, facebookLogin: unified, connection, selection });
     }
 
     if (pathname === callbackPath && request.method === 'GET') {
@@ -172,6 +187,14 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
 
       try {
         const account = unified ? await exchangeUnified(code) : await exchangeLegacy(code);
+        if (account.choices) {
+          const candidates = account.choices.map(choice => ({
+            userId: String(choice.id), username: choice.username, businessId: account.businessId,
+            expiresAt: account.expiresAt, credential: encrypt(account.accessToken, workspace, choice.id).toString('base64')
+          }));
+          const staged = await store.stageInstagramSelection(workspace, hash, candidates);
+          return redirectToConnections(response, staged ? 'choose-account' : 'expired');
+        }
         if (account.selectionRequired) {
           await store.clearInstagramState(workspace, hash);
           return redirectToConnections(response, 'select-one');
@@ -190,6 +213,26 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
 
     if (request.headers.origin !== origin) {
       return respond(response, 403, { error: 'Open SocialForge to change a connection.' });
+    }
+    if (pathname === '/api/instagram/confirm' && request.method === 'POST') {
+      if (!configured || origin !== callback.origin) return respond(response, 403, { error: 'Open SocialForge to connect Instagram.' });
+      let choice;
+      try { choice = await readJson(request); }
+      catch { return respond(response, 400, { error: 'Invalid Instagram account selection.' }); }
+      const pending = await store.readInstagramSelection(workspace);
+      if (!pending || choice?.selectionId !== pending.state_hash) {
+        return respond(response, 409, { error: 'This account selection expired. Reconnect Instagram to try again.' });
+      }
+      const candidate = pending.candidates.find(account => account.userId === choice.accountId);
+      if (!candidate) return respond(response, 400, { error: 'Select an Instagram account returned by Meta.' });
+      if (candidate.expiresAt && Date.parse(candidate.expiresAt) <= Date.now()) {
+        return respond(response, 409, { error: 'Instagram authorization expired. Reconnect to try again.' });
+      }
+      const saved = await store.connectInstagram(workspace, pending.state_hash, {
+        ...candidate, encrypted: Buffer.from(candidate.credential, 'base64')
+      });
+      return saved ? respond(response, 200, { connected: true })
+        : respond(response, 409, { error: 'This account selection expired. Reconnect Instagram to try again.' });
     }
     if (pathname === '/api/instagram' && request.method === 'DELETE') {
       await store?.disconnectInstagram(workspace);
