@@ -180,5 +180,30 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
       : null;
     return respond(response, 200, { post, story:companion, hasStory:Boolean(storyKey) });
   }
-  return { publish, serveMedia };
+  async function publishScheduled(workspace, id, profile) {
+    if (!mediaKey) return 'permission';
+    const { campaign } = await store.readCampaign(workspace);
+    const index = campaign?.drafts?.findIndex(draft => draft[8] === id);
+    const draft = campaign?.drafts?.[index];
+    const date = Date.parse(campaign?.planDates?.[index]);
+    const scheduled = campaign?.creatorSchedule?.[id];
+    if (!draft || !scheduled || scheduled.at !== campaign.planDates?.[index] || !campaign.scheduled.includes(index) ||
+        campaign.immediate?.[index] || !Number.isFinite(date) || date > Date.now() ||
+        !destinationsFor(campaign, draft, index).includes('instagram')) return 'skipped';
+    const attachment = campaign.media?.[index];
+    const video = draft[6] === 'reel';
+    if (attachment?.format !== (video ? 'reel' : 'photo') || !attachment.approved) return 'media-error';
+    const edit = campaign.edits?.[index];
+    const caption = instagramCaption(edit?.[1] ?? draft[3], edit?.[0] ?? draft[2], profile);
+    if (Array.from(caption).length > 2200) return 'failed';
+    const account = await store.instagramPublishingAccount(workspace);
+    if (!account || account.user_id !== scheduled.account) return 'permission';
+    let token;
+    try { token = accountToken(account, workspace); }
+    catch { return 'permission'; }
+    return publishPart(workspace, account, graphFor(account), token, {
+      key: keyFor(draft), caption, video, ids: attachment.ids
+    });
+  }
+  return { publish, serveMedia, publishScheduled };
 }

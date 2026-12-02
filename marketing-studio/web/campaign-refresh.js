@@ -72,6 +72,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   });
 
   result.scheduled = [...scheduled];
+  if (previous.creatorSchedule) result.creatorSchedule = { ...previous.creatorSchedule };
   result.source = { ...next.source, links };
   return result;
 }

@@ -25,8 +25,8 @@ const slideIdeas = [
   'Finish with an uncluttered visual that can accompany the call to action.'
 ];
 
-function promptFor({ brief, title, copy, details, profile, count, index, direction, alternate, channel = 'instagram' }) {
-  const brand = profile ? [profile.name, profile.offer, profile.audience, profile.voice].filter(Boolean).join(' | ')
+function promptFor({ brief, title, copy, details, profile, count, index, direction, alternate, variants, channel = 'instagram' }) {
+  const brand = profile ? [profile.name, profile.website, profile.offer, profile.audience, profile.voice].filter(Boolean).join(' | ')
     : 'Embellished Studios, a tattoo and piercing studio in St. George, Utah.';
   return [
     'Create one original portrait-oriented marketing image for the ' + channel + ' draft.',
@@ -41,7 +41,8 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
     'When consistent with the brief, compose this image as ' + direction + '.',
     alternate ? 'This is a regeneration. Keep the message and brand voice, but treat the storyboard’s visual layout as inspiration and make a distinctly different image. Change the subject framing, composition, and visual treatment. New art direction: ' + alternate : '',
     'Creative brief: ' + (brief || 'Create an editorial illustration that supports the caption.'),
-    count > 1 ? 'This is slide ' + (index + 1) + ' of ' + count +
+    variants ? 'Create a standalone concept, not a carousel slide. Use this distinct art direction while respecting the brief and reference: ' + alternateConcepts[index] : '',
+    count > 1 && !variants ? 'This is slide ' + (index + 1) + ' of ' + count +
       ' in a set. Use a consistent editorial illustration style, charcoal ink, warm cream, and restrained emerald accents unless the brief specifies another palette. ' +
       slideIdeas[index] + ' Return a single standalone slide, never a grid of slides.' : ''
   ].filter(Boolean).join('\n');
@@ -125,10 +126,13 @@ async function runJob(store, apiKey, workspace, draftKey, job, input) {
       const conceptIndex = Math.max(0, history.count - 1) % alternateConcepts.length;
       const prompt = alternate => promptFor({ ...input, count: job.total, index, direction: directions[directionIndex], alternate });
       const name = 'AI · ' + input.title.slice(0, 70) + (history.count ? ' · Variation ' + history.count : '') +
-        (job.total > 1 ? ' · Slide ' + (index + 1) : '') + '.jpg';
+        (job.total > 1 ? (input.variants ? ' · Concept ' : ' · Slide ') + (index + 1) : '') + '.jpg';
       const save = async instruction => {
         if (!await store.touchImageJob(workspace, job.id)) return 'unavailable';
-        const bytes = await generateImage(apiKey, workspace, input.reference ? 'Use the attached image for visual inspiration. Create a new image using this brief.\n' + instruction : instruction, input.reference);
+        const referenceDirection = input.variants
+          ? 'Use the attached brand reference. Preserve recognizable colors, product details, and visible design. Avoid inventing product UI, claims, or branding.\n'
+          : 'Use the attached image for visual inspiration. Create a new image using this brief.\n';
+        const bytes = await generateImage(apiKey, workspace, input.reference ? referenceDirection + instruction : instruction, input.reference);
         const sample = await imageSample(bytes);
         if (samples.some(previous => visuallySimilar(sample, previous))) return 'duplicate';
         const result = await store.saveGeneratedImage(workspace, job.id, randomUUID(), { name, type: 'image/jpeg', bytes });
@@ -232,7 +236,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
+    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, variants: input.variants === true, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }

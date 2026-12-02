@@ -73,6 +73,37 @@ if (campaignStore) {
   setInterval(draftDueAutoPostingWeeks, 60_000).unref();
 }
 
+if (instagram.configured) {
+  let publishing = false;
+  const retryAfter = new Map();
+  const publishDueContent = async () => {
+    if (publishing) return;
+    publishing = true;
+    try {
+      const due = await campaignStore.dueCreatorPosts();
+      const now = Date.now();
+      for (const [id, expires] of retryAfter) if (expires <= now) retryAfter.delete(id);
+      const ready = due.filter(({ id }) => !retryAfter.has(id)).slice(0, 8);
+      await Promise.allSettled(ready.map(async ({ workspace, id }) => {
+        retryAfter.set(id, now + 15 * 60_000);
+        try {
+          const outcome = await instagram.publishScheduled(workspace, id, await accounts.readProfile(workspace));
+          if (outcome === 'published' || outcome === 'skipped') retryAfter.delete(id);
+          if (outcome === 'processing') retryAfter.set(id, now + 30_000);
+        } catch (error) {
+          console.warn('Scheduled Instagram post failed:', error.code ?? error.name);
+        }
+      }));
+    } catch (error) {
+      console.warn('Scheduled Instagram scan failed:', error.code ?? error.name);
+    } finally {
+      publishing = false;
+    }
+  };
+  void publishDueContent();
+  setInterval(publishDueContent, 30_000).unref();
+}
+
 createServer(async (request, response) => {
   try {
     const forwardedProtocol = request.headers['x-forwarded-proto']?.split(',')[0].trim();

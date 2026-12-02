@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=template-category-jobs">
-<script type="module" src="app.js?v=template-category-jobs"></script>
+<link rel="stylesheet" href="styles.css?v=creation-studio">
+<script type="module" src="app.js?v=creation-studio"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -26,6 +26,7 @@
     <button data-view="overview" class="active"><span data-icon="grid"></span><span>Overview</span></button>
     <button data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></button>
     <button data-view="library"><span data-icon="layers"></span><span>Library</span></button>
+    <button type="button" id="open-asset-page"><span data-icon="image"></span><span>Media Library</span></button>
     <button type="button" id="workspace-more" disabled aria-expanded="false" aria-controls="workspace-links"><span class="avatar mobile-avatar" aria-hidden="true">ES</span><span>Account</span></button>
   </nav>
   <div class="workspace-links account-menu" id="workspace-links" hidden>
@@ -50,6 +51,52 @@
   </a>
   <a class="secondary auto-overview-link" href="/auto-posting">Auto Posting</a><span class="demo" id="storage-status" role="status"><i></i> Checking storage</span></div></header>
 <main>
+<section id="asset-page" class="asset-page" hidden aria-labelledby="asset-title">
+  <button id="asset-back" class="secondary" type="button">← Back</button>
+  <header class="creation-heading"><h1 id="asset-title" tabindex="-1">Media Library</h1></header>
+  <div class="asset-toolbar">
+    <label>Media type<select id="asset-filter"><option value="all">All assets</option><option value="image/jpeg">Images</option><option value="video/mp4">Videos</option></select></label>
+    <label>Upload JPEG or MP4<input id="asset-upload" type="file" accept="image/jpeg,video/mp4" multiple></label>
+  </div>
+  <p id="asset-status" class="account-status" role="status"></p>
+  <div id="asset-grid" class="creation-results"></div>
+</section>
+<section id="creation-page" class="creation-page" hidden aria-labelledby="creation-title">
+  <button id="creation-back" class="secondary" type="button">← Back</button>
+  <header class="creation-heading"><p id="creation-step" class="date"></p><h1 id="creation-title" tabindex="-1">Create content</h1></header>
+  <div id="creation-types" class="creation-types">
+    <button class="creation-type" type="button" data-creation-type="image"><img src="/idea-previews/project-reveal.jpg" alt=""><span><strong>Image</strong><span>Generate four visual concepts to choose from.</span></span></button>
+    <button class="creation-type" type="button" data-creation-type="video"><img src="/idea-previews/process.jpg" alt=""><span><strong>Video</strong><span>Turn real photos and clips into a narrated short video.</span></span></button>
+  </div>
+  <form id="creation-socials" class="form-stack" hidden>
+    <fieldset class="creation-fieldset"><legend>Destinations</legend><div id="creation-destinations" class="creation-destinations"></div></fieldset>
+    <p id="creation-connections" class="date" role="status"></p>
+    <button class="primary" type="submit" disabled>Continue</button>
+  </form>
+  <form id="creation-prompt" class="form-stack creation-panel" hidden>
+    <p id="creation-brand" class="date"></p>
+    <fieldset class="creation-fieldset"><legend>Creative style</legend><div id="creation-styles" class="creation-styles"></div></fieldset>
+    <label>Creative brief <span class="date">Optional</span><textarea name="brief" rows="4" maxlength="600" placeholder="Describe what to feature, who it’s for, and what the viewer should do."></textarea></label>
+    <label>Direction<select name="tone"><option value="">Use the brand voice</option><option value="Keep it conversational and approachable.">Conversational</option><option value="Use measured, reassuring language.">Calm and confident</option><option value="Use a direct hook and energetic delivery.">Bold and energetic</option></select></label>
+    <p id="creation-direction" class="date"></p>
+    <div id="creation-sources"></div>
+    <label>Upload a brand reference<input id="creation-upload" type="file" accept="image/jpeg,video/mp4"><small class="date">Use a product photo, screenshot, or clip from your website or social feed. Uploads stay in the Media Library.</small></label>
+    <button class="primary" type="submit" id="creation-generate">Generate</button>
+    <progress id="creation-progress" aria-label="Generating content" hidden></progress>
+  </form>
+  <form id="creation-review" class="form-stack" hidden>
+    <fieldset class="creation-fieldset"><legend>Choose an asset</legend><div id="creation-results" class="creation-results"></div></fieldset>
+    <p id="creation-saved" class="date"></p>
+    <label>Title<input name="title" maxlength="150" required></label>
+    <label>Caption<textarea name="caption" rows="4" maxlength="1500" required></textarea></label>
+    <div class="draft-actions"><button type="button" class="secondary" id="creation-suggest"><span data-icon="wand"></span> Suggested caption · 5 credits</button></div>
+    <label>Publishing<select name="timing"><option value="draft">Save as draft</option><option value="now">Post to Instagram now</option><option value="scheduled">Schedule</option></select></label>
+    <label id="creation-date" hidden>Date and time<input type="datetime-local" name="when"></label>
+    <p id="creation-publish-note" class="date"></p>
+    <button type="submit" class="primary" id="creation-finish">Save draft</button>
+  </form>
+  <p id="creation-status" role="status" class="account-status"></p>
+</section>
 <section class="intro" id="intro">
   <div><div class="eyebrow"><span></span> CAMPAIGN STUDIO</div><h1>Your month, <em>made.</em></h1><p>Plan a week or a month of content for your business.</p></div>
 </section>
@@ -281,42 +328,6 @@
     <label>Upload JPEG images or MP4 videos<input type="file" name="files" accept="image/jpeg,video/mp4" multiple required></label>
     <button class="secondary" type="submit">Upload files</button>
   </form>
-  <details id="app-demo" class="attachments" hidden>
-    <summary>App demo</summary>
-    <p class="date">Turn real product screens into a vertical video with an AI voiceover and captions. Use screenshots or screen recordings with sample data.</p>
-    <form id="app-demo-form" class="form-stack">
-      <fieldset class="app-demo-direction">
-        <legend>Video style</legend>
-        <div class="app-demo-presets">
-          <label><input type="radio" name="preset" value="walkthrough" checked><span>App walkthrough</span></label>
-          <label><input type="radio" name="preset" value="spotlight"><span>Feature spotlight</span></label>
-          <label><input type="radio" name="preset" value="problem"><span>Problem and solution</span></label>
-          <label><input type="radio" name="preset" value="tutorial"><span>Quick tutorial</span></label>
-        </div>
-        <p class="date" id="app-demo-direction"></p>
-      </fieldset>
-      <label>Short brief<textarea name="brief" rows="3" maxlength="600" placeholder="Show how Maia drafts a reply while a tattoo artist is with a client." required></textarea></label>
-      <details class="app-demo-options">
-        <summary>Fine-tune the direction</summary>
-        <div class="form-grid">
-          <label>Opening hook<select name="hook"><option value="">Use the style’s default</option><option value="Open with a question the viewer recognizes.">Question</option><option value="Start with the viewer’s specific frustration.">Problem callout</option><option value="Lead with the clearest benefit shown on screen.">Lead with the benefit</option></select></label>
-          <label>Tone<select name="tone"><option value="">Use the brand voice</option><option value="Use a calm, reassuring tone.">Calm</option><option value="Use a conversational, approachable tone.">Conversational</option><option value="Use energetic, concise language.">Energetic</option></select></label>
-        </div>
-      </details>
-      <fieldset class="app-demo-screens">
-        <legend>Screens in playback order</legend>
-        <label>Screen 1<select name="screen1" required></select></label>
-        <label>What screen 1 shows<input name="description1" maxlength="140" placeholder="Maia inbox with a new booking inquiry" required></label>
-        <label>Screen 2 <span class="date">Optional</span><select name="screen2"></select></label>
-        <label>What screen 2 shows<input name="description2" maxlength="140" disabled></label>
-        <label>Screen 3 <span class="date">Optional</span><select name="screen3"></select></label>
-        <label>What screen 3 shows<input name="description3" maxlength="140" disabled></label>
-      </fieldset>
-      <button type="submit" class="primary" disabled>Create App demo · 15 credits</button>
-      <progress id="app-demo-progress" aria-label="Creating App demo" hidden></progress>
-      <p class="account-status" id="app-demo-status" role="status"></p>
-    </form>
-  </details>
   <section id="image-generator" class="attachments" hidden>
     <h3 id="image-generator-heading">Generate media</h3>
     <p class="date" id="image-generator-help">SocialForge uses your draft and business profile. Review the images before attaching them.</p>

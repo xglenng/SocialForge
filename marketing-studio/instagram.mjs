@@ -112,7 +112,7 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
     }
   });
 
-  return async function instagram(request, response, url, workspace, profile) {
+  async function instagram(request, response, url, workspace, profile) {
     const { pathname, origin, searchParams } = url;
     if (pathname.startsWith(instagramMediaPath)) return publishing.serveMedia(request, response, url);
     if (pathname === instagramPublishPath) return publishing.publish(request, response, url, workspace, profile);
@@ -179,5 +179,6 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
         : { scope: 'instagram_business_basic,instagram_business_content_publish', enable_fb_login: 'false', force_reauth: 'true' })
     });
     return respond(response, 200, { authorize: authorize.href });
-  };
+  }
+  return Object.assign(instagram, { publishScheduled: publishing.publishScheduled, configured });
 }
