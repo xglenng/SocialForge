@@ -14,6 +14,8 @@ const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', '
 export const creditCosts = { post: 5, image: 5, reel: 15, videoClip: 65, campaign: campaignPeriods.month.credits };
 export const creditPlans = { starter: 500, growth: 1250, studio: 3000 };
 export const creditPack = 100;
+const maxMediaAssets = 100;
+const maxMediaBytes = 512 * 1024 * 1024;
 const currentMonth = "date_trunc('month', now() AT TIME ZONE 'America/Denver')::date";
 const jobIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const empty = { version: 0, campaign: null };
@@ -412,7 +414,7 @@ export async function createCampaignStore(connectionString) {
 
   async function insertMedia(client, workspace, id, item) {
     const usage = await mediaUsage(client, workspace);
-    if (usage.count >= 30 || usage.size + item.bytes.length > 96 * 1024 * 1024) return null;
+    if (usage.count >= maxMediaAssets || usage.size + item.bytes.length > maxMediaBytes) return null;
     const { rows } = await client.query(`INSERT INTO socialforge_media (workspace, id, name, type, bytes, size)
       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, type, size`, [workspace, id, item.name, item.type, item.bytes, item.bytes.length]);
     return rows[0];
@@ -620,7 +622,7 @@ export async function createCampaignStore(connectionString) {
         const active = await client.query("SELECT 1 FROM socialforge_recipe_jobs WHERE workspace=$1 AND status='running' LIMIT 1",[workspace]);
         if (active.rowCount) return {error:'A recipe is already generating. Reopen it to check progress.'};
         const usage = await mediaUsage(client,workspace);
-        if (usage.count + outputCount > 30 || usage.size >= 96 * 1024 * 1024) return {error:'Make room in the Media Library for the recipe’s outputs.'};
+        if (usage.count + outputCount > maxMediaAssets || usage.size >= maxMediaBytes) return {error:'Make room in the Media Library for the recipe’s outputs.'};
         if (!await reserveCredits(client,workspace,id,cost,'24 hours')) return {error:'You need ' + cost + ' credits to generate this recipe.'};
         await client.query('INSERT INTO socialforge_recipe_jobs (id,workspace,recipe,cost) VALUES ($1,$2,$3,$4)',[id,workspace,recipe,cost]);
         return {started:true};
@@ -636,7 +638,7 @@ export async function createCampaignStore(connectionString) {
         const outputs = [];
         if (!error) {
           const usage = await mediaUsage(client,workspace);
-          if (usage.count + items.length > 30 || usage.size + items.reduce((n,item)=>n+item.bytes.length,0) > 96 * 1024 * 1024) {
+          if (usage.count + items.length > maxMediaAssets || usage.size + items.reduce((n,item)=>n+item.bytes.length,0) > maxMediaBytes) {
             return false;
           } else {
             for (const item of items) outputs.push(await insertMedia(client,workspace,randomUUID(),item));
@@ -806,7 +808,7 @@ export async function createCampaignStore(connectionString) {
     sessionKey,
     async hasMediaRoom(workspace) {
       const usage = await mediaUsage(pool,workspace);
-      return usage.count < 30 && usage.size < 96 * 1024 * 1024;
+      return usage.count < maxMediaAssets && usage.size < maxMediaBytes;
     },
     async listMedia(workspace) {
       const result = await pool.query('SELECT id, name, type, size FROM socialforge_media WHERE workspace = $1 ORDER BY created_at DESC', [workspace]);
@@ -848,7 +850,7 @@ export async function createCampaignStore(connectionString) {
           return existingDraft === draftKey ? { job, started: false } : { blocked: true };
         }
         const usage = await mediaUsage(client, workspace);
-        if (usage.count + count > 30 || usage.size >= 96 * 1024 * 1024) return { job: null };
+        if (usage.count + count > maxMediaAssets || usage.size >= maxMediaBytes) return { job: null };
         if (!await reserveCredits(client, workspace, id, count * creditCosts.image, null)) return { quotaReached: true };
         const created = await client.query(`INSERT INTO socialforge_image_jobs (workspace, draft_key, id, total)
           VALUES ($1, $2, $3, $4) RETURNING ${imageJobFields}`, [workspace, draftKey, id, count]);
