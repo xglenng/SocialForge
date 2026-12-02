@@ -1899,7 +1899,8 @@ for (const container of [el('creative-dashboard'), el('creative-library-list'), 
     const recipe = recipes.find(item => item.id === button?.dataset.creativeRecipe);
     if (!recipe || recipeDialog.open) return;
     const idea = dashboardIdeas[button.dataset.recipeIdea];
-    activeRecipe = {recipe,idea,outputs:[]};
+    const jobKey = JSON.stringify(['creative-template-job', workspace, recipe.id, idea?.title]);
+    activeRecipe = {recipe, idea, jobKey, requestId: sessionStorage.getItem(jobKey), outputs:[]};
     el('creative-recipe-title').textContent = idea?.title || recipe.name;
     recipeForm.reset();
     el('creative-recipe-captions').value = '';
@@ -1913,15 +1914,25 @@ for (const container of [el('creative-dashboard'), el('creative-library-list'), 
     el('creative-recipe-results').replaceChildren();
     el('creative-recipe-caption-options').hidden = true;
     recipeDialog.showModal();
-    void refreshRecipe(activeRecipe);
+    recipeForm.querySelector('button').disabled = false;
+    if (activeRecipe.requestId) void refreshRecipe(activeRecipe);
   });
 }
 
 function recipePath(state, action = '') {
-  return '/api/creative-recipes?recipe=' + encodeURIComponent(state.recipe.id) + (action ? '&action=' + action : '');
+  const query = new URLSearchParams({ recipe: state.recipe.id });
+  if (action) query.set('action', action);
+  if (state.requestId) query.set('requestId', state.requestId);
+  return '/api/creative-recipes?' + query;
 }
 async function refreshRecipe(state) {
   clearTimeout(state.timer);
+  if (!state.requestId) {
+    el('creative-recipe-status').textContent = state.error || '';
+    el('creative-recipe-progress').hidden = true;
+    recipeForm.querySelector('button').disabled = false;
+    return;
+  }
   try {
     const {job,warning} = await mediaRequest(recipePath(state));
     if (activeRecipe !== state) return;
@@ -1958,11 +1969,14 @@ recipeForm.addEventListener('submit',async event => {
   el('creative-recipe-progress').hidden = false;
   el('creative-recipe-status').textContent = 'Starting generation…';
   try {
+    const requestId = crypto.randomUUID();
     const options = await generationRequest(el('creative-recipe-reference'),{
-      requestId:crypto.randomUUID(),prompt:recipeForm.elements.prompt.value.trim(),quotedCost:state.recipe.cost
+      requestId,prompt:recipeForm.elements.prompt.value.trim(),quotedCost:state.recipe.cost
     });
     if (activeRecipe !== state) return;
     await mediaRequest(recipePath(state),{method:'POST',...options});
+    state.requestId = requestId;
+    sessionStorage.setItem(state.jobKey, requestId);
   } catch (error) { state.error = error.message; }
   finally {
     state.busy = false;

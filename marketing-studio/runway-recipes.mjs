@@ -65,11 +65,13 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     return respond(response,200,{enabled:Boolean(key),recipes:recipes.map(item=>({...item,uses:trends[item.id] ?? 0}))});
   }
   if (!recipe) return respond(response,404,{error:'Choose a creative template.'});
+  const requestId = url.searchParams.get('requestId');
+  if (requestId !== null && !uuid.test(requestId)) return respond(response,400,{error:'Invalid generation request.'});
   if (request.method === 'POST' && request.headers.origin !== url.origin) return respond(response,403,{error:'Open SocialForge to run a recipe.'});
   if (request.method !== 'GET' && request.method !== 'POST') return respond(response,405,{error:'Method not allowed.'});
   try {
     if (request.method === 'GET') {
-      const job = await store.recipeJob(workspace,null,recipe.id);
+      const job = await store.recipeJob(workspace,requestId,recipe.id);
       let warning;
       if (job?.status === 'running') {
         try { warning = await checkRecipe(store,key,workspace,recipe,job); }
@@ -83,7 +85,7 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     catch { return respond(response,400,{error:'Could not read the recipe brief or reference.'}); }
     if (url.searchParams.get('action') === 'caption') {
       if (!recipe.duration || !uuid.test(input?.mediaId ?? '')) return respond(response,400,{error:'Choose a generated recipe video.'});
-      const job = await store.recipeJob(workspace,null,recipe.id);
+      const job = await store.recipeJob(workspace,requestId,recipe.id);
       if (!job?.outputs.some(item=>item.id===input.mediaId)) return respond(response,404,{error:'Recipe video not found.'});
       const file = await store.readMedia(workspace,input.mediaId);
       if (!file) return respond(response,404,{error:'Recipe video not found.'});
