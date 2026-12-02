@@ -316,7 +316,7 @@ let dashboardIdeas = [];
 const carouselTemplatePhotos = {
   tips: [['team', 'Two team members in a woodworking studio'], ['process', 'A florist trimming greenery']],
   local: [['market', 'An outdoor neighborhood market with lights'], ['team', 'Two team members in a woodworking studio']],
-  comparisons: [['before-after', 'The same living room before and after tidying'], ['opening', 'An available chair in a salon']]
+  comparisons: [['opening', 'An available chair in a salon'], ['before-after', 'The same living room before and after tidying']]
 };
 
 function templatePhoto(idea) {
