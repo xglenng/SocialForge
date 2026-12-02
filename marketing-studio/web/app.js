@@ -2941,6 +2941,20 @@ const creationTuning = [
   { label:'Palette', type:'image', options:['Brand colors', 'Warm neutrals', 'Cool tones', 'Black and white'] },
   { label:'Text on image', type:'image', options:['No text', 'One short headline', 'Small product label'] }
 ];
+const creationPresetOptions = {
+  image: [
+    ['Offer spotlight', 'Natural photography', 'Even studio light', 'Brand colors', 'No text'],
+    ['Day in the life', 'Conversational', 'Natural photography', 'Soft daylight', 'No text'],
+    ['Brand story', 'Editorial illustration', 'Dramatic contrast', 'Brand colors'],
+    ['Educational post', 'How it works', 'Graphic collage', 'One short headline']
+  ],
+  video: [
+    ['Problem to solution', 'Conversational', 'Name the frustration', 'Steady explanation'],
+    ['Product launch', 'Lead with the benefit', 'Bold and energetic', 'Short, punchy lines'],
+    ['Educational post', 'How it works', 'Direct question', 'Steady explanation'],
+    ['Brand story', 'Day in the life', 'Conversational', 'Relatable moment', 'Build to a payoff']
+  ]
+};
 const creationPage = el('creation-page');
 const creationSocials = el('creation-socials');
 const creationPrompt = el('creation-prompt');
@@ -3086,6 +3100,8 @@ creationSocials.addEventListener('submit', async event => {
   showCreationStep(2);
   if (session.sourcesType === session.type) return;
   const isVideo = session.type === 'video';
+  const usesMaiaScreens = isVideo && workspace === 'maia';
+  const mediaPanel = el('creation-media');
   const styles = el('creation-styles');
   styles.innerHTML = creationStyles[session.type].map(([label], index) =>
     '<label><input type="radio" name="style" value="' + index + '"' + (index === 0 ? ' checked' : '') + '> ' + label + '</label>').join('');
@@ -3099,7 +3115,9 @@ creationSocials.addEventListener('submit', async event => {
   el('creation-cost-help').textContent = isVideo
     ? '15 credits for one narrated video, charged when it’s saved to the Media Library.'
     : '5 credits per image saved. Four finished images use 20 credits.';
-  el('creation-media-title').textContent = isVideo ? 'What viewers will see' : 'Brand reference';
+  mediaPanel.open = isVideo && !usesMaiaScreens;
+  el('creation-media-title').textContent = usesMaiaScreens ? 'Video media · Maia screens selected'
+    : isVideo ? 'Add video media' : 'Add a brand reference (optional)';
   el('creation-media-help').textContent = isVideo
     ? 'Choose one to three photos, screenshots, or clips in playback order. Describe each so the narration matches what viewers see.'
     : 'Optional. Use a product photo, screenshot, or clip from your website or social feed to guide the look.';
@@ -3108,13 +3126,13 @@ creationSocials.addEventListener('submit', async event => {
     .map(group => '<fieldset class="creation-fieldset"><legend>' + safe(group.label) + '</legend><div class="creation-styles">' +
       group.options.map(option => '<label><input type="checkbox" data-tuning-group="' + safe(group.label) + '" value="' +
         safe(option) + '"> ' + safe(option) + '</label>').join('') + '</div></fieldset>').join('');
-  updateCreationDirection();
+  applyCreationPreset();
   button.disabled = true;
   upload.disabled = true;
   try {
     const { items } = await mediaRequest('/api/media');
     if (creation !== session || session.step !== 2) return;
-    const references = isVideo && workspace === 'maia'
+    const references = usesMaiaScreens
       ? [...maiaIdeaPreviews.map(([id, name]) => ({ id, name })), ...items] : items;
     const count = isVideo ? 3 : 1;
     for (let index = 0; index < count; index++) {
@@ -3141,6 +3159,13 @@ creationSocials.addEventListener('submit', async event => {
           input.required = Boolean(select.value);
           input.value = maiaDemoScreens.get(select.value) ?? '';
         });
+        if (usesMaiaScreens) {
+          select.value = ['maia-inquiry', 'maia-draft', 'maia-calendar'][index];
+          select.dispatchEvent(new Event('change'));
+          select.addEventListener('change', () => {
+            el('creation-media-title').textContent = 'Edit video media';
+          });
+        }
         sources.append(description);
       }
     }
@@ -3183,6 +3208,23 @@ el('creation-upload').addEventListener('change', async event => {
   }
 });
 
+function applyCreationPreset() {
+  const { brief, style } = creationPrompt.elements;
+  const index = Number(style.value);
+  const [, template] = creationStyles[creation.type][index];
+  if (!brief.value.trim() || brief.value === creation.presetBrief) brief.value = template;
+  creation.presetBrief = template;
+  const defaults = creationPresetOptions[creation.type][index];
+  for (const input of creationPrompt.querySelectorAll('[data-tuning-group]')) {
+    input.checked = defaults.includes(input.value);
+  }
+  updateCreationDirection();
+}
+
+creationPrompt.addEventListener('invalid', event => {
+  if (el('creation-media').contains(event.target)) el('creation-media').open = true;
+}, true);
+
 function updateCreationDirection() {
   const index = Number(creationPrompt.elements.style.value);
   const [, direction] = creationStyles[creation.type][index];
@@ -3192,6 +3234,10 @@ function updateCreationDirection() {
 }
 creationPrompt.addEventListener('change', event => {
   const choice = event.target;
+  if (choice.name === 'style') {
+    applyCreationPreset();
+    return;
+  }
   if (choice.checked && choice.dataset.tuningGroup) {
     for (const input of choice.closest('fieldset').querySelectorAll('input:checked')) {
       if (input !== choice) input.checked = false;

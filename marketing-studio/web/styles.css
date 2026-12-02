@@ -662,8 +662,8 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 :root :is(.primary,.create-post-action):hover {filter:brightness(.91)}
 :root :is(.generator,.creative,.account-page,.create-format,.gallery-art) {background:var(--soft);border-color:var(--line)}
 :root :is(.workspace,.demo,.secondary,.form-stack input,.form-stack textarea,.form-stack select,.row,.filters button) {border-color:var(--line)}
-:root :is(nav button,.generator p,.topbar #breadcrumb span,.form-status) {color:var(--muted)}
-:root nav button:is(:hover,.active) {color:var(--soft-text)}
+:root :is(nav button:not(.create-post-action),.generator p,.topbar #breadcrumb span,.form-status) {color:var(--muted)}
+:root nav button:not(.create-post-action):is(:hover,.active) {color:var(--soft-text)}
 :root :is(.generator-art,.generator-label span,.eyebrow>span:first-child) {display:none}
 :root :is(.stat-icon,.channel-icon,.badge,.day button,.template-photo) {background-color:var(--soft);color:var(--soft-text)}
 :root :is(.inspiration-intro,.campaign,.overview-panel,.content-panel,.blog-card) {border-color:var(--line)}
@@ -714,9 +714,8 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .creation-credit-cost {display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#ffffff28;font-variant-numeric:tabular-nums}
 .creation-credit-cost svg {width:16px;height:16px}
 .creation-tuning,.creation-media,.creation-direction-preview {padding:14px;border:1px solid var(--line);border-radius:10px}
-.creation-tuning summary {cursor:pointer;font-weight:700}
-#creation-tuning-options,.creation-media {display:grid;gap:12px}
-#creation-tuning-options {margin-top:14px}
+.creation-tuning summary,.creation-media summary {cursor:pointer;font-weight:700}
+#creation-tuning-options,.creation-media-fields {display:grid;gap:12px;margin-top:14px}
 #creation-tuning-options label {border-radius:999px;font-size:.85rem;cursor:pointer}
 .creation-direction-preview {background:var(--soft)}
 .creation-direction-preview p {margin-top:4px}

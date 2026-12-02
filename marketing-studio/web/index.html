@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=creation-studio">
-<script type="module" src="app.js?v=creation-studio"></script>
+<link rel="stylesheet" href="styles.css?v=creation-studio-contrast">
+<script type="module" src="app.js?v=creation-presets"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -82,12 +82,14 @@
       <div id="creation-tuning-options"></div>
     </details>
     <div class="creation-direction-preview"><strong>Creative direction</strong><p id="creation-direction" class="date"></p></div>
-    <fieldset class="creation-fieldset creation-media">
-      <legend id="creation-media-title">Source media</legend>
+    <details id="creation-media" class="creation-fieldset creation-media">
+      <summary id="creation-media-title">Source media</summary>
+      <div class="creation-media-fields">
       <p class="date" id="creation-media-help"></p>
       <div id="creation-sources"></div>
       <label><span id="creation-upload-label">Upload media</span><input id="creation-upload" type="file" accept="image/jpeg,video/mp4"><small class="date">JPEG or MP4. Uploads are saved to your Media Library.</small></label>
-    </fieldset>
+      </div>
+    </details>
     <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
     <p class="date" id="creation-cost-help"></p>
     <progress id="creation-progress" aria-label="Generating content" hidden></progress>
