@@ -687,8 +687,14 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .creation-panel {background:var(--surface);border:1px solid var(--line);padding:clamp(14px,3vw,28px);border-radius:14px}
 .creation-fieldset {min-width:0;border:0;padding:0;margin:0}
 .creation-fieldset legend {font-weight:700;margin-bottom:8px}
-.creation-styles,.creation-destinations {display:flex;flex-wrap:wrap;gap:8px}
+.creation-styles {display:flex;flex-wrap:wrap;gap:8px}
+.creation-destinations {display:grid;gap:8px;max-width:540px}
 .creation-styles label,.creation-destinations label,.creation-results label {display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.creation-destinations label {gap:12px;cursor:pointer}
+.creation-destinations .connection-icon svg {width:21px;height:21px}
+.creation-destinations .create-channel-text {flex:1;min-width:0}
+.creation-account {display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+.creation-account .connection-avatar {width:22px;height:22px;font-size:10px}
 .creation-styles label:has(:checked),.creation-destinations label:has(:checked),.creation-results label:has(:checked) {border-color:var(--accent)}
 .creation-page input[type=radio],.creation-page input[type=checkbox] {width:auto;margin:0;accent-color:var(--accent)}
 #creation-sources {display:grid;gap:10px}

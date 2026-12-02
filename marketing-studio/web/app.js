@@ -3000,9 +3000,37 @@ async function chooseCreationSocials() {
     check.name = 'destination';
     check.value = provider;
     check.checked = session.destinations.includes(provider);
-    label.append(check, channels[provider][0], Object.assign(document.createElement('small'), {
-      textContent: account ? (account.username ? '@' + account.username : account.name || 'Connected') : 'No account connected'
-    }));
+    const platform = document.createElement('span');
+    platform.className = 'connection-icon ' + provider;
+    platform.setAttribute('aria-hidden', 'true');
+    platform.innerHTML = icon(provider);
+    const name = document.createElement('strong');
+    name.textContent = channels[provider][0];
+    const identity = document.createElement('small');
+    identity.className = 'creation-account';
+    const handle = account?.username ? '@' + account.username.replace(/^@/, '') : account?.name;
+    if (account && handle) {
+      const avatar = document.createElement('span');
+      avatar.className = 'connection-avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      if (workspace === 'maia' && ['@get.maia', 'maia front desk'].includes(handle.toLowerCase())) {
+        const image = document.createElement('img');
+        image.src = '/maia-account-avatar.png';
+        image.alt = '';
+        avatar.append(image);
+      } else {
+        avatar.textContent = handle.replace(/^@/, '').split(/\s+/).slice(0, 2)
+          .map(word => Array.from(word)[0] ?? '').join('').toUpperCase();
+      }
+      identity.append(avatar);
+    }
+    const handleText = document.createElement('span');
+    handleText.textContent = handle || (account ? 'Connected' : 'No account connected');
+    identity.append(handleText);
+    const text = document.createElement('span');
+    text.className = 'create-channel-text';
+    text.append(name, identity);
+    label.append(platform, text, check);
     options.append(label);
   }
   next.disabled = !options.querySelector(':checked');
