@@ -3349,20 +3349,23 @@ function showCreationReview() {
 
 function updateCreationTiming() {
   if (creation?.step !== 3) return;
-  const { timing, when } = creationReview.elements;
   const instagram = creation.destinations.includes('instagram') && creation.instagramReady;
-  timing.querySelector('[value="now"]').disabled = !instagram;
-  if (!instagram && timing.value === 'now') timing.value = 'draft';
-  const scheduled = timing.value === 'scheduled';
-  el('creation-date').hidden = !scheduled;
-  when.required = scheduled;
-  el('creation-finish').textContent = { draft: 'Save draft', now: 'Post now', scheduled: 'Schedule post' }[timing.value];
-  const manual = creation.destinations.some(destination => destination !== 'instagram') || !instagram;
-  el('creation-publish-note').textContent = timing.value === 'draft' ? '' : manual
-    ? 'Destinations without direct publishing will be saved for manual posting.'
-    : scheduled ? 'Instagram will publish around the selected time.' : '';
+  el('creation-post-now').hidden = !instagram;
+  el('creation-post-now').disabled = !instagram || creation.working;
+  el('creation-review-destinations').textContent = 'Selected socials: ' +
+    creation.destinations.map(destination => channels[destination][0]).join(', ');
+  const manual = creation.destinations.some(destination => destination !== 'instagram');
+  el('creation-publish-note').textContent = instagram
+    ? (manual ? 'Instagram can publish directly. Other selected socials are saved for manual posting.' : 'Schedule a time or publish to your connected Instagram account now.')
+    : 'Schedule a calendar date for manual posting. Connect Instagram and select it to publish directly.';
+  el('creation-date').hidden = !creation.scheduleOpen;
+  el('creation-show-schedule').setAttribute('aria-expanded', String(Boolean(creation.scheduleOpen)));
 }
-creationReview.elements.timing.addEventListener('change', updateCreationTiming);
+el('creation-show-schedule').addEventListener('click', () => {
+  creation.scheduleOpen = !creation.scheduleOpen;
+  updateCreationTiming();
+  if (creation.scheduleOpen) creationReview.elements.when.focus();
+});
 
 el('creation-suggest').addEventListener('click', async () => {
   const session = creation;
@@ -3393,7 +3396,8 @@ creationReview.addEventListener('submit', async event => {
   event.preventDefault();
   const session = creation;
   if (session.working) return;
-  const { title, caption, asset, timing, when } = Object.fromEntries(new FormData(creationReview));
+  const { title, caption, asset, when } = Object.fromEntries(new FormData(creationReview));
+  const timing = event.submitter?.value || 'draft';
   const drafts = originalDrafts();
   if (drafts.length >= maxCampaignDrafts) {
     creationStatus.textContent = 'Your campaign is full. The asset is still in the Media Library.';

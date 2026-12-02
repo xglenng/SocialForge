@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=media-toolbar">
-<script type="module" src="app.js?v=creation-video-credits"></script>
+<link rel="stylesheet" href="styles.css?v=creation-review-actions">
+<script type="module" src="app.js?v=creation-review-actions"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -69,8 +69,8 @@
   <button id="creation-back" class="secondary" type="button">← Back</button>
   <header class="creation-heading"><p id="creation-step" class="date"></p><h1 id="creation-title" tabindex="-1">Create content</h1></header>
   <div id="creation-types" class="creation-types">
-    <button class="creation-type" type="button" data-creation-type="image"><img src="/idea-previews/project-reveal.jpg" alt=""><span><strong>Image</strong><span>Generate four visual concepts to choose from.</span></span></button>
-    <button class="creation-type" type="button" data-creation-type="video"><img src="/idea-previews/process.jpg" alt=""><span><strong>Video</strong><span>Turn real photos and clips into a narrated short video.</span></span></button>
+    <button class="creation-type" type="button" data-creation-type="image"><img src="/idea-previews/create-image-camera.jpg" width="960" height="640" alt=""><span><strong>Image</strong><span>Generate four visual concepts to choose from.</span></span></button>
+    <button class="creation-type" type="button" data-creation-type="video"><img src="/idea-previews/create-video-camera.jpg" width="960" height="640" alt=""><span><strong>Video</strong><span>Turn real photos and clips into a narrated short video.</span></span></button>
   </div>
   <form id="creation-socials" class="form-stack" hidden>
     <fieldset class="creation-fieldset"><legend>Destinations</legend><div id="creation-destinations" class="creation-destinations"></div></fieldset>
@@ -99,15 +99,28 @@
     <progress id="creation-progress" aria-label="Generating content" hidden></progress>
   </form>
   <form id="creation-review" class="form-stack" hidden>
-    <fieldset class="creation-fieldset"><legend>Choose an asset</legend><div id="creation-results" class="creation-results"></div></fieldset>
-    <p id="creation-saved" class="date"></p>
+    <section class="creation-review-media" aria-labelledby="creation-review-media-title">
+      <h2 id="creation-review-media-title">Preview</h2>
+      <div id="creation-results" class="creation-results"></div>
+      <p id="creation-saved" class="date"></p>
+    </section>
+    <section class="creation-review-publish" aria-labelledby="creation-review-publish-title">
+    <h2 id="creation-review-publish-title">Publishing options</h2>
+    <p id="creation-review-destinations" class="date"></p>
     <label>Title<input name="title" maxlength="150" required></label>
     <label>Caption<textarea name="caption" rows="4" maxlength="1500" required></textarea></label>
     <div class="draft-actions"><button type="button" class="secondary" id="creation-suggest"><span data-icon="wand"></span> Suggested caption · 5 credits</button></div>
-    <label>Publishing<select name="timing"><option value="draft">Save as draft</option><option value="now">Post to Instagram now</option><option value="scheduled">Schedule</option></select></label>
-    <label id="creation-date" hidden>Date and time<input type="datetime-local" name="when"></label>
     <p id="creation-publish-note" class="date"></p>
-    <button type="submit" class="primary" id="creation-finish">Save draft</button>
+    <div class="creation-review-actions">
+      <button type="submit" class="secondary" name="timing" value="draft">Save draft</button>
+      <button type="button" class="secondary" id="creation-show-schedule" aria-expanded="false" aria-controls="creation-date">Schedule post</button>
+      <button type="submit" class="primary" name="timing" value="now" id="creation-post-now">Post to Instagram now</button>
+    </div>
+    <div class="creation-schedule-fields" id="creation-date" hidden>
+      <label>Date and time<input type="datetime-local" name="when"></label>
+      <button type="submit" class="primary" name="timing" value="scheduled">Confirm schedule</button>
+    </div>
+    </section>
   </form>
   <p id="creation-status" role="status" class="account-status"></p>
 </section>

@@ -679,7 +679,7 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .creation-types,.creation-results {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .creation-type {padding:0;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .creation-type:hover {border-color:var(--accent)}
-.creation-type img {width:100%;height:clamp(125px,23vw,235px);display:block;object-fit:cover}
+.creation-type img {width:100%;height:auto;aspect-ratio:3/2;display:block;object-fit:cover}
 .creation-type>span {display:grid;gap:5px;padding:18px}
 .creation-type strong {font-size:1.35rem}
 .creation-type>span>span,.creation-destinations small {color:var(--muted)}
@@ -701,6 +701,14 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .creation-results>div,.creation-results>article {min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .creation-results :is(img,video) {width:100%;height:clamp(170px,36vw,375px);display:block;object-fit:contain;background:var(--soft)}
 .creation-results label {margin:9px}
+#creation-review {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.creation-review-media,.creation-review-publish {display:grid;gap:12px;min-width:0}
+.creation-review-media h2,.creation-review-publish h2 {font-size:1.15rem}
+.creation-review-publish {padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.creation-review-actions {display:flex;flex-wrap:wrap;gap:8px}
+.creation-schedule-fields {display:grid;gap:9px}
+#creation-results:has(>div:only-child) {grid-template-columns:minmax(0,1fr)}
+@media(max-width:700px) {#creation-review {grid-template-columns:1fr}}
 .creation-results article .asset-caption {padding:12px;overflow-wrap:anywhere}
 .asset-toolbar {display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .asset-toolbar>label {display:grid;gap:5px;font-size:.875rem;font-weight:600}
