@@ -22,16 +22,16 @@ async function openAI(path, apiKey, payload) {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(35_000),
-    body: JSON.stringify({ ...payload, store: false })
+    body: JSON.stringify(path === 'audio/speech' ? payload : { ...payload, store: false })
   });
   if (!response.ok) throw new Error('OpenAI HTTP ' + response.status);
-  return response.json();
+  return response;
 }
 
 async function planDemo(apiKey, brief, direction, descriptions, profile) {
   const screens = Object.fromEntries(descriptions.map((description, index) => ['screen' + (index + 1), description]));
   const screenKeys = Object.keys(screens);
-  const result = await openAI('responses', apiKey, {
+  const response = await openAI('responses', apiKey, {
     model: 'gpt-5-mini',
     reasoning: { effort: 'minimal' },
     max_output_tokens: 1800,
@@ -60,6 +60,7 @@ async function planDemo(apiKey, brief, direction, descriptions, profile) {
       }
     } }
   });
+  const result = await response.json();
   const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
   if (result.status !== 'completed' || !output) throw new Error('Missing app demo script');
   const script = JSON.parse(output.text);
@@ -73,7 +74,7 @@ async function planDemo(apiKey, brief, direction, descriptions, profile) {
 }
 
 async function narrate(apiKey, line) {
-  const result = await openAI('chat/completions', apiKey, {
+  const response = await openAI('chat/completions', apiKey, {
     model: 'gpt-audio-1.5',
     modalities: ['text', 'audio'],
     audio: { format: 'wav', voice: 'alloy' },
@@ -82,6 +83,7 @@ async function narrate(apiKey, line) {
       { role: 'user', content: line }
     ]
   });
+  const result = await response.json();
   const audio = result.choices?.[0]?.message?.audio;
   const bytes = Buffer.from(typeof audio?.data === 'string' ? audio.data : '', 'base64');
   if (bytes.length < 44 || bytes.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Missing narration audio');
@@ -90,6 +92,18 @@ async function narrate(apiKey, line) {
     throw new Error('Narration exceeded the script');
   }
   return { bytes, caption: transcript || line.trim() };
+}
+
+async function narrateFallback(apiKey, line) {
+  const response = await openAI('audio/speech', apiKey, {
+    model: 'gpt-4o-mini-tts',
+    voice: 'alloy',
+    input: line.trim(),
+    response_format: 'wav'
+  });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length < 44 || bytes.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Missing narration audio');
+  return { bytes, caption: line.trim() };
 }
 
 function svgText(text, y, width, size, color) {
@@ -200,7 +214,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
       try { return await narrate(apiKey, line); }
       catch (error) {
         if (!['Missing narration audio', 'Narration exceeded the script'].includes(error.message)) throw error;
-        return narrate(apiKey, line);
+        return narrateFallback(apiKey, line);
       }
     }));
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
