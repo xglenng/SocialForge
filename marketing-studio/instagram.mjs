@@ -16,9 +16,17 @@ function redirectToConnections(response, result) {
   }).end();
 }
 
-async function metaJson(url, options) {
+async function metaJson(url, options, stage) {
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12000), ...options });
-  if (!response.ok) throw new Error('Instagram API HTTP ' + response.status);
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({}));
+    if (stage) console.warn('Instagram authorization API rejected', {
+      stage, httpStatus: response.status,
+      code: Number.isInteger(error?.code) ? error.code : undefined,
+      subcode: Number.isInteger(error?.error_subcode) ? error.error_subcode : undefined
+    });
+    throw new Error('Instagram API HTTP ' + response.status);
+  }
   return response.json();
 }
 
@@ -69,18 +77,23 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
     tokenUrl.search = new URLSearchParams({
       client_id: metaAppId, client_secret: metaAppSecret, redirect_uri: callback.href, code
     });
-    const token = await metaJson(tokenUrl);
+    const token = await metaJson(tokenUrl, undefined, 'token exchange');
     if (typeof token.access_token !== 'string' || !token.access_token) throw new Error('Meta returned no access token');
     const headers = { Authorization: 'Bearer ' + token.access_token };
     const [business, accounts] = await Promise.all([
-      metaJson(graph + 'me?fields=client_business_id', { headers }),
-      metaJson(graph + 'me/assigned_instagram_accounts?fields=id,username&limit=2', { headers })
+      metaJson(graph + 'me?fields=client_business_id', { headers }, 'business lookup'),
+      metaJson(graph + 'me/assigned_instagram_accounts?fields=id,username&limit=2', { headers }, 'assigned Instagram lookup')
     ]);
     if (!Array.isArray(accounts.data) || accounts.data.length !== 1 || accounts.paging?.next) {
       return { selectionRequired: true };
     }
     const account = accounts.data[0];
     if (!numericId(business.client_business_id) || !numericId(account.id) || !validHandle(account.username)) {
+      console.warn('Instagram authorization API returned an incomplete profile', {
+        hasBusinessId: numericId(business.client_business_id),
+        hasAccountId: numericId(account.id),
+        hasUsername: validHandle(account.username)
+      });
       throw new Error('Meta returned no selected Instagram profile');
     }
     return {
