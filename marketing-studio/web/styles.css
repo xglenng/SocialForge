@@ -702,9 +702,14 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .creation-results :is(img,video) {width:100%;height:clamp(170px,36vw,375px);display:block;object-fit:contain;background:var(--soft)}
 .creation-results label {margin:9px}
 .creation-results article .asset-caption {padding:12px;overflow-wrap:anywhere}
-.asset-toolbar {display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px}
-.asset-toolbar label {display:grid;gap:5px;font-size:.875rem;font-weight:600}
-.asset-toolbar :is(select,input) {border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:8px;color:var(--ink)}
+.asset-toolbar {display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.asset-toolbar>label {display:grid;gap:5px;font-size:.875rem;font-weight:600}
+.asset-toolbar select {min-height:42px;min-width:130px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px;color:var(--ink);font:inherit}
+.asset-upload-control {position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.asset-upload-control input {position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip-path:inset(50%)}
+.asset-upload-control label {cursor:pointer}
+.asset-upload-control input:focus-visible+label {outline:3px solid var(--accent);outline-offset:3px}
+.asset-upload-control input:disabled+label {opacity:.65;pointer-events:none}
 @media(max-width:560px) {
   .creation-types,.creation-results {grid-template-columns:1fr}
   .creation-results :is(img,video) {height:260px}

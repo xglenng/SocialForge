@@ -3,6 +3,7 @@ import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediateP
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
+  upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/>',
   wand: '<path d="m4 20 2 2L20 8l-2-2L4 20Zm10-10 2 2M5 3v6M2 6h6m11 8v5m-2.5-2.5h5M12 2v4m-2-2h4"/>',
   credits: '<circle cx="15" cy="8" r="5"/><path d="M15 6v4M9 12a5 5 0 1 0 6 6m-7-4v4"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
@@ -3111,9 +3112,10 @@ creationSocials.addEventListener('submit', async event => {
   const button = el('creation-generate');
   const upload = el('creation-upload');
   el('creation-generate-label').textContent = isVideo ? 'Generate video' : 'Generate 4 images';
-  el('creation-credit-count').textContent = isVideo ? '15' : '20';
+  const videoCost = generationUsage?.costs?.appDemo ?? 30;
+  el('creation-credit-count').textContent = isVideo ? String(videoCost) : '20';
   el('creation-cost-help').textContent = isVideo
-    ? '15 credits for one narrated video, charged when it’s saved to the Media Library.'
+    ? videoCost + ' credits for one narrated video. Charged only when it’s saved to the Media Library.'
     : '5 credits per image saved. Four finished images use 20 credits.';
   mediaPanel.open = isVideo && !usesMaiaScreens;
   el('creation-media-title').textContent = usesMaiaScreens ? 'Video media · Maia screens selected'

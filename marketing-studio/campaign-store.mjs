@@ -11,7 +11,7 @@ const paths = {
   contact: '/contact/'
 };
 const channels = new Set(['instagram', 'facebook', 'video', 'email', 'social', 'tiktok']);
-export const creditCosts = { post: 5, image: 5, reel: 15, appDemo: 15, videoClip: 65, campaign: campaignPeriods.month.credits };
+export const creditCosts = { post: 5, image: 5, reel: 15, appDemo: 30, videoClip: 65, campaign: campaignPeriods.month.credits };
 export const creditPlans = { starter: 500, growth: 1250, studio: 3000 };
 export const creditPack = 100;
 const maxMediaAssets = 100;

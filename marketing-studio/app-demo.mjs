@@ -40,7 +40,7 @@ async function planDemo(apiKey, brief, direction, descriptions, profile) {
       'Write a problem-led title of at most 65 characters, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
       'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
       'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
-      'Use plain text without emoji.'
+      'Return only the words to be spoken in each line, without speaker labels, stage directions, or emoji.'
     ].join(' '),
     input: JSON.stringify({
       brief, direction, screens,
@@ -63,7 +63,8 @@ async function planDemo(apiKey, brief, direction, descriptions, profile) {
   const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
   if (result.status !== 'completed' || !output) throw new Error('Missing app demo script');
   const script = JSON.parse(output.text);
-  const plan = { title: script.title, cta: script.cta, lines: screenKeys.map(key => script.lines?.[key]) };
+  const plan = { title: script.title, cta: script.cta,
+    lines: screenKeys.map(key => script.lines?.[key]?.replace(/^\s*(?:narrator|voiceover)\s*:\s*/i, '')) };
   if (!validText(plan.title, 80) || !validText(plan.cta, 65) ||
       !plan.lines.every(line => validText(line, 110))) {
     throw new Error('Invalid app demo script');
@@ -77,13 +78,18 @@ async function narrate(apiKey, line) {
     modalities: ['text', 'audio'],
     audio: { format: 'wav', voice: 'alloy' },
     messages: [
-      { role: 'system', content: 'You are a warm, concise voiceover artist. Read the supplied line verbatim as a voiceover with no extra words.' },
+      { role: 'system', content: 'Read the supplied line verbatim once, then stop. Use a natural, conversational voice. Do not introduce, paraphrase, repeat, or explain the line.' },
       { role: 'user', content: line }
     ]
   });
   const audio = result.choices?.[0]?.message?.audio;
-  if (!audio?.data || !validText(audio.transcript, 125)) throw new Error('Missing narration');
-  return { bytes: Buffer.from(audio.data, 'base64'), caption: audio.transcript.trim() };
+  const bytes = Buffer.from(typeof audio?.data === 'string' ? audio.data : '', 'base64');
+  if (bytes.length < 44 || bytes.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Missing narration audio');
+  const transcript = audio.transcript?.trim();
+  if (transcript && !validText(transcript, Math.min(125, line.trim().length + 24))) {
+    throw new Error('Narration exceeded the script');
+  }
+  return { bytes, caption: transcript || line.trim() };
 }
 
 function svgText(text, y, width, size, color) {
@@ -128,13 +134,13 @@ async function renderDemo(directory, plan, screens, narration) {
       args.push(...(demuxer === 'mjpeg' ? ['-loop', '1', '-framerate', '30', '-f', 'image2', '-c:v', 'mjpeg']
         : ['-f', 'mov', '-enable_drefs', '0']), '-i', file,
         '-filter_complex_threads', '1', '-filter_complex',
-        '[2:v]fps=30,scale=648:688:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,tpad=stop_mode=clone:stop_duration=16[screen];[0:v][screen]overlay=x=(W-w)/2:y=575-h/2[out]',
+        '[2:v]fps=30,scale=648:688:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[screen];[0:v][screen]overlay=x=(W-w)/2:y=575-h/2:eof_action=repeat[out]',
         '-map', '[out]');
     } else {
       args.push('-map', '0:v:0', '-vf', 'setsar=1');
     }
     await transcode([...args, '-map', '1:a:0', '-af', 'apad=pad_dur=' + (screen ? '0.25' : '1'),
-      '-t', '16', '-shortest', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast',
+      '-shortest', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast',
       '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1', segment]);
     segments.push('file ' + segment);
   }
@@ -171,6 +177,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   creating = true;
   let directory;
   let reservation;
+  let stage = 'load sources';
   try {
     if (!await store.hasMediaRoom(workspace)) {
       return respond(response, 409, { error: 'Make room in the Media Library for the finished App demo.' });
@@ -186,10 +193,20 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     reservation = await store.reserveGeneration(workspace, creditCosts.appDemo);
     if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
     directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
+    stage = 'script';
     const plan = await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile);
-    const narration = await Promise.all([...plan.lines, plan.cta].map(line => narrate(apiKey, line)));
+    stage = 'narration';
+    const narration = await Promise.all([...plan.lines, plan.cta].map(async line => {
+      try { return await narrate(apiKey, line); }
+      catch (error) {
+        if (!['Missing narration audio', 'Narration exceeded the script'].includes(error.message)) throw error;
+        return narrate(apiKey, line);
+      }
+    }));
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
+    stage = 'render';
     const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration);
+    stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
       name: 'App demo - ' + plan.title.trim() + '.mp4', type: 'video/mp4', bytes
     });
@@ -197,9 +214,15 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     if (!item) return respond(response, 409, { error: 'The App demo could not be saved. Check your Media Library and try again.' });
     return respond(response, 201, { item });
   } catch (error) {
-    console.warn('App demo generation failed:', error.code ?? error.name, error.message?.startsWith('OpenAI HTTP ') ? error.message : '');
+    console.warn('App demo generation failed:', stage, error.code ?? error.name, error.message?.startsWith('OpenAI HTTP ') ? error.message : '');
     if (reservation) await store.settleGeneration(workspace, reservation, 0);
-    return respond(response, 502, { error: 'Could not finish the App demo. Check that your screens play or open and try again.' });
+    const detail = {
+      script: 'Could not write the video script. Try a shorter brief.',
+      narration: 'Could not generate the video voiceover. Try again.',
+      render: 'Could not render the video. Check that the selected media opens and try again.',
+      save: 'Could not save the video. Try again.'
+    }[stage] ?? 'Could not load the video sources. Try again.';
+    return respond(response, 502, { error: detail + ' No credits were charged.' });
   } finally {
     creating = false;
     if (directory) await rm(directory, { recursive: true, force: true }).catch(error => {
