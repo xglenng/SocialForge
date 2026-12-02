@@ -323,13 +323,30 @@ function templatePhoto(idea) {
   return (idea.format === 'carousel' && idea.starterPhotos?.[0]) || idea.preview;
 }
 
-function templateReelPrompt(photo, direction, context = '') {
+const templateCategories = [
+  ['showcase', 'Demos and transformations', ['work', 'results']],
+  ['promotions', 'Offers, launches, and events', ['offers', 'launches', 'seasonal', 'local']],
+  ['education', 'Tips, FAQs, and buying guides', ['tips', 'comparisons', 'myths']],
+  ['people', 'Team and customer stories', ['people']]
+];
+
+function templateBusinessContext() {
   return [
-    'Use the template photo as the visual brief. Opening scene: ' + photo[1] + '.',
-    'Keep the same subject and setting throughout. Build the action around what is visible in that scene.',
-    direction,
-    context && 'Business and audience context for the message: ' + context
-  ].filter(Boolean).join('\n').slice(0, 1500);
+    'Business: ' + business(), profile?.offer && 'Offer: ' + profile.offer,
+    profile?.audience && 'Audience: ' + profile.audience,
+    profile?.goal && 'Goal: ' + profile.goal, profile?.voice && 'Voice: ' + profile.voice,
+    profile?.cta && 'Call to action: ' + profile.cta
+  ].filter(Boolean).join('\n');
+}
+
+function templateGenerationBrief(title, direction, photo, context, limit = 1200) {
+  return [
+    'Template: ' + title,
+    'Keep this creative structure: ' + direction,
+    'Visual reference: ' + photo[1] + '. Keep its visual approach and opening action, adapting the subject, setting, and props to the business where appropriate.',
+    'Use the business context for the offer, audience, wording, and call to action. Use only details provided.',
+    context
+  ].filter(Boolean).join('\n').slice(0, limit);
 }
 
 function renderDashboard() {
@@ -342,10 +359,7 @@ function renderDashboard() {
   const topics = [...new Set(themes)];
   const offer = profile?.offer || 'custom tattoos and piercings';
   const audience = profile?.audience || 'people planning a tattoo or piercing';
-  const context = [
-    'Business: ' + business(), 'Offer: ' + offer, 'Audience: ' + audience,
-    profile?.goal && 'Goal: ' + profile.goal, profile?.voice && 'Voice: ' + profile.voice
-  ].filter(Boolean).join('\n');
+  const context = templateBusinessContext();
   const personalized = [
     { ...ideaTemplates[0], title: topics[0] ? 'Show how it works · ' + topics[0] : 'See ' + business() + ' in action',
       hook: 'Curious how ' + business() + ' works? Here’s a quick look at the process.' },
@@ -358,16 +372,20 @@ function renderDashboard() {
     preview: workspace === 'maia' && idea.format === 'reel' ? maiaIdeaPreviews[index] : idea.preview,
     direction: 'Topic: ' + idea.title + '\n' + idea.direction
   }));
-  dashboardIdeas = [...personalized, ...ideaTemplates].map(idea => ({
-    ...idea,
-    starterPhotos: idea.format === 'carousel' ? (idea.preview[0] === 'faq'
-      ? [['faq', 'A question mark framed by flowers'], carouselTemplatePhotos.tips[1]]
-      : carouselTemplatePhotos[idea.goal]) : undefined,
-    reelPrompt: idea.format === 'reel' ? templateReelPrompt(idea.preview, idea.direction, context) : undefined,
-    title: idea.title.slice(0, 150),
-    copy: idea.hook + (profile?.cta ? '\n\n' + profile.cta : ''),
-    details: idea.direction + '\n\n' + context
-  }));
+  dashboardIdeas = [...personalized, ...ideaTemplates].map(idea => {
+    const starterPhotos = idea.format === 'carousel' ? (idea.preview[0] === 'faq'
+      ? [idea.preview, carouselTemplatePhotos.tips[1]]
+      : carouselTemplatePhotos[idea.goal]) : undefined;
+    return {
+      ...idea,
+      starterPhotos,
+      generationBrief: templateGenerationBrief(idea.title, idea.direction, starterPhotos?.[0] || idea.preview, context,
+        idea.format === 'reel' ? 1500 : 1200),
+      title: idea.title.slice(0, 150),
+      copy: idea.hook + (profile?.cta ? '\n\n' + profile.cta : ''),
+      details: idea.direction + '\n\n' + context
+    };
+  });
   function card(idea, index) {
     const recipeId = idea.goal === 'launches' ? 'product_ad' : 'multi_shot_video';
     const recipe = idea.format === 'reel' && recipes.find(item => item.id === recipeId);
@@ -420,13 +438,14 @@ function renderDashboard() {
     el('inspiration-goals').innerHTML = Object.entries({ all: 'All goals', ...inspirationGoals }).map(([key, label]) =>
       '<button type="button" class="secondary" data-inspiration-goal="' + key + '" aria-pressed="' +
       (key === inspirationGoal) + '">' + label + '</button>').join('');
-    const shelves = Object.entries(inspirationGoals).map(([key, label]) => {
-      if (inspirationGoal !== 'all' && inspirationGoal !== key) return '';
+    const shelves = templateCategories.map(([id, label, goals]) => {
       const matches = dashboardIdeas.slice(3).map((idea, index) => ({ idea, index: index + 3 })).filter(({idea}) =>
-        idea.goal === key && (format === 'all' || format === idea.format) &&
-        [idea.title, idea.hook, idea.direction, label].some(text => text.toLowerCase().includes(search)));
-      return matches.length ? '<section class="overview-panel inspiration-shelf"><h2>' + label +
-        ' <small>' + matches.length + '</small></h2><div class="idea-grid">' +
+        goals.includes(idea.goal) && (inspirationGoal === 'all' || inspirationGoal === idea.goal) &&
+        (format === 'all' || format === idea.format) &&
+        [idea.title, idea.hook, idea.direction, label, inspirationGoals[idea.goal]].some(text => text.toLowerCase().includes(search)));
+      const headingId = 'template-category-' + id;
+      return matches.length ? '<section class="overview-panel inspiration-shelf"><h2 id="' + headingId + '">' + label +
+        '</h2><div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + headingId + '">' +
         matches.map(({idea,index}) => card(idea,index)).join('') + '</div></section>' : '';
     });
     el('inspiration-results').innerHTML = shelves.join('') || '<p class="empty-state">No templates match these filters.</p>';
@@ -1203,7 +1222,7 @@ for (const container of [el('overview-dashboard'), el('inspiration-view')]) {
   container.addEventListener('click', event => {
     const button = event.target.closest('[data-idea]');
     const idea = button && dashboardIdeas[Number(button.dataset.idea)];
-    if (!idea) return;
+    if (!idea || el('create-post').disabled) return;
     const photos = idea.format === 'carousel' ? idea.starterPhotos
       : idea.format === 'photo' ? [idea.preview] : [];
     const media = photos?.length ? {
@@ -1211,6 +1230,7 @@ for (const container of [el('overview-dashboard'), el('inspiration-view')]) {
       files: photos.map(([photo, description]) => ({ url: '/idea-previews/' + photo + '.jpg', description }))
     } : null;
     openInspiredDraft(idea.format, idea.title, idea.copy, idea.details, media);
+    el('create-ai-brief').value = idea.generationBrief.slice(0, 1200);
   });
 }
 function refreshInspiration() {
@@ -1856,7 +1876,13 @@ function renderCreativeLibrary(displayedPhotos) {
   const featured = sorted.filter(recipe => !displayedPhotos.has(recipePhotos[recipe.id]?.[0])).slice(0, 7);
   el('creative-trending').innerHTML = featured.map(card).join('');
   el('creative-trending').hidden = !featured.length;
-  el('creative-library-list').innerHTML = sorted.map(card).join('');
+  el('creative-library-list').innerHTML = [
+    ['video', 'Video templates', sorted.filter(recipe => recipe.duration)],
+    ['image', 'Image templates', sorted.filter(recipe => !recipe.duration)]
+  ].filter(([, , matches]) => matches.length).map(([id, label, matches]) =>
+    '<section class="inspiration-shelf"><h3 id="creative-category-' + id + '">' + label +
+    '</h3><div class="idea-rail" tabindex="0" role="region" aria-labelledby="creative-category-' + id + '">' +
+    matches.map(card).join('') + '</div></section>').join('');
 }
 
 async function loadCreativeLibrary() {
@@ -1877,10 +1903,9 @@ for (const container of [el('creative-dashboard'), el('creative-library-list'), 
     el('creative-recipe-title').textContent = idea?.title || recipe.name;
     recipeForm.reset();
     el('creative-recipe-captions').value = '';
-    const photo = recipePhotos[recipe.id];
-    recipeForm.elements.prompt.value = idea?.reelPrompt || (recipe.duration && photo
-      ? templateReelPrompt(photo, recipe.description, profile?.offer ? 'Offer: ' + profile.offer : '')
-      : (profile?.offer ? 'Feature ' + profile.offer : '').slice(0, 1500));
+    const photo = recipePhotos[recipe.id] || recipePhotos.product_ad;
+    recipeForm.elements.prompt.value = idea?.generationBrief ||
+      templateGenerationBrief(recipe.name, recipe.description, photo, templateBusinessContext(), 1500);
     el('creative-recipe-reference').required = recipe.reference;
     el('creative-recipe-reference-label').firstChild.textContent = recipe.reference ? 'Product photo' : 'Starting image (optional)';
     recipeForm.querySelector('button').textContent = 'Generate · ' + recipe.cost + ' credits';

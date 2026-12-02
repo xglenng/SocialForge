@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=unique-template-prompts">
-<script type="module" src="app.js?v=unique-template-prompts"></script>
+<link rel="stylesheet" href="styles.css?v=template-library-rows">
+<script type="module" src="app.js?v=template-library-rows"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -96,6 +96,14 @@
 <section class="inspiration-view" id="inspiration-view" hidden aria-labelledby="inspiration-title">
   <button type="button" class="secondary" data-view="overview">← Overview</button>
   <header class="inspiration-intro"><h1 id="inspiration-title">Inspiration library</h1><p>Pick a format, study the creative angle, then make it your own.</p></header>
+  <section aria-label="Original SocialForge templates">
+    <div class="inspiration-filters">
+      <label>Search templates<input id="inspiration-search" type="search" placeholder="Offer, testimonial, demo…"></label>
+      <label>Format<select id="template-format"><option value="all">All formats</option><option value="photo">Image</option><option value="carousel">Carousel</option><option value="reel">Reel</option></select></label>
+    </div>
+    <nav class="inspiration-goals" id="inspiration-goals" aria-label="Post goals"></nav>
+    <div id="inspiration-results"></div>
+  </section>
   <section class="overview-panel ad-examples" aria-labelledby="current-ads">
     <div class="overview-heading"><h2 id="current-ads">Current ad examples</h2></div>
     <p>Find an ad on TikTok or Meta, then bring its creative angle into a draft.</p>
@@ -110,14 +118,6 @@
       <button type="submit" class="primary" id="adapt-ad">Adapt as draft</button>
       <p class="account-status" id="ad-inspiration-status" role="status"></p>
     </form>
-  </section>
-  <section aria-label="Original SocialForge templates">
-    <div class="inspiration-filters">
-      <label>Search templates<input id="inspiration-search" type="search" placeholder="Offer, testimonial, demo…"></label>
-      <label>Format<select id="template-format"><option value="all">All formats</option><option value="photo">Image</option><option value="carousel">Carousel</option><option value="reel">Reel</option></select></label>
-    </div>
-    <nav class="inspiration-goals" id="inspiration-goals" aria-label="Post goals"></nav>
-    <div id="inspiration-results"></div>
   </section>
 </section>
 <section class="campaign" id="campaign-section" aria-labelledby="campaign-title">
@@ -339,7 +339,7 @@
     <div class="dialog-top scrollable-dialog-header"><h2 id="creative-library-title">Creative Template Library</h2>
       <form method="dialog" class="create-close"><button class="secondary" aria-label="Close recipe library">×</button></form>
     </div>
-    <div class="creative-recipe-grid" id="creative-library-list"></div>
+    <div id="creative-library-list"></div>
   </div>
 </dialog>
 <dialog id="creative-recipe-dialog" aria-labelledby="creative-recipe-title">

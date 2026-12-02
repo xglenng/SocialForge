@@ -243,9 +243,7 @@ html:has(body.account-page),body.account-page{overflow-x:clip}
 .inspiration-goals button[aria-pressed=true]{background:var(--accent);color:var(--surface)}
 .inspiration-shelf{margin-bottom:14px}
 .inspiration-shelf h2{margin:0;font-size:1.15rem}
-.inspiration-shelf h2 small{color:var(--muted);font-size:.8rem;margin-left:4px}
 .inspiration-shelf .idea-visual{aspect-ratio:4/5}
-.inspiration-shelf .idea-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
 
 .topbar:has(.topbar-actions){height:auto;min-height:65px;gap:6px 14px;flex-wrap:wrap;padding-block:8px}
 .topbar-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%}
