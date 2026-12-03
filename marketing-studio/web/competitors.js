@@ -153,7 +153,7 @@ function referencePreview(item) {
 function render() {
   const { competitors, references } = state.data;
   el('discover').disabled = busy || !state.ai;
-  el('discover').textContent = '✦ Find similar businesses · ' + state.cost + ' credits';
+  el('discover').textContent = '✦ Find similar businesses';
   el('dialog-discover').disabled = el('discover').disabled;
   el('dialog-discover').textContent = el('discover').textContent;
   el('competitor-search-button').disabled = busy;
@@ -284,18 +284,26 @@ function renderReferences(visible, competitors, references) {
 
 function renderDialogWatchlist() {
   const query = searchInput.value.trim().toLowerCase();
-  const matches = state.data.competitors.filter(item =>
+  const { competitors, references } = state.data;
+  const matches = competitors.filter(item =>
     item.name.toLowerCase().includes(query) || new URL(item.website).hostname.includes(query));
   const rows = matches.map(item => {
-    const row = element('button', '', 'research-dialog-row');
-    row.type = 'button';
-    row.append(brandIcon(item.website), element('span', item.name));
-    row.addEventListener('click', () => {
+    const row = element('div', '', 'research-watchlist-row');
+    const open = element('button', '', 'research-dialog-row');
+    open.type = 'button';
+    open.append(brandIcon(item.website), element('span', item.name));
+    open.addEventListener('click', () => {
       selectedName = item.name;
       searchDialog.close();
       render();
       el('competitor-details').focus();
     });
+    const remove = button('Remove', () => save({
+      competitors: competitors.filter(other => other !== item), references
+    }), busy);
+    remove.className = 'research-watchlist-remove';
+    remove.setAttribute('aria-label', 'Remove ' + item.name);
+    row.append(open, remove);
     return row;
   });
   el('dialog-watchlist').replaceChildren(...rows);

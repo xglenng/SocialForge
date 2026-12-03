@@ -7,6 +7,7 @@ const directory = [
   ['Mindbody', 'mindbodyonline.com'],
   ['Riva', 'rivabase.ai'],
   ['Square', 'squareup.com'],
+  ['Tinkera', 'tinkera.ai', 'tinker.ai'],
   ['Vagaro', 'vagaro.com'],
   ['VandalSyn', 'vandalsyn.com'],
   ['Velbok', 'velbok.com'],
@@ -19,8 +20,7 @@ export function searchDirectory(query) {
   const key = searchKey(query);
   if (key.length < 2) return [];
 
-  const matches = directory.filter(([name, domain]) =>
-    searchKey(name).includes(key) || searchKey(domain).includes(key));
+  const matches = directory.filter(entry => entry.some(value => searchKey(value).includes(key)));
   if (matches.length) {
     return matches.slice(0, 5).map(([name, domain]) => ({
       name, website: 'https://' + domain, reason: ''

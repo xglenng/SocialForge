@@ -972,3 +972,25 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 }
 .competitor-page .research-original:is(:hover,:focus-visible) {color:var(--accent);text-decoration:underline}
 .research-creative > button {margin:0 14px 12px}
+
+.research-watchlist-row {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  align-items:center;
+  border-radius:8px;
+  background:var(--soft);
+}
+.research-watchlist-row .research-dialog-row {min-width:0;overflow-wrap:anywhere}
+.research-watchlist-remove {
+  margin-right:8px;
+  padding:7px 9px;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:var(--muted);
+  font:inherit;
+  font-size:.8125rem;
+  cursor:pointer;
+}
+.research-watchlist-remove:is(:hover,:focus-visible) {background:var(--surface);color:var(--ink)}
+.research-watchlist-remove:disabled {cursor:default;opacity:.6}
