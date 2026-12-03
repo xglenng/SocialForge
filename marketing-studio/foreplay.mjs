@@ -37,13 +37,42 @@ async function foreplayData(path, params, apiKey) {
   return result.data;
 }
 
-async function fetchAds(domain, knownId, apiKey) {
-  const ids = knownId ? [knownId] : [...new Set((await foreplayData(
-    '/api/brand/getBrandsByDomain', { domain }, apiKey
-  )).map(brand => brand.id ?? brand.brand_id).filter(id => typeof id === 'string' && /^[a-z0-9_-]{1,100}$/i.test(id)))];
-  if (!ids.length) return { ads: [], status: 'unmatched' };
+function brandDomain(value) {
+  if (typeof value !== 'string' || !value) return '';
+  try {
+    return domainOf(value.includes('://') ? value : 'https://' + value);
+  } catch {
+    return '';
+  }
+}
+
+const brandKey = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+async function fetchAds(domain, knownId, name, apiKey) {
+  let id = knownId;
+  if (!id) {
+    const domainStem = domain.split('.')[0];
+    const names = new Set([brandKey(name), brandKey(domainStem), brandKey(domain)]);
+    names.delete('');
+    const candidates = await foreplayData('/api/brand/getBrandsByDomain', { domain, limit: '10' }, apiKey);
+    const hasOfficialDomain = brand => [brand.url, ...(Array.isArray(brand.websites) ? brand.websites : [])]
+      .some(value => brandDomain(value) === domain);
+    const validId = brand => typeof brand.id === 'string' && /^[a-z0-9_-]{1,100}$/i.test(brand.id);
+    const matchesName = brand => names.has(brandKey(brand.name));
+    const match = candidates.find(brand => validId(brand) && hasOfficialDomain(brand) && matchesName(brand))
+      ?? candidates.find(brand => validId(brand) && matchesName(brand) &&
+        !brandDomain(brand.url));
+    if (match) id = match.id;
+    else {
+      const lookup = await foreplayData('/api/discovery/brands', {
+        query: name === domain ? domainStem : name, limit: '5', include_empty: 'false'
+      }, apiKey);
+      id = lookup.find(brand => validId(brand) && matchesName(brand) && hasOfficialDomain(brand))?.id;
+    }
+  }
+  if (!id) return { ads: [], status: 'unmatched' };
   const ads = await foreplayData('/api/brand/getAdsByBrandId', {
-    brand_ids: ids.join(','), limit: '20', order: 'newest'
+    brand_ids: id, limit: '20', order: 'newest'
   }, apiKey);
   const previews = normalizeAds(ads);
   return { ads: previews, status: previews.length ? 'ready' : 'empty' };
@@ -56,13 +85,14 @@ function normalizeAds(ads) {
     const thumbnailUrl = https(ad.thumbnail) || https(ad.image);
     const videoUrl = https(ad.video);
     if (!original || seen.has(original) || (!thumbnailUrl && !videoUrl)) return [];
+    const started = new Date(ad.started_running ?? NaN);
     seen.add(original);
     return [{
       url: original, kind: 'Ad', thumbnailUrl, videoUrl,
       brandId: typeof ad.brand_id === 'string' ? ad.brand_id : '',
       metaAdId: /^\d+$/.test(String(ad.ad_id)) ? String(ad.ad_id) : '',
       title: (typeof ad.name === 'string' && ad.name.trim() || '').slice(0, 100),
-      date: ad.started_running,
+      date: Number.isFinite(started.getTime()) ? started.toISOString() : '',
       platforms: (Array.isArray(ad.publisher_platform) ? ad.publisher_platform : [ad.publisher_platform])
         .filter(value => typeof value === 'string' && /^[a-z0-9_-]{1,40}$/i.test(value)),
       impressions: Number.isSafeInteger(ad.impressions) && ad.impressions >= 0 ? ad.impressions : null,
@@ -101,7 +131,7 @@ function cachedAds(advertiser, apiKey) {
   if (entry?.pending) return entry.pending;
   if (entry?.expires > now) return Promise.resolve(entry.value);
   for (const [key, cached] of cache) if (cached.expires <= now) cache.delete(key);
-  const pending = fetchAds(domain, advertiser.id, apiKey).then(value => {
+  const pending = fetchAds(domain, advertiser.id, advertiser.name, apiKey).then(value => {
     cache.set(cacheKey, { expires: Date.now() + (value.status === 'ready' ? day : 300_000), value });
     return value;
   }).catch(error => {
@@ -128,7 +158,7 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}, competi
     const brandId = id ?? verifiedBrands.get(domainOf(website));
     const [meta, provider] = await Promise.all([
       readMetaAds(website, metaToken),
-      apiKey ? cachedAds({ website, id: brandId }, apiKey) : null
+      apiKey ? cachedAds({ name, website, id: brandId }, apiKey) : null
     ]);
     const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta
       : provider ?? meta ?? { ads: [], status: 'unconfigured' };

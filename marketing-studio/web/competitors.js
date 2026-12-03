@@ -288,9 +288,8 @@ function render() {
   renderFilteredReferences(visible, competitors, references);
   const availability = foreplay.advertisers.find(advertiser => advertiser.name === selectedName)?.status;
   el('foreplay-status').textContent = foreplayLoading ? (selectedName ? 'Searching ads for ' + selectedName + '…' : 'Loading competitor ads…')
-    : availability === 'unmatched' ? 'Foreplay has no advertiser match for this website.'
-    : availability === 'empty' ? 'Foreplay returned no ads with previews for this competitor.'
-    : foreplay.unavailable ? 'Some Foreplay ads are temporarily unavailable.' : '';
+    : availability === 'error' || availability === 'unconfigured' || (!selectedName && foreplay.unavailable)
+      ? 'Some competitor ads are temporarily unavailable.' : '';
 }
 
 function renderSuggestions(competitors) {
@@ -567,6 +566,11 @@ adForm.addEventListener('submit', async event => {
 let foreplayRequest = 0;
 let foreplayLoading = false;
 function selectCompetitor(name) {
+  if (selectedName !== name) {
+    el('research-media-filter').value = '';
+    el('research-source-filter').value = '';
+  }
+  setStatus('');
   selectedName = name;
   void refreshForeplay(name);
 }
