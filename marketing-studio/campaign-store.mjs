@@ -77,7 +77,7 @@ function validCampaign(campaign, workspace, profile) {
     String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(list) && list.length > 0 &&
     new Set(list).size === list.length && list.includes(drafts[index][1]) &&
     compatibleChannels(list, drafts[index][6]).length === list.length) : !Object.keys(destinations).length);
-  return validList(campaign.calendarHidden ?? []) && validMap(draftBriefs, brief => typeof brief === 'string' && brief.length <= 1200) &&
+  return validList(campaign.calendarHidden ?? []) && validList(campaign.dashboardHidden ?? []) && validMap(draftBriefs, brief => typeof brief === 'string' && brief.length <= 1200) &&
     validMap(instagramStories, id => typeof id === 'string' && drafts?.some(draft => draft[6] === 'story' && draft[8] === id)) && validMap(immediate, value => value === true) && destinationsValid && bundlesValid && validList(scheduled) && validList(approved) && validMap(planDates, dateValid) && validMap(media, mediaValid) && edits && !Array.isArray(edits) &&
     typeof edits === 'object' && Object.entries(edits).every(([index, edit]) =>
       String(Number(index)) === index && validIndex(Number(index)) && Array.isArray(edit) && edit.length === 3 &&

@@ -1182,3 +1182,22 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   .calendar-agenda .agenda-row > div {min-width:0;overflow-wrap:anywhere}
   .calendar-agenda .agenda-row .preview-button {flex:none;min-height:44px}
 }
+
+.campaign-row-actions {display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.dashboard-remove {
+  display:grid;
+  place-items:center;
+  width:36px;
+  min-height:36px;
+  padding:0;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--muted);
+}
+.dashboard-remove:hover {background:var(--soft);color:var(--ink)}
+@media(max-width:700px) {
+  #content .row > .campaign-row-actions {grid-area:preview}
+  .campaign-row-actions :is(.preview-button,.dashboard-remove) {min-height:44px}
+  .dashboard-remove {width:44px}
+}

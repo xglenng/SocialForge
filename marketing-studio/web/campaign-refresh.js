@@ -46,7 +46,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
   const dates = new Map(previousDrafts.map((draft, index) => [draftSlot(draft), previous.planDates?.[index]]));
   const incoming = new Map(next.drafts.map((draft, index) => [draftSlot(draft), index]));
   const nextScheduled = new Set(next.scheduled);
-  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {}, destinations: {}, immediate: {}, instagramStories: {}, draftBriefs: {}, calendarHidden: [] };
+  const result = { ...next, drafts, approved: [], edits: {}, planDates: {}, media: {}, bundles: {}, destinations: {}, immediate: {}, instagramStories: {}, draftBriefs: {}, calendarHidden: [], dashboardHidden: [] };
   const links = { ...next.source.links };
   drafts.forEach((draft, index) => {
     const destination = draft[5];
@@ -63,6 +63,7 @@ export function preserveApprovedPosts(previous, previousDrafts, next) {
     if (dates.get(slot)) result.planDates[index] = dates.get(slot);
     const oldIndex = entry.index;
     if (previous.calendarHidden?.includes(oldIndex)) result.calendarHidden.push(index);
+    if (previous.dashboardHidden?.includes(oldIndex)) result.dashboardHidden.push(index);
     if (previous.approved?.includes(oldIndex)) result.approved.push(index);
     if (previous.edits?.[oldIndex]) result.edits[index] = previous.edits[oldIndex];
     if (previous.destinations?.[oldIndex]) result.destinations[index] = previous.destinations[oldIndex];

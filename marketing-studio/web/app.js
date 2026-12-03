@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=publish-schedule';
+import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=dashboard-rows';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -119,6 +119,7 @@ const business = () => profile?.name ?? defaultBusiness;
 const isImmediate = index => isImmediatePost(campaign, index);
 const plannedIndices = () => campaign.scheduled.filter(index => !isImmediate(index));
 const isScheduled = index => !isImmediate(index) && campaign.scheduled.includes(index);
+const isDashboardHidden = index => campaign.dashboardHidden?.includes(index) ?? false;
 const isCalendarHidden = index => campaign.calendarHidden?.includes(index) ?? false;
 const restoreCalendarItems = indices => (campaign.calendarHidden ?? []).filter(index => !indices.includes(index));
 const isApproved = index => campaign.approved?.includes(index) ?? false;
@@ -136,6 +137,7 @@ function channelIcons(index) {
     '" title="' + safe(channels[channel][0]) + '">' + icon(channel) + '</span>').join('') + '</span>';
 }
 const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset,index}) => {
+  if (view === 'overview' && display === 'list' && isDashboardHidden(index)) return false;
   const channelMatches = filter === 'all' || postChannels(index).includes(filter);
   if (!channelMatches || view !== 'library' || display === 'calendar') return channelMatches;
   const attached = campaign.media?.[index]?.format;
@@ -522,7 +524,12 @@ function render() {
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
     return '<div class="row"><div class="row-title">' + pick + channelIcons(index) + '<div><strong>' + safe(title) + '</strong><small>' + channelLabel(index) + '</small></div></div><div class="date">' +
       safe(isImmediate(index) ? 'Post immediately' : formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
-      '</span><button class="preview-button" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '">Preview</button></div>';
+      '</span><div class="campaign-row-actions"><button class="preview-button" data-asset="' + index +
+      '" aria-label="Preview ' + safe(title) + '">Preview</button>' +
+      (view === 'overview' && ['shared','browser'].includes(storageMode)
+        ? '<button type="button" class="dashboard-remove" data-dashboard-remove="' + index +
+          '" title="Remove from dashboard" aria-label="Remove ' + safe(title) + ' from dashboard">' + icon('close') + '</button>'
+        : '') + '</div></div>';
   }).join('');
 }
 
@@ -727,6 +734,7 @@ function preview(index, finalReview = false) {
       </div>
       <footer class="draft-actions post-preview-footer">
         ${calendarAction}
+        ${isDashboardHidden(index) ? '<button type="button" class="secondary" id="restore-dashboard-row">Restore to dashboard</button>' : ''}
         ${finalReview ? `
           <button class="secondary" type="button" id="review-add-to-plan">${icon('calendar')} Add to schedule</button>
           ${canPublish ? ((instagramPosted || isImmediate(index)) ? immediateAction : '<button class="primary" type="button" id="set-immediate">Publish to Instagram</button>')
@@ -1680,6 +1688,20 @@ document.addEventListener('click', async event => {
     const response = await fetch('/api/session', { method: 'DELETE' }).catch(() => null);
     if (response?.ok) location.href = '/account';
     else announce('Could not sign out. Try again.');
+  } else if (button.dataset.dashboardRemove !== undefined || button.id === 'restore-dashboard-row') {
+    const restoring = button.id === 'restore-dashboard-row';
+    const index = restoring ? activeAsset : Number(button.dataset.dashboardRemove);
+    if (!assets[index] || isDashboardHidden(index) !== restoring) return;
+    const hidden = campaign.dashboardHidden ?? [];
+    if (await updateCampaign({ dashboardHidden: restoring ? hidden.filter(item => item !== index) : [...hidden, index] })) {
+      if (restoring && el('preview').open) preview(index);
+      if (!restoring) {
+        selectedItems.delete(index);
+        updateMediaTools();
+        (document.querySelector('.dashboard-remove') ?? el('open-library')).focus();
+      }
+      announce(restoring ? 'Restored to the dashboard.' : 'Removed from the dashboard. Find the post in the Content Library.', 'success');
+    }
   } else if (button.id === 'calendar-visibility') {
     const index = activeAsset;
     const hidden = isCalendarHidden(index);
