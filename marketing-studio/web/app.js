@@ -6,6 +6,7 @@ const icons = {
   upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/>',
   wand: '<path d="m4 20 2 2L20 8l-2-2L4 20Zm10-10 2 2M5 3v6M2 6h6m11 8v5m-2.5-2.5h5M12 2v4m-2-2h4"/>',
   credits: '<circle cx="15" cy="8" r="5"/><path d="M15 6v4M9 12a5 5 0 1 0 6 6m-7-4v4"/>',
+  minus: '<path d="M6 12h12"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
@@ -597,6 +598,14 @@ function calendarPlatformStatuses(index, pendingState) {
   }).join('');
 }
 
+function calendarMedia(index) {
+  const media = campaign.media?.[index];
+  if (!media?.ids?.length) return { symbol: 'minus', label: 'No media attached' };
+  if (media.format === 'reel') return { symbol: 'video', label: 'Video attached' };
+  if (media.format === 'carousel') return { symbol: 'layers', label: media.ids.length + ' slides attached' };
+  return { symbol: 'image', label: 'Photo attached' };
+}
+
 function renderCalendar() {
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
@@ -614,16 +623,24 @@ function renderCalendar() {
   const days = Array.from({length:Math.ceil((offset + daysInMonth) / 7) * 7}, (_, slot) => {
     const day = slot - offset + 1;
     if (day < 1 || day > daysInMonth) return '<div class="day" aria-hidden="true"></div>';
-    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,,title],index,state,pendingState}) =>
-      '<button class="calendar-state calendar-state--' + state + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + calendarStates[state]) + '">' + '<span class="calendar-post-title">' + safe(title) + '</span>' + calendarPlatformStatuses(index, pendingState) + '</button>').join('');
+    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,,title],index,state,pendingState}) => {
+      const media = calendarMedia(index);
+      return '<button class="calendar-state calendar-state--' + state + '" data-asset="' + index + '" title="' +
+        safe([title, channelLabel(index), calendarStates[state], media.label].join(' · ')) + '">' +
+        '<span class="calendar-post-line"><span class="calendar-post-title">' + safe(title) + '</span>' +
+        '<span class="calendar-media-icon" role="img" aria-label="' + safe(media.label) + '">' + icon(media.symbol) + '</span></span>' +
+        calendarPlatformStatuses(index, pendingState) + '</button>';
+    }).join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
   const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index,state,pendingState}) =>
     '<div class="agenda-row"><div><strong>' + safe(asset[2]) + '</strong><small>' + safe(formatDate(asset,index)) + ' · ' +
-      safe(channelLabel(index)) + '</small><span class="calendar-state calendar-state--' + state + '">' + calendarStates[state] + '</span>' + calendarPlatformStatuses(index, pendingState) + '</div><button class="preview-button" data-asset="' + index +
+      safe(channelLabel(index) + ' · ' + calendarMedia(index).label) + '</small><span class="calendar-state calendar-state--' + state + '">' + calendarStates[state] + '</span>' + calendarPlatformStatuses(index, pendingState) + '</div><button class="preview-button" data-asset="' + index +
       '" aria-label="Preview ' + safe(asset[2]) + '">Preview</button></div>').join('');
   return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button><ul class="calendar-legend" aria-label="Calendar status legend">' +
-    Object.entries(calendarStates).map(([state, label]) => '<li class="calendar-state calendar-state--' + state + '">' + label + '</li>').join('') + '</ul></div>' +
+    Object.entries(calendarStates).map(([state, label]) => '<li class="calendar-state calendar-state--' + state + '">' + label + '</li>').join('') + '</ul><ul class="calendar-media-key" aria-label="Calendar media legend">' +
+    [['image','Photo'],['video','Video'],['layers','Carousel'],['minus','No media']].map(([symbol,label]) =>
+      '<li>' + icon(symbol) + label + '</li>').join('') + '</ul></div>' +
     '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div><div class="calendar-agenda">' + (agenda || '<p class="empty-state">No drafts this month.</p>') + '</div>';
 }
 function preview(index, finalReview = false) {
