@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { campaignMediaIndices, campaignPeriods, compatibleChannels, canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
+import { campaignMediaIndices, campaignPeriods, compatibleChannels, canBundle, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
 
 import { appendAutoPostingWeek, upcomingAutoWeeks } from './auto-posting.mjs';
 
@@ -65,7 +65,8 @@ function validCampaign(campaign, workspace, profile) {
   if (typeof creatorSchedule !== 'object' || Array.isArray(creatorSchedule) ||
       Object.entries(creatorSchedule).some(([id, scheduled]) => !dateValid(scheduled?.at) ||
         (scheduled.account !== undefined && !/^\d+$/.test(scheduled.account)) ||
-        !drafts?.some(draft => draft[8] === id && ['graphic', 'reel'].includes(draft[6])))) return false;
+        (scheduled.facebookPage !== undefined && !/^\d+$/.test(scheduled.facebookPage)) ||
+        !drafts?.some(draft => creatorScheduleKey(draft) === id && ['graphic', 'reel'].includes(draft[6])))) return false;
   const mediaValid = item => item && ['photo', 'reel', 'carousel'].includes(item.format) && typeof item.approved === 'boolean' &&
     Array.isArray(item.ids) && new Set(item.ids).size === item.ids.length &&
     item.ids.every(id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id)) &&
@@ -551,19 +552,37 @@ export async function createCampaignStore(connectionString) {
       if (campaign.creatorSchedule) {
         const schedule = {};
         for (const [id, entry] of Object.entries(campaign.creatorSchedule)) {
-          const index = campaign.drafts.findIndex(draft => draft[8] === id);
-          if (!campaign.scheduled.includes(index) || campaign.immediate?.[index] ||
-              campaign.planDates?.[index] !== entry.at || !campaign.destinations?.[index]?.includes('instagram')) continue;
+          const index = campaign.drafts.findIndex(draft => creatorScheduleKey(draft) === id);
+          const draft = campaign.drafts[index];
+          if (!draft || !campaign.scheduled.includes(index) || campaign.immediate?.[index] ||
+              campaign.planDates?.[index] !== entry.at) continue;
+          const destinations = destinationsFor(campaign, draft, index);
           const existing = current?.campaign.creatorSchedule?.[id];
-          if (existing) {
-            schedule[id] = { at: entry.at, account: existing.account };
-            continue;
+          const publicationKey = createHash('sha256').update(draft[8] ?? JSON.stringify([draft, entry.at])).digest('hex');
+          const updated = { at: entry.at, publicationKey };
+          if (existing?.at === entry.at && existing.account === entry.account && existing.facebookPage === entry.facebookPage) {
+            if (destinations.includes('instagram') && existing.account) updated.account = existing.account;
+            if (destinations.includes('facebook') && existing.facebookPage) updated.facebookPage = existing.facebookPage;
+          } else {
+            if (Date.parse(entry.at) <= Date.now()) return { invalidSchedule: 'Choose a future publishing time.' };
+            const media = campaign.media?.[index];
+            if (!media?.approved || media.format !== (draft[6] === 'reel' ? 'reel' : 'photo')) {
+              return { invalidSchedule: 'Attach and approve the photo or video before scheduling automatic publishing.' };
+            }
+            if (destinations.includes('instagram')) {
+              const { rows: [account] } = await client.query(`SELECT user_id FROM socialforge_instagram_connections
+                WHERE workspace = $1 AND (expires_at IS NULL OR expires_at > now())`, [rowKey]);
+              if (!account) return { invalidSchedule: 'Connect Instagram before scheduling automatic publishing.' };
+              updated.account = account.user_id;
+            }
+            if (destinations.includes('facebook')) {
+              const { rows: [page] } = await client.query(`SELECT page_id FROM socialforge_facebook_connections
+                WHERE workspace = $1`, [rowKey]);
+              if (!page) return { invalidSchedule: 'Connect a Facebook Page before scheduling automatic publishing.' };
+              updated.facebookPage = page.page_id;
+            }
           }
-          if (Date.parse(entry.at) <= Date.now()) return { invalidSchedule:true };
-          const { rows: [account] } = await client.query(`SELECT user_id FROM socialforge_instagram_connections
-            WHERE workspace = $1 AND (expires_at IS NULL OR expires_at > now())`, [rowKey]);
-          if (!account) return { invalidSchedule:true };
-          schedule[id] = { at: entry.at, account: account.user_id };
+          if (updated.account || updated.facebookPage) schedule[id] = updated;
         }
         campaign.creatorSchedule = schedule;
       }
@@ -592,7 +611,7 @@ export async function createCampaignStore(connectionString) {
       return saved;
     });
     if (result?.expired) return respond(response, 429, { error: 'The campaign generation reservation expired. Try again.' });
-    if (result?.invalidSchedule) return respond(response, 422, { error: 'Choose a future time and connect Instagram before scheduling.' });
+    if (result?.invalidSchedule) return respond(response, 422, { error: result.invalidSchedule });
     if (!result) {
       respond(response, 400, { error: 'One or more media files are unavailable or do not match the selected format.' });
       return;
@@ -1095,20 +1114,28 @@ export async function createCampaignStore(connectionString) {
     },
     async dueCreatorPosts() {
       const { rows } = await pool.query(`
-        SELECT state.workspace, draft.entry->>8 AS id
+        SELECT state.workspace, identity.id, channel.platform
         FROM socialforge_campaign_state state
-        JOIN socialforge_instagram_connections account ON account.workspace = state.workspace
         CROSS JOIN LATERAL jsonb_array_elements(coalesce(state.campaign->'drafts', '[]')) WITH ORDINALITY draft(entry, position)
-        LEFT JOIN socialforge_instagram_publications publication ON publication.workspace = state.workspace
-          AND publication.draft_key = encode(sha256(convert_to(draft.entry->>8, 'UTF8')), 'hex')
-        WHERE state.campaign->'creatorSchedule'->(draft.entry->>8)->>'account' = account.user_id
-          AND state.campaign->'scheduled' @> jsonb_build_array(draft.position - 1)
+        CROSS JOIN LATERAL (SELECT coalesce(draft.entry->>8, concat_ws(':', draft.entry->>0, draft.entry->>1,
+          coalesce(draft.entry->>6, CASE WHEN draft.entry->>1 = 'instagram' THEN 'reel' ELSE '' END))) AS id) identity
+        CROSS JOIN LATERAL (SELECT state.campaign->'creatorSchedule'->identity.id AS entry) schedule
+        CROSS JOIN LATERAL (SELECT coalesce(schedule.entry->>'publicationKey',
+          encode(sha256(convert_to(draft.entry->>8, 'UTF8')), 'hex')) AS key) publication
+        CROSS JOIN LATERAL (VALUES ('instagram'), ('facebook')) channel(platform)
+        LEFT JOIN socialforge_instagram_connections instagram ON instagram.workspace = state.workspace
+        LEFT JOIN socialforge_facebook_connections facebook ON facebook.workspace = state.workspace
+        LEFT JOIN socialforge_instagram_publications ip ON ip.workspace = state.workspace AND ip.draft_key = publication.key
+        LEFT JOIN socialforge_facebook_publications fp ON fp.workspace = state.workspace AND fp.draft_key = publication.key
+        WHERE state.campaign->'scheduled' @> jsonb_build_array(draft.position - 1)
           AND state.campaign->'immediate'->((draft.position - 1)::text) IS DISTINCT FROM 'true'::jsonb
-          AND state.campaign->'creatorSchedule'->(draft.entry->>8)->>'at' = state.campaign->'planDates'->>((draft.position - 1)::text)
-          AND (state.campaign->'planDates'->>((draft.position - 1)::text))::timestamptz <= now()
-          AND (account.expires_at IS NULL OR account.expires_at > now())
-          AND publication.published IS DISTINCT FROM true
-        ORDER BY state.campaign->'planDates'->>((draft.position - 1)::text)`);
+          AND schedule.entry->>'at' = state.campaign->'planDates'->>((draft.position - 1)::text)
+          AND (schedule.entry->>'at')::timestamptz <= now()
+          AND ((channel.platform = 'instagram' AND schedule.entry->>'account' = instagram.user_id
+            AND (instagram.expires_at IS NULL OR instagram.expires_at > now()) AND ip.published IS DISTINCT FROM true)
+            OR (channel.platform = 'facebook' AND schedule.entry->>'facebookPage' = facebook.page_id
+            AND fp.published IS DISTINCT FROM true))
+        ORDER BY schedule.entry->>'at' `);
       return rows;
     },
     async readInstagramPublication(workspace, draftKey) {

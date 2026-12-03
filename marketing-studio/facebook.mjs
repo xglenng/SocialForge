@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
-import { destinationsFor } from './web/campaign-refresh.js';
+import { creatorScheduleKey, destinationsFor } from './web/campaign-refresh.js';
 
 const graph = 'https://graph.facebook.com/v27.0/';
 const callbackPath = '/api/facebook/callback';
@@ -61,7 +61,85 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
     return { statusUnknown: true };
   }
 
-  return async function facebook(request, response, url, workspace) {
+  async function confirmVideo(workspace, draftKey, postId, token, reply) {
+    const { published, status } = await metaJson(new URL(postId + '?fields=published,status', graph), token);
+    if (status?.video_status === 'error') return reply(422, { error: 'Facebook could not process this video.' });
+    if (published !== true || status?.video_status !== 'ready') return reply(200, { post: 'submitted' });
+    await store.finishFacebookPublication(workspace, draftKey, postId, true);
+    return reply(200, { post: 'published' });
+  }
+
+  async function publishDraft(workspace, current, index, reply, scheduledPage) {
+    const draft = current.campaign.drafts[index];
+    if (!destinationsFor(current.campaign, draft, index).includes('facebook')) {
+      return reply(400, { error: 'Select Facebook for this draft first.' });
+    }
+    const attachment = current.campaign.media?.[index];
+    if (!['photo', 'reel'].includes(attachment?.format) || attachment.ids?.length !== 1) {
+      return reply(400, { error: 'Facebook publishing requires a saved draft with one JPEG or MP4.' });
+    }
+    const page = await store.readFacebook(workspace);
+    if (scheduledPage && (!attachment.approved || page?.page_id !== scheduledPage)) {
+      return reply(409, { error: 'The scheduled Facebook Page or approved media is unavailable.' });
+    }
+    if (!page) return reply(409, { error: 'Connect a Facebook Page first.' });
+    let token;
+    try {
+      token = pageToken(workspace, page);
+      if (!await canPublish(token, page.page_id)) throw new Error();
+    } catch {
+      return reply(409, { error: 'Reconnect Facebook and grant Page publishing access.' });
+    }
+    const file = await store.readMedia(workspace, attachment.ids[0]);
+    const video = attachment.format === 'reel';
+    if (file?.type !== (video ? 'video/mp4' : 'image/jpeg')) {
+      return reply(400, { error: 'The saved media is missing or has the wrong format.' });
+    }
+    const draftKey = hashState(draft[8] ?? JSON.stringify([draft, current.campaign.planDates?.[index]]));
+    if (!await store.claimFacebookPublication(workspace, draftKey, page.page_id)) {
+      const post = await store.readFacebookPublication(workspace, draftKey);
+      if (post?.page_id !== page.page_id || !post.post_id) {
+        return reply(409, { error: 'This draft already started publishing. Check the Facebook Page before retrying.' });
+      }
+      if (post.published) return reply(200, { post: 'published' });
+      try { return await confirmVideo(workspace, draftKey, post.post_id, token, reply); }
+      catch { return reply(502, { error: 'Could not check Facebook publication. Try Check Facebook again.' }); }
+    }
+    const edit = current.campaign.edits?.[index];
+    const body = new FormData();
+    body.set(video ? 'description' : 'message', edit?.[1] ?? draft[3]);
+    body.set('published', 'true');
+    body.set('source', new Blob([file.bytes], { type: file.type }), video ? 'video.mp4' : 'photo.jpg');
+    try {
+      const base = video ? 'https://graph-video.facebook.com/v27.0/' : graph;
+      const result = await fetch(base + page.page_id + (video ? '/videos' : '/photos'), {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token },
+        body, redirect: 'error', signal: AbortSignal.timeout(45000)
+      });
+      const data = await result.json();
+      if (!result.ok && result.status >= 400 && result.status < 500 && data.error) {
+        await store.clearRejectedFacebookPublication(workspace, draftKey);
+        return reply(422, { error: 'Facebook rejected the post. Check the Page permissions and media.' });
+      }
+      if (!result.ok || !numeric(data.id)) throw new Error();
+      await store.finishFacebookPublication(workspace, draftKey, data.id, !video);
+      return reply(200, { post: video ? 'submitted' : 'published' });
+    } catch {
+      return reply(502, { error: 'Facebook did not confirm the submission. Check the Page before retrying.' });
+    }
+  }
+
+  async function publishScheduled(workspace, id) {
+    const current = await store.readCampaign(workspace);
+    const campaign = current.campaign;
+    const index = campaign?.drafts?.findIndex(draft => creatorScheduleKey(draft) === id);
+    const entry = campaign?.creatorSchedule?.[id];
+    if (!entry?.facebookPage || !campaign.scheduled.includes(index) || campaign.immediate?.[index] ||
+        campaign.planDates?.[index] !== entry.at || Date.parse(entry.at) > Date.now()) return 'skipped';
+    return publishDraft(workspace, current, index, (_status, data) => data.post ?? 'failed', entry.facebookPage);
+  }
+
+  async function facebook(request, response, url, workspace) {
     const ready = configured && url.origin === callback.origin;
     if (url.pathname === '/api/facebook' && request.method === 'GET') {
       const page = await store?.readFacebook(workspace);
@@ -73,14 +151,6 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
       return respond(response, 200, { configured: ready, connection });
     }
 
-    async function confirmVideo(workspace, draftKey, postId, token) {
-      const { published, status } = await metaJson(new URL(postId + '?fields=published,status', graph), token);
-      if (status?.video_status === 'error') return respond(response, 422, { error: 'Facebook could not process this video.' });
-      if (published !== true || status?.video_status !== 'ready') return respond(response, 200, { post: 'submitted' });
-      await store.finishFacebookPublication(workspace, draftKey, postId, true);
-      return respond(response, 200, { post: 'published' });
-    }
-
     if (url.pathname === '/api/facebook/publish' && request.method === 'POST') {
       if (!ready || request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to publish.' });
       let input;
@@ -89,59 +159,7 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
       const current = await store.readCampaign(workspace);
       const draft = Number.isInteger(index) && current.campaign?.drafts?.[index];
       if (!draft || current.version !== version) return respond(response, 409, { error: 'Refresh the campaign before publishing.' });
-      if (!destinationsFor(current.campaign, draft, index).includes('facebook')) {
-        return respond(response, 400, { error: 'Select Facebook for this draft first.' });
-      }
-      const attachment = current.campaign.media?.[index];
-      if (!draft[8] || !['photo', 'reel'].includes(attachment?.format) || attachment.ids?.length !== 1) {
-        return respond(response, 400, { error: 'Facebook publishing requires a saved draft with one JPEG or MP4.' });
-      }
-      const page = await store.readFacebook(workspace);
-      if (!page) return respond(response, 409, { error: 'Connect a Facebook Page first.' });
-      let token;
-      try {
-        token = pageToken(workspace, page);
-        if (!await canPublish(token, page.page_id)) throw new Error();
-      } catch {
-        return respond(response, 409, { error: 'Reconnect Facebook and grant Page publishing access.' });
-      }
-      const file = await store.readMedia(workspace, attachment.ids[0]);
-      const video = attachment.format === 'reel';
-      if (file?.type !== (video ? 'video/mp4' : 'image/jpeg')) {
-        return respond(response, 400, { error: 'The saved media is missing or has the wrong format.' });
-      }
-      const draftKey = hashState(draft[8]);
-      if (!await store.claimFacebookPublication(workspace, draftKey, page.page_id)) {
-        const post = await store.readFacebookPublication(workspace, draftKey);
-        if (post?.page_id !== page.page_id || !post.post_id) {
-          return respond(response, 409, { error: 'This draft already started publishing. Check the Facebook Page before retrying.' });
-        }
-        if (post.published) return respond(response, 200, { post: 'published' });
-        try { return await confirmVideo(workspace, draftKey, post.post_id, token); }
-        catch { return respond(response, 502, { error: 'Could not check Facebook publication. Try Check Facebook again.' }); }
-      }
-      const edit = current.campaign.edits?.[index];
-      const body = new FormData();
-      body.set(video ? 'description' : 'message', edit?.[1] ?? draft[3]);
-      body.set('published', 'true');
-      body.set('source', new Blob([file.bytes], { type: file.type }), video ? 'video.mp4' : 'photo.jpg');
-      try {
-        const base = video ? 'https://graph-video.facebook.com/v27.0/' : graph;
-        const result = await fetch(base + page.page_id + (video ? '/videos' : '/photos'), {
-          method: 'POST', headers: { Authorization: 'Bearer ' + token },
-          body, redirect: 'error', signal: AbortSignal.timeout(45000)
-        });
-        const data = await result.json();
-        if (!result.ok && result.status >= 400 && result.status < 500 && data.error) {
-          await store.clearRejectedFacebookPublication(workspace, draftKey);
-          return respond(response, 422, { error: 'Facebook rejected the post. Check the Page permissions and media.' });
-        }
-        if (!result.ok || !numeric(data.id)) throw new Error();
-        await store.finishFacebookPublication(workspace, draftKey, data.id, !video);
-        return respond(response, 200, { post: video ? 'submitted' : 'published' });
-      } catch {
-        return respond(response, 502, { error: 'Facebook did not confirm the submission. Check the Page before retrying.' });
-      }
+      return publishDraft(workspace, current, index, (status, data) => respond(response, status, data));
     }
 
     if (url.pathname === callbackPath && request.method === 'GET') {
@@ -242,5 +260,6 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
       response_type: 'code', override_default_response_type: 'true'
     });
     return respond(response, 200, { authorize: authorize.href });
-  };
+  }
+  return Object.assign(facebook, { configured, publishScheduled });
 }

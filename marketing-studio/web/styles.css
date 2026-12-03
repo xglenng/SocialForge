@@ -1166,3 +1166,19 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   text-overflow:ellipsis;
 }
 #research-sort-note {margin-bottom:10px}
+
+@media (max-width:700px) {
+  #content .row {
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"title title" "status preview";
+    gap:8px 12px;
+    padding:12px;
+  }
+  #content .row-title {grid-area:title;align-items:flex-start}
+  #content .row-title > div {min-width:0;overflow-wrap:anywhere}
+  #content .row > .badge {grid-area:status;max-width:100%;white-space:normal}
+  #content .row > .preview-button {grid-area:preview;min-height:44px}
+  .calendar-agenda .agenda-row {align-items:flex-start}
+  .calendar-agenda .agenda-row > div {min-width:0;overflow-wrap:anywhere}
+  .calendar-agenda .agenda-row .preview-button {flex:none;min-height:44px}
+}

@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=calendar-visibility';
+import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=publish-schedule';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -122,9 +122,10 @@ const isScheduled = index => !isImmediate(index) && campaign.scheduled.includes(
 const isCalendarHidden = index => campaign.calendarHidden?.includes(index) ?? false;
 const restoreCalendarItems = indices => (campaign.calendarHidden ?? []).filter(index => !indices.includes(index));
 const isApproved = index => campaign.approved?.includes(index) ?? false;
+const scheduledPublication = index => assets[index] && campaign.creatorSchedule?.[creatorScheduleKey(assets[index])];
 const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft',
   ...(isImmediate(index) ? ['Ready to post now'] : isScheduled(index)
-    ? [campaign.creatorSchedule?.[assets[index]?.[8]] ? 'Instagram scheduled' : 'Planned'] : [])].join(' · ');
+    ? [scheduledPublication(index) ? 'Publishing scheduled' : 'Planned'] : [])].join(' · ');
 const isBundled = index => campaign.bundles?.[index] === true;
 const postChannels = index => destinationsFor(campaign, assets[index], index);
 const channelLabel = index => postChannels(index).length > 1
@@ -269,8 +270,8 @@ async function updateCampaign(changes) {
   updateControls();
   try {
     return await save({ ...campaign, ...changes });
-  } catch {
-    announce('Could not save the change. Refresh to check the current campaign, then try again.');
+  } catch (error) {
+    announce(error.message || 'Could not save the change.', 'error');
     return false;
   } finally {
     busy = false;
@@ -591,12 +592,14 @@ function markCalendarPosted(key, platform) {
 
 function calendarPlatformStatuses(index, pendingState) {
   const posted = publishedPlatforms(index);
+  const schedule = scheduledPublication(index);
   const platforms = [...new Set([...postChannels(index), ...posted])].filter(platform =>
     platform === 'instagram' || platform === 'facebook');
   return platforms.map(platform => {
     const state = posted.includes(platform) ? 'posted' : pendingState;
+    const queued = state === 'drafted' && Boolean(platform === 'instagram' ? schedule?.account : schedule?.facebookPage);
     return '<span class="calendar-platform calendar-state calendar-state--' + state + '">' +
-      channels[platform][0] + ' · ' + calendarStates[state] + '</span>';
+      channels[platform][0] + ' · ' + (queued ? 'Scheduled' : calendarStates[state]) + '</span>';
   }).join('');
 }
 
@@ -872,9 +875,20 @@ function showReschedule(finalReview = false) {
   const index = activeAsset;
   const current = finalReview && !campaign.planDates?.[index] ? '' : localInputValue(eventTime(assets[index],index));
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const canSchedulePublishing = member => {
+    const draft = assets[member];
+    return storageMode === 'shared' && ['graphic','reel'].includes(draft?.[6]) &&
+      postChannels(member).some(channel => ['instagram','facebook'].includes(channel));
+  };
+  const supportsPublishing = canSchedulePublishing(index);
+
   el('preview-content').innerHTML = '<div class="dialog-inner"><h2 id="preview-title">' + (finalReview ? 'Add to schedule' : 'Set plan date') + '</h2>' +
     '<p class="date">Times are shown in ' + safe(timezone) + '.</p><form id="reschedule-form" class="form-stack">' +
-    (!finalReview && postChannels(index).includes('instagram') ? '<label>When<select name="timing"><option value="scheduled">Choose a date and time</option><option value="immediate">Post immediately</option></select></label>' : '') +
+    ('<label>Action<select name="timing">' +
+      (supportsPublishing ? '<option value="publish">Publish automatically</option>' : '') +
+      '<option value="scheduled">Plan date only</option>' +
+      (!finalReview && postChannels(index).includes('instagram') ? '<option value="immediate">Post immediately</option>' : '') +
+      '</select></label>') +
     '<label id="plan-date-field">Date and time<input name="when" type="datetime-local" value="' + current + '" required></label>' +
     '<div class="draft-actions' + (finalReview ? ' mobile-composer-actions' : '') + '"><button class="primary" id="save-date" type="submit">Save plan date</button>' +
     '<button type="button" class="secondary" id="cancel-edit">Cancel</button></div></form></div>';
@@ -888,10 +902,10 @@ function showReschedule(finalReview = false) {
     const immediately = timing?.value === 'immediate';
     form.elements.when.disabled = immediately;
     el('plan-date-field').hidden = immediately;
-    el('save-date').textContent = immediately ? 'Save immediate option' : finalReview ? 'Add to schedule' : 'Save plan date';
+    el('save-date').textContent = immediately ? 'Save immediate option' : timing.value === 'publish' ? 'Schedule publishing' : 'Save plan date';
   }
   if (timing) {
-    timing.value = isImmediate(index) ? 'immediate' : 'scheduled';
+    timing.value = supportsPublishing ? 'publish' : 'scheduled';
     timing.addEventListener('change', updateTiming);
   }
   updateTiming();
@@ -905,17 +919,19 @@ function showReschedule(finalReview = false) {
       return;
     }
     for (const member of group) delete immediate[member];
+    const automatic = timing.value === 'publish';
     const date = new Date(form.elements.when.value);
-    if (!Number.isFinite(date.getTime()) || (finalReview && date.getTime() <= Date.now()) || localInputValue(date) !== form.elements.when.value) {
-      announce(finalReview ? 'Choose a valid future date and time.' : 'Choose a valid local date and time.', 'error');
+    if (!Number.isFinite(date.getTime()) || (automatic && date.getTime() <= Date.now()) || localInputValue(date) !== form.elements.when.value) {
+      announce(automatic ? 'Choose a valid future date and time.' : 'Choose a valid local date and time.', 'error');
       return;
     }
     const creatorSchedule = { ...campaign.creatorSchedule };
     for (const member of group) {
-      const id = assets[member]?.[8];
-      if (id && (creatorSchedule[id] || (finalReview && postChannels(member).includes('instagram')))) {
-        creatorSchedule[id] = { ...creatorSchedule[id], at:date.toISOString() };
-      }
+      if (!assets[member]) continue;
+      const id = creatorScheduleKey(assets[member]);
+      if (automatic && canSchedulePublishing(member)) {
+        creatorSchedule[id] = { at:date.toISOString() };
+      } else delete creatorSchedule[id];
     }
     const saved = await updateCampaign({
       immediate,
@@ -929,9 +945,7 @@ function showReschedule(finalReview = false) {
       render();
       if (finalReview) el('preview').close();
       else preview(index);
-      announce(finalReview && postChannels(index).includes('instagram') ? 'Instagram post scheduled.' : 'Plan date saved.', 'success');
-    } else if (!saved) {
-      announce('Could not save the schedule. Try again.', 'error');
+      announce(automatic ? 'Publishing scheduled.' : 'Plan date saved.', 'success');
     }
   });
   updateControls();
@@ -951,7 +965,7 @@ function renderDestinations(index) {
   if (!campaign.destinations?.[index] && !instagram && !canChooseBundle) return '';
   const destinations = instagram || campaign.destinations?.[index]
     ? channelIcons(index) + '<p class="date">' + safe(channelLabel(index)) + ' · ' +
-      (isImmediate(index) ? 'Ready for Post now' : isScheduled(index) ? 'Planned for manual publishing' : 'Choose a date to plan this draft') + '</p>'
+      (isImmediate(index) ? 'Ready for Post now' : isScheduled(index) ? (scheduledPublication(index) ? 'Automatic publishing scheduled' : 'Plan date only') : 'Choose a date to plan this draft') + '</p>'
     : '';
   const story = hasStory || canSelectStory
     ? '<div class="story-destination" id="story-destination"' + (hasStory ? '' : ' hidden') +
@@ -1670,7 +1684,7 @@ document.addEventListener('click', async event => {
     const index = activeAsset;
     const hidden = isCalendarHidden(index);
     const creatorSchedule = { ...campaign.creatorSchedule };
-    if (!hidden && assets[index]?.[8]) delete creatorSchedule[assets[index][8]];
+    if (!hidden && assets[index]) delete creatorSchedule[creatorScheduleKey(assets[index])];
     const changes = hidden ? { calendarHidden: restoreCalendarItems([index]) } : {
       calendarHidden: [...(campaign.calendarHidden ?? []), index],
       scheduled: campaign.scheduled.filter(member => member !== index),

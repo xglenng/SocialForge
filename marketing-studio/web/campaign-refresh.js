@@ -10,6 +10,8 @@ export const maxCampaignDrafts = 100;
 export const draftSlot = ([day, channel, , , , , format, , id]) =>
   id ? 'manual:' + id : [day, channel, format ?? (channel === 'instagram' ? 'reel' : '')].join(':');
 
+export const creatorScheduleKey = draft => draft[8] ?? draftSlot(draft);
+
 export const canBundle = draft => draft?.[1] === 'facebook' ||
   (draft?.[1] === 'instagram' && draft[6] !== 'story');
 

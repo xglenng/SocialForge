@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
 import { sendMedia } from './media.mjs';
 import { instagramCaption } from './web/caption-hashtags.js';
-import { destinationsFor } from './web/campaign-refresh.js';
+import { creatorScheduleKey, destinationsFor } from './web/campaign-refresh.js';
 
 export const instagramMediaPath = '/api/instagram/publish-media/';
 export const instagramPublishPath = '/api/instagram/publish';
@@ -183,7 +183,7 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
   async function publishScheduled(workspace, id, profile) {
     if (!mediaKey) return 'permission';
     const { campaign } = await store.readCampaign(workspace);
-    const index = campaign?.drafts?.findIndex(draft => draft[8] === id);
+    const index = campaign?.drafts?.findIndex(draft => creatorScheduleKey(draft) === id);
     const draft = campaign?.drafts?.[index];
     const date = Date.parse(campaign?.planDates?.[index]);
     const scheduled = campaign?.creatorSchedule?.[id];
@@ -202,7 +202,7 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
     try { token = accountToken(account, workspace); }
     catch { return 'permission'; }
     return publishPart(workspace, account, graphFor(account), token, {
-      key: keyFor(draft), caption, video, ids: attachment.ids
+      key: keyFor(draft, scheduled.at), caption, video, ids: attachment.ids
     });
   }
   return { publish, serveMedia, publishScheduled };
