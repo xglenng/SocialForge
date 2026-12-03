@@ -900,3 +900,27 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 #references ~ details summary {list-style:none;display:inline-block;color:var(--accent)}
 #references ~ details summary::-webkit-details-marker {display:none}
 #references ~ details form {margin-top:14px}
+
+.research-dialog {
+  width:min(620px, calc(100% - 28px));
+  max-height:85dvh;
+  padding:22px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--surface);
+  color:var(--ink);
+}
+.research-dialog::backdrop {background:rgb(15 23 42 / .46)}
+.research-dialog-head {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.research-dialog-head h2 {margin:0}
+.research-dialog .research-search {margin:16px 0;border:0;padding:0}
+.research-dialog .research-action,.research-dialog-row {
+  border:0;
+  border-radius:8px;
+  background:var(--soft);
+  color:var(--ink);
+  padding:8px 12px;
+  cursor:pointer;
+}
+.research-dialog-row {display:flex;align-items:center;gap:12px;text-align:left;font:inherit}
+.research-dialog-row .research-avatar {width:36px;height:36px}

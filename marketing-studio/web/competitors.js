@@ -1,5 +1,17 @@
 const el = id => document.getElementById(id);
-const status = el('research-status');
+const searchDialog = el('competitor-search-dialog');
+const searchInput = el('competitor-query');
+
+function setStatus(message) {
+  el(searchDialog.open ? 'competitor-search-status' : 'research-status').textContent = message;
+}
+
+function openSearch() {
+  if (searchDialog.open) return;
+  el('competitor-search-status').textContent = '';
+  searchDialog.showModal();
+  searchInput.focus();
+}
 const addReference = el('add-reference');
 let selectedName = '';
 let state;
@@ -67,7 +79,7 @@ async function request(method = 'GET', body) {
 
 async function save(next) {
   Object.assign(state, await request('PUT', { ...next, version: state.version }));
-  status.textContent = 'Research saved.';
+  setStatus('Research saved.');
 }
 
 async function run(action) {
@@ -75,7 +87,7 @@ async function run(action) {
   busy = true;
   render();
   try { await action(); }
-  catch (error) { status.textContent = error.message; }
+  catch (error) { setStatus(error.message); }
   finally { busy = false; render(); }
 }
 
@@ -135,7 +147,9 @@ function referencePreview(item) {
 function render() {
   const { competitors, references } = state.data;
   el('discover').disabled = busy || !state.ai;
-  el('discover').textContent = '✦ Auto-find · ' + state.cost + ' credits';
+  el('discover').textContent = '✦ Find similar businesses · ' + state.cost + ' credits';
+  el('dialog-discover').disabled = el('discover').disabled;
+  el('dialog-discover').textContent = el('discover').textContent;
   el('competitor-search-button').disabled = busy || !state.ai;
   el('competitor-search-button').setAttribute('aria-label', 'Search · ' + state.cost + ' credits');
   el('competitor-search-button').title = 'Search · ' + state.cost + ' credits';
@@ -163,8 +177,9 @@ function render() {
     tile('All', brandIcon(null, '▦'), !selectedName, () => select('')),
     ...competitors.map(item => tile(item.name, brandIcon(item.website),
       selectedName === item.name, () => select(item.name))),
-    tile('Add', brandIcon(null, '+'), null, () => el('competitor-query').focus())
+    tile('Add', brandIcon(null, '+'), null, openSearch)
   );
+  renderDialogWatchlist();
   const selected = competitors.find(item => item.name === selectedName);
   const details = el('competitor-details');
   details.hidden = !selected;
@@ -189,6 +204,7 @@ function render() {
       await save({ competitors: [...competitors, item], references });
       suggestions = suggestions.filter(result => result !== item);
       render();
+      searchDialog.close();
       select(state.data.competitors.find(competitor => competitor.website === item.website)?.name ?? item.name);
       el('competitor-details').focus();
     }, busy || saved || competitors.length >= 5);
@@ -203,12 +219,12 @@ function render() {
     card.append(element('p', [item.kind, item.competitor, new URL(item.url).hostname].filter(Boolean).join(' · '), 'date'),
       element('h3', item.title), element('p', item.notes), link('Open original', item.url));
     card.append(button('Adapt for my brand · ' + state.cost + ' credits', async () => {
-      status.textContent = 'Writing an original creative brief…';
+      setStatus('Writing an original creative brief…');
       const { brief } = await request('POST', { action: 'adapt', reference: item });
       el('adapted-brief').value = brief;
       el('adaptation').hidden = false;
       el('adapted-brief').focus();
-      status.textContent = 'Creative brief ready.';
+      setStatus('Creative brief ready.');
     }, busy || !state.ai || !item.notes));
     card.append(button('Remove reference', () => save({ competitors, references: references.filter(other => other !== item) }), busy));
     return card;
@@ -216,19 +232,48 @@ function render() {
   if (!visible.length) el('references').append(element('p', 'Save a post or ad to see it here.', 'date'));
 }
 
+function renderDialogWatchlist() {
+  const query = searchInput.value.trim().toLowerCase();
+  const matches = state.data.competitors.filter(item =>
+    item.name.toLowerCase().includes(query) || new URL(item.website).hostname.includes(query));
+  const rows = matches.map(item => {
+    const row = element('button', '', 'research-dialog-row');
+    row.type = 'button';
+    row.append(brandIcon(item.website), element('span', item.name));
+    row.addEventListener('click', () => {
+      selectedName = item.name;
+      searchDialog.close();
+      render();
+      el('competitor-details').focus();
+    });
+    return row;
+  });
+  el('dialog-watchlist').replaceChildren(...rows);
+}
+
+searchInput.addEventListener('input', () => {
+  if (state) renderDialogWatchlist();
+});
+searchDialog.addEventListener('close', () => {
+  if (searchDialog.contains(document.activeElement) || document.activeElement === document.body) {
+    el('watchlist').lastElementChild?.focus();
+  }
+});
+el('dialog-discover').addEventListener('click', () => el('discover').click());
 el('discover').addEventListener('click', () => void run(async () => {
-  status.textContent = 'Looking for businesses in your market…';
+  openSearch();
+  setStatus('Looking for websites that match your brand…');
   ({ suggestions } = await request('POST', { action: 'discover' }));
-  status.textContent = suggestions.length ? '' : 'No competitors found. Try searching by business name or domain.';
+  setStatus(suggestions.length ? '' : 'No similar websites found. No credits were charged.');
 }));
 el('search-competitors').addEventListener('submit', event => {
   event.preventDefault();
   const query = el('competitor-query').value.trim();
   if (!query) return;
   void run(async () => {
-    status.textContent = 'Searching for ' + query + '…';
+    setStatus('Searching for ' + query + '…');
     ({ suggestions } = await request('POST', { action: 'search', query }));
-    status.textContent = suggestions.length ? '' : 'No matches found. Try the official website domain.';
+    setStatus(suggestions.length ? '' : 'No matches found. Try the official website domain.');
   });
 });
 function bind(form, key) {
@@ -245,11 +290,11 @@ bind(addReference, 'references');
 el('copy-brief').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(el('adapted-brief').value);
-    status.textContent = 'Brief copied.';
+    setStatus('Brief copied.');
   } catch {
     el('adapted-brief').select();
-    status.textContent = 'Select and copy the brief.';
+    setStatus('Select and copy the brief.');
   }
 });
 
-request().then(data => { state = data; render(); }).catch(error => { status.textContent = error.message; });
+request().then(data => { state = data; render(); }).catch(error => { setStatus(error.message); });

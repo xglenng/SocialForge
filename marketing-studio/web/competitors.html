@@ -17,19 +17,28 @@
   <section class="research-toolbar" aria-labelledby="watchlist-heading">
     <div class="research-toolbar-head">
       <h2 id="watchlist-heading">Watchlist <span id="watchlist-count" class="date"></span></h2>
-      <button type="button" id="discover" class="research-action" disabled>Auto-find with AI</button>
+      <button type="button" id="discover" class="research-action" disabled>Find similar businesses</button>
     </div>
     <div id="watchlist" class="research-watchlist"></div>
+  </section>
+  <p id="research-status" class="account-status" role="status"></p>
+  <dialog id="competitor-search-dialog" class="research-dialog" aria-labelledby="competitor-search-heading">
+    <div class="research-dialog-head">
+      <h2 id="competitor-search-heading">Find competitors</h2>
+      <form method="dialog"><button class="research-action" aria-label="Close search">×</button></form>
+    </div>
     <form id="search-competitors" class="research-search" role="search">
       <input type="search" id="competitor-query" aria-label="Search by business name or domain" placeholder="Search by business name or domain…" maxlength="100" required>
       <button class="research-action" id="competitor-search-button" type="submit" aria-label="Search" disabled>↵</button>
     </form>
-  </section>
-  <p id="research-status" class="account-status" role="status"></p>
+    <p id="competitor-search-status" class="account-status" role="status"></p>
+    <div id="dialog-watchlist" class="research-results"></div>
   <section id="suggestions-section" hidden aria-labelledby="suggestions-heading">
     <h2 id="suggestions-heading">Search results</h2>
     <div id="suggestions" class="research-results"></div>
   </section>
+    <button type="button" id="dialog-discover" class="research-action" disabled>Find similar businesses</button>
+  </dialog>
   <section id="competitor-details" class="competitor-card" tabindex="-1" hidden></section>
   <section aria-labelledby="references-heading">
     <h2 id="references-heading">Saved posts and ads</h2>
