@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=calendar-media">
-<script type="module" src="app.js?v=calendar-media"></script>
+<link rel="stylesheet" href="styles.css?v=calendar-media-nav">
+<script type="module" src="app.js?v=calendar-media-nav"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -28,12 +28,11 @@
     <button data-view="library"><span data-icon="layers"></span><span>Library</span></button>
     <button type="button" id="open-asset-page"><span data-icon="image"></span><span>Media Library</span><span id="asset-nav-progress" class="library-spinner" role="status" aria-label="Creating similar image" hidden></span></button>
     <a class="competitor-nav-link" href="/competitors"><span aria-hidden="true">◎</span><span>Competitors</span></a>
-    <button type="button" id="workspace-more" disabled aria-expanded="false" aria-controls="workspace-links"><span data-icon="more"></span><span>More</span><span id="mobile-asset-progress" class="library-spinner" role="status" aria-label="Creating similar image" hidden></span></button>
+    <button type="button" id="workspace-more" disabled aria-expanded="false" aria-controls="workspace-links"><span data-icon="more"></span><span>More</span></button>
   </nav>
   <div class="workspace-links account-menu" id="workspace-links" hidden>
     <div class="mobile-workspace-links">
       <button type="button" data-view="library"><span data-icon="layers"></span>Library</button>
-      <button type="button" id="mobile-open-assets" disabled><span data-icon="image"></span>Media Library</button>
       <a href="/competitors"><span aria-hidden="true">◎</span>Competitors</a>
       <h2>Account</h2>
     </div>

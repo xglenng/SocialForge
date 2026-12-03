@@ -202,7 +202,7 @@ function updateControls() {
   updateCampaignQuote();
   el('retry-campaign-media').disabled = blocked;
   el('create-post').disabled = blocked || storageMode !== 'shared';
-  el('mobile-open-assets').disabled = el('open-asset-page').disabled = blocked || storageMode !== 'shared';
+  el('open-asset-page').disabled = blocked || storageMode !== 'shared';
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
   el('schedule').disabled = blocked || assets.every((_, index) => isImmediate(index) || isScheduled(index));
@@ -3060,7 +3060,7 @@ async function openAssetPage() {
 
 async function generateSimilarImage(pending) {
   similarImagePending = true;
-  el('mobile-asset-progress').hidden = el('asset-nav-progress').hidden = false;
+  el('asset-nav-progress').hidden = false;
   if (!assetPage.hidden) renderAssetPage();
   const post = (path, body) => mediaRequest(path, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
@@ -3098,21 +3098,15 @@ async function generateSimilarImage(pending) {
   } finally {
     sessionStorage.removeItem(similarImageKey);
     similarImagePending = false;
-    el('mobile-asset-progress').hidden = el('asset-nav-progress').hidden = true;
+    el('asset-nav-progress').hidden = true;
     if (!assetPage.hidden) renderAssetPage();
   }
 }
 
-for (const id of ['open-asset-page', 'mobile-open-assets']) {
-  el(id).addEventListener('click', () => {
-    setWorkspaceMenu(false);
-    void openAssetPage();
-  });
-}
+el('open-asset-page').addEventListener('click', () => void openAssetPage());
 el('asset-back').addEventListener('click', () => {
   closeAssetPage();
-  const trigger = el('open-asset-page');
-  (trigger.getClientRects().length ? trigger : el('workspace-more')).focus();
+  el('open-asset-page').focus();
 });
 el('asset-filter').addEventListener('change', renderAssetPage);
 

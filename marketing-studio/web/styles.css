@@ -81,17 +81,18 @@
 @media(min-width:701px){#preview{position:fixed;inset:12px 12px 12px auto;margin:0;width:min(600px,calc(100% - 24px));height:auto;max-height:none}}
 @media(max-width:700px){
   body:not(.account-page){padding-bottom:calc(74px + env(safe-area-inset-bottom))}
-  .workspace-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);overflow:visible}
+  .workspace-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);overflow:visible}
   .workspace-nav button,.workspace-nav #workspace-more{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-height:48px;padding:4px 2px;text-align:center;font-size:11px;line-height:1.15}
   .workspace-nav [data-view=overview]{order:1}
-  .workspace-nav .create-post-action{order:2;margin:0;border-radius:9px;min-height:48px}
-  .workspace-nav [data-view=calendar]{order:3}
-  .workspace-nav #workspace-more{order:4;position:relative}
-  .workspace-nav :is([data-view=library],#open-asset-page,.competitor-nav-link){display:none}
+  .workspace-nav #open-asset-page{order:2;position:relative}
+  .workspace-nav #asset-nav-progress{position:absolute;top:4px;right:5px;font-size:10px}
+  .workspace-nav .create-post-action{order:3;margin:0;border-radius:9px;min-height:48px}
+  .workspace-nav [data-view=calendar]{order:4}
+  .workspace-nav #workspace-more{order:5}
+  .workspace-nav :is([data-view=library],.competitor-nav-link){display:none}
   .mobile-workspace-links{display:grid;gap:2px}
   .mobile-workspace-links :is(a,button){display:flex;align-items:center;gap:10px;min-height:44px}
   .mobile-workspace-links h2{font-size:.75rem;color:var(--muted);padding:10px 10px 2px;border-top:1px solid var(--line);margin-top:4px}
-  #mobile-asset-progress{position:absolute;top:5px;right:8px;font-size:11px}
   .library-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:0 10px 12px}
   .gallery-copy{padding:9px}.gallery-copy strong{font-size:14px}.gallery-copy small{font-size:12px}
   .calendar{display:none}.calendar-agenda{display:block}
