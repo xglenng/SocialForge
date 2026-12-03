@@ -186,7 +186,7 @@ function visibleAdvertisers() {
 
 async function removeCompetitor(item) {
   const { competitors, references, hiddenAdvertisers = [] } = state.data;
-  const linked = foreplay.advertisers.find(advertiser => advertiser.name === item.name);
+  const linked = foreplay.advertisers.find(advertiser => advertiser.defaultAdvertiser && advertiser.name === item.name);
   await save({
     competitors: competitors.filter(other => other.name !== item.name),
     references,
@@ -254,7 +254,7 @@ function render() {
   renderSuggestions(competitors);
   const savedUrls = new Set(references.map(item => item.url));
   const visibleNames = new Set(filters.map(item => item.name));
-  const visible = [...foreplay.ads.filter(item => visibleNames.has(item.competitor) && !savedUrls.has(item.url) && !(state.data.hiddenAdvertisers ?? []).includes(item.competitor)), ...references.toReversed()]
+  const visible = [...foreplay.ads.filter(item => visibleNames.has(item.competitor) && !savedUrls.has(item.url)), ...references.toReversed()]
     .filter(item => !selectedName || item.competitor === selectedName);
   renderReferences(visible, competitors, references);
   const availability = foreplay.advertisers.find(advertiser => advertiser.name === selectedName)?.status;

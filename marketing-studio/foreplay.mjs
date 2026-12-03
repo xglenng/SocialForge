@@ -89,12 +89,12 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}) {
   })), ...legacy];
   const results = await Promise.all(advertisers.map(async ({ name, website, id }) => {
     const result = apiKey ? await cachedAds({ website, id }, apiKey) : { ads: [], status: 'unconfigured' };
-    return { name, website, status: result.status, ads: result.ads.map(ad => ({
+    return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, ads: result.ads.map(ad => ({
       ...ad, competitor: name, title: ad.title || name + ' ad'
     })) };
   }));
   return {
-    advertisers: results.map(({ name, website, status }) => ({ name, website, status })),
+    advertisers: results.map(({ name, website, defaultAdvertiser, status }) => ({ name, website, defaultAdvertiser, status })),
     ads: results.flatMap(result => result.ads).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)),
     unavailable: results.some(result => result.status === 'error' || result.status === 'unconfigured')
   };
