@@ -83,6 +83,8 @@
   body:not(.account-page){padding-bottom:calc(74px + env(safe-area-inset-bottom))}
   .workspace-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);overflow:visible}
   .workspace-nav button,.workspace-nav #workspace-more{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-height:48px;padding:4px 2px;text-align:center;font-size:11px;line-height:1.15}
+  .workspace-nav .workspace-nav-label{display:none}
+  .workspace-nav button [data-icon] svg{width:23px;height:23px}
   .workspace-nav [data-view=overview]{order:1}
   .workspace-nav #open-asset-page{order:2;position:relative}
   .workspace-nav #asset-nav-progress{position:absolute;top:4px;right:5px;font-size:10px}
@@ -765,8 +767,12 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 @media (max-width: 680px) {
   .research-gallery {grid-template-columns:repeat(2, minmax(0, 1fr))}
 }
-@media (max-width: 420px) {
-  .research-gallery {grid-template-columns:minmax(0, 1fr)}
+@media (max-width: 680px) {
+  .research-gallery {gap:10px}
+  .research-creative .research-creative-content {padding:10px}
+  .research-creative .research-identity {gap:7px;overflow-wrap:anywhere}
+  .research-creative .research-creative-actions {align-items:stretch}
+  .research-creative .research-creative-actions > * {width:100%;min-width:0;white-space:normal}
 }
 .research-preview {
   position:relative;

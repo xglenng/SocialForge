@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=calendar-media-nav">
+<link rel="stylesheet" href="styles.css?v=mobile-icon-nav">
 <script type="module" src="app.js?v=calendar-visibility-2"></script>
 </head>
 <body>
@@ -21,14 +21,14 @@
   </a>
   <div class="nav-label">WORKSPACE</div>
   <nav class="workspace-nav" aria-label="Workspace">
-    <button type="button" class="primary create-post-action" id="create-post" disabled><span data-icon="plus"></span><span>Create post</span></button>
+    <button type="button" class="primary create-post-action" id="create-post" disabled aria-label="Create post"><span data-icon="plus"></span><span class="workspace-nav-label">Create post</span></button>
     <a class="auto-sidebar-link" href="/auto-posting"><span aria-hidden="true">◷</span> Auto Posting <span class="auto-nav-state" data-auto-state aria-label="Checking weekly drafting">…</span></a>
-    <button data-view="overview" class="active"><span data-icon="grid"></span><span>Overview</span></button>
-    <button data-view="calendar"><span data-icon="calendar"></span><span>Calendar</span></button>
-    <button data-view="library"><span data-icon="layers"></span><span>Library</span></button>
-    <button type="button" id="open-asset-page"><span data-icon="image"></span><span>Media Library</span><span id="asset-nav-progress" class="library-spinner" role="status" aria-label="Creating similar image" hidden></span></button>
+    <button data-view="overview" class="active" aria-label="Overview"><span data-icon="grid"></span><span class="workspace-nav-label">Overview</span></button>
+    <button data-view="calendar" aria-label="Calendar"><span data-icon="calendar"></span><span class="workspace-nav-label">Calendar</span></button>
+    <button data-view="library" aria-label="Library"><span data-icon="layers"></span><span class="workspace-nav-label">Library</span></button>
+    <button type="button" id="open-asset-page" aria-label="Media Library"><span data-icon="image"></span><span class="workspace-nav-label">Media Library</span><span id="asset-nav-progress" class="library-spinner" role="status" aria-label="Creating similar image" hidden></span></button>
     <a class="competitor-nav-link" href="/competitors"><span aria-hidden="true">◎</span><span>Competitors</span></a>
-    <button type="button" id="workspace-more" disabled aria-expanded="false" aria-controls="workspace-links"><span data-icon="more"></span><span>More</span></button>
+    <button type="button" id="workspace-more" disabled aria-expanded="false" aria-controls="workspace-links" aria-label="More"><span data-icon="more"></span><span class="workspace-nav-label">More</span></button>
   </nav>
   <div class="workspace-links account-menu" id="workspace-links" hidden>
     <div class="mobile-workspace-links">
