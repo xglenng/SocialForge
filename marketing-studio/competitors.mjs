@@ -1,3 +1,4 @@
+import { readSavedMetaAdImage } from './ad-reference.mjs';
 import { readMetaInspiration } from './meta-ad-library.mjs';
 import { readForeplayAds } from './foreplay.mjs';
 import { searchDirectory } from './web/competitor-directory.js';
@@ -137,6 +138,17 @@ export async function handleCompetitors(request, response, url, workspace, profi
   let thumbnail;
   let requiresImage = false;
   let example = input?.action === 'adapt' ? reference(input.reference) : null;
+  let savedAdUrl;
+  if (input?.action === 'adapt-saved-meta-image') {
+    try {
+      const { ad, bytes } = await readSavedMetaAdImage(store, workspace, input.url);
+      thumbnail = 'data:image/jpeg;base64,' + bytes.toString('base64');
+      example = { kind: 'Ad image', notes: ad.notes || ad.title };
+      savedAdUrl = ad.url;
+    } catch {
+      return respond(response, 422, { error: 'Could not load the saved Meta ad image. No credits were charged.' });
+    }
+  }
   if (input?.action === 'adapt-ad') {
     const feed = input.source === 'inspiration' ? await readMetaInspiration(profile)
       : await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data);
@@ -164,7 +176,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
     const brief = text(result?.brief, 850);
     if (!brief) throw new Error('Empty research result');
     await store.settleGeneration(workspace, reservation, creditCosts.post);
-    return respond(response, 200, { brief, brandName: brand.name });
+    return respond(response, 200, { brief, brandName: brand.name, savedAdUrl });
   } catch (error) {
     await store.settleGeneration(workspace, reservation, 0);
     console.warn('Competitor research failed:', error.name);

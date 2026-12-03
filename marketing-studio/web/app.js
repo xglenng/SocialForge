@@ -3157,13 +3157,13 @@ async function generateSimilarImage(pending) {
   });
   try {
     if (!pending.input) {
-      const { brief, brandName } = await post('/api/competitors', pending.reference);
+      const { brief, brandName, savedAdUrl } = await post('/api/competitors', pending.reference);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
       const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
       pending = { key, input: {
         title: 'Brand ad · ' + (brandName || business()).slice(0, 100),
         copy: '', brief: [brief, pending.direction].filter(Boolean).join('\n').slice(0, 1200),
-        count: 1, adAdaptation: true, requestId: crypto.randomUUID()
+        count: 1, adAdaptation: true, savedAdUrl, requestId: crypto.randomUUID()
       } };
       sessionStorage.setItem(similarImageKey, JSON.stringify(pending));
     }

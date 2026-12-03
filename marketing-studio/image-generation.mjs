@@ -1,3 +1,4 @@
+import { readSavedMetaAdImage } from './ad-reference.mjs';
 import { readReferenceFrame, readReferenceRequest, referenceFrame } from './reels.mjs';
 import { campaignMediaIndices } from './web/campaign-refresh.js';
 import { spawn } from 'node:child_process';
@@ -229,7 +230,10 @@ export async function handleImageGeneration(request, response, url, workspace, s
   }
 
   let reference;
-  if (Buffer.isBuffer(input.reference?.bytes) || input.referenceId != null) {
+  if (input.savedAdUrl != null) {
+    try { ({ bytes: reference } = await readSavedMetaAdImage(store, workspace, input.savedAdUrl)); }
+    catch { return respond(response, 422, { error: 'Could not load the saved Meta ad image for generation.' }); }
+  } else if (Buffer.isBuffer(input.reference?.bytes) || input.referenceId != null) {
     try { reference = Buffer.isBuffer(input.reference?.bytes) ? await referenceFrame(input.reference) : await readReferenceFrame(store,workspace,input.referenceId); }
     catch (error) { return respond(response,422,{error:error.message}); }
   }

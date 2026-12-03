@@ -1,3 +1,4 @@
+import { isSavedMetaAdImage } from './ad-reference.js';
 import { searchDirectory } from './competitor-directory.js';
 
 const el = id => document.getElementById(id);
@@ -380,12 +381,13 @@ function renderReferences(visible, competitors, references, filtered) {
     original.append(externalIcon);
     const adapt = element('button', 'Create a similar ad', 'research-adapt');
     adapt.type = 'button';
-    adapt.disabled = adapting || !state.ai || (saved && !item.notes && item.source !== 'Meta Ad Library');
+    const savedMetaImage = saved && isSavedMetaAdImage(item);
+    adapt.disabled = adapting || !state.ai || (saved && !item.notes && !savedMetaImage);
     adapt.addEventListener('click', () => openAdCreator(item, saved));
     const actions = element('div', '', 'research-creative-actions');
     const requiresImage = item.source === 'Meta Ad Library' || isTinkera(item, competitors);
-    if (!requiresImage) actions.append(adapt);
-    else if (!saved && item.visualReference) {
+    if (!requiresImage && !savedMetaImage) actions.append(adapt);
+    else if (savedMetaImage || (!saved && item.visualReference)) {
       const image = preview.querySelector('img');
       if (image?.complete && image.naturalWidth) actions.append(adapt);
       else image?.addEventListener('load', () => actions.prepend(adapt), { once: true });
@@ -526,7 +528,8 @@ adForm.addEventListener('submit', async event => {
     adapting = true;
     el('adapt-generate').disabled = true;
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
-      reference: saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source },
+      reference: saved && isSavedMetaAdImage(item) ? { action: 'adapt-saved-meta-image', url: item.url }
+        : saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source },
       direction: adForm.elements.direction.value.trim()
     }));
     location.assign('/?library=media');
