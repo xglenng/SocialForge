@@ -50,6 +50,9 @@ async function fetchAds(domain, knownId, apiKey) {
       url: original, kind: 'Ad', thumbnailUrl, videoUrl,
       title: (typeof ad.name === 'string' && ad.name.trim() || '').slice(0, 100),
       date: ad.started_running,
+      platforms: (Array.isArray(ad.publisher_platform) ? ad.publisher_platform : [ad.publisher_platform])
+        .filter(value => typeof value === 'string' && /^[a-z0-9_-]{1,40}$/i.test(value)),
+      impressions: Number.isSafeInteger(ad.impressions) && ad.impressions >= 0 ? ad.impressions : null,
       technique: [ad.display_format, ad.cta_type, ad.description, ad.transcription]
         .filter(value => typeof value === 'string' && value.trim()).join('\n').slice(0, 1800)
     }];

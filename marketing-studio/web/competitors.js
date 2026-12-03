@@ -127,10 +127,43 @@ async function run(action) {
   finally { busy = false; render(); }
 }
 
-function referencePreview(item) {
+function referenceMedia(item) {
   const source = new URL(item.url);
-  const videoUrl = item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : '');
-  const thumbnailUrl = item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '');
+  return {
+    videoUrl: item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : ''),
+    thumbnailUrl: item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
+  };
+}
+
+const publisherNames = {
+  facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube',
+  pinterest: 'Pinterest', messenger: 'Messenger', audience_network: 'Audience Network',
+  threads: 'Threads', linkedin: 'LinkedIn'
+};
+
+function referenceSources(item) {
+  const platforms = (item.platforms ?? []).map(platform => {
+    const key = platform.toLowerCase().replace(/[- ]/g, '_');
+    return Object.hasOwn(publisherNames, key) ? publisherNames[key] : platform.replace(/[_-]/g, ' ');
+  });
+  if (platforms.length) return [...new Set(platforms)];
+  const host = new URL(item.url).hostname.replace(/^www\./, '');
+  const publisher = Object.entries(publisherNames).find(([key]) =>
+    host === key + '.com' || host.endsWith('.' + key + '.com'));
+  return [publisher?.[1] ?? (host === 'app.foreplay.co' ? 'Foreplay' : host)];
+}
+
+function referenceDate(item) {
+  const date = item.date;
+  if (typeof date === 'number' || (typeof date === 'string' && /^\d+$/.test(date))) {
+    const number = Number(date);
+    return number < 1e12 ? number * 1000 : number;
+  }
+  return Date.parse(date) || 0;
+}
+
+function referencePreview(item) {
+  const { videoUrl, thumbnailUrl } = referenceMedia(item);
   const preview = element('div', '', 'research-preview');
   const fallback = element('span', 'Preview unavailable', 'research-preview-fallback');
   fallback.hidden = Boolean(thumbnailUrl || videoUrl);
@@ -256,7 +289,7 @@ function render() {
   const visibleNames = new Set(filters.map(item => item.name));
   const visible = [...foreplay.ads.filter(item => visibleNames.has(item.competitor) && !savedUrls.has(item.url)), ...references.toReversed()]
     .filter(item => !selectedName || item.competitor === selectedName);
-  renderReferences(visible, competitors, references);
+  renderFilteredReferences(visible, competitors, references);
   const availability = foreplay.advertisers.find(advertiser => advertiser.name === selectedName)?.status;
   el('foreplay-status').textContent = foreplayLoading ? 'Loading competitor ads…'
     : availability === 'unmatched' ? 'Foreplay has no advertiser match for this website.'
@@ -289,7 +322,33 @@ function renderSuggestions(competitors) {
   }));
 }
 
-function renderReferences(visible, competitors, references) {
+function renderFilteredReferences(items, competitors, references) {
+  const sort = el('research-sort');
+  const media = el('research-media-filter');
+  const source = el('research-source-filter');
+  const selectedSource = source.value;
+  const sources = [...new Set(items.flatMap(referenceSources))].sort((a, b) => a.localeCompare(b));
+  source.replaceChildren(new Option('All sources', ''), ...sources.map(name => new Option(name, name)));
+  if (sources.includes(selectedSource)) source.value = selectedSource;
+  const filtered = items.filter(item => {
+    const { videoUrl, thumbnailUrl } = referenceMedia(item);
+    const type = videoUrl ? 'video' : thumbnailUrl ? 'image' : '';
+    return (!media.value || media.value === type) && (!source.value || referenceSources(item).includes(source.value));
+  });
+  const hasImpressions = filtered.some(item => Number.isSafeInteger(item.impressions) && item.impressions >= 0);
+  sort.options[1].disabled = !hasImpressions;
+  el('research-sort-note').hidden = hasImpressions || filtered.length === 0;
+  if (!hasImpressions && sort.value === 'impressions') sort.value = 'recent';
+  filtered.sort((a, b) => (sort.value === 'impressions' ? (b.impressions ?? -1) - (a.impressions ?? -1) : 0)
+    || referenceDate(b) - referenceDate(a));
+  renderReferences(filtered, competitors, references, Boolean(media.value || source.value));
+}
+
+for (const id of ['research-sort', 'research-media-filter', 'research-source-filter']) {
+  el(id).addEventListener('change', () => render());
+}
+
+function renderReferences(visible, competitors, references, filtered) {
   el('references').replaceChildren(...visible.map(item => {
     const card = element('article', '', 'competitor-card research-creative');
     const saved = references.includes(item);
@@ -298,7 +357,7 @@ function renderReferences(visible, competitors, references) {
     const identity = element('div', '', 'research-identity');
     const advertiser = [...competitors, ...foreplay.advertisers].find(source => source.name === item.competitor);
     identity.append(brandIcon(advertiser?.website), element('strong', item.competitor || item.kind));
-    content.append(identity);
+    content.append(identity, element('p', referenceSources(item).join(' · '), 'date'));
     if (item.title.trim().toLowerCase() !== item.competitor?.trim().toLowerCase()) {
       content.append(element('h3', item.title));
     }
@@ -321,7 +380,7 @@ function renderReferences(visible, competitors, references) {
     return card;
   }));
   if (!visible.length) {
-    const message = selectedName
+    const message = filtered ? 'No ads or saved posts match these filters.' : selectedName
       ? 'No imported ads or saved posts for ' + selectedName + ' yet.'
       : 'Save a post or ad to see it here.';
     el('references').append(element('p', message, 'date'));

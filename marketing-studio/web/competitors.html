@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Competitors · SocialForge</title>
   <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-  <link rel="stylesheet" href="/styles.css?v=mobile-icon-nav">
+  <link rel="stylesheet" href="/styles.css?v=competitor-filters">
   <script src="/theme.js"></script>
-  <script type="module" src="/competitors.js?v=watchlist-ads"></script>
+  <script type="module" src="/competitors.js?v=competitor-filters"></script>
 </head>
 <body class="account-page">
 <main class="competitor-page">
@@ -46,6 +46,19 @@
     <h2 id="references-heading">Competitor ads and saved posts</h2>
     <p class="date">Find examples in <a href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener noreferrer">Meta Ad Library</a> or <a href="https://ads.tiktok.com/business/creativecenter/" target="_blank" rel="noopener noreferrer">TikTok Creative Center</a>, then save links here.</p>
     <p id="foreplay-status" class="account-status" role="status"></p>
+    <div class="research-gallery-filters" aria-label="Ad gallery filters">
+      <label>Sort by<select id="research-sort" aria-describedby="research-sort-note">
+        <option value="recent">Most recent</option>
+        <option value="impressions" disabled>Impressions</option>
+      </select></label>
+      <label>Media<select id="research-media-filter">
+        <option value="">All media</option>
+        <option value="image">Image</option>
+        <option value="video">Video</option>
+      </select></label>
+      <label>Source<select id="research-source-filter"><option value="">All sources</option></select></label>
+    </div>
+    <p id="research-sort-note" class="date" hidden>Impressions are unavailable for these ads.</p>
     <div id="references" class="research-gallery" role="region" aria-label="Saved competitor posts and ads" tabindex="0"></div>
     <details class="competitor-card"><summary>＋ Save a post or ad</summary>
       <form id="add-reference" class="form-stack">
