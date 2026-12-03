@@ -1200,3 +1200,12 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   #content .row > .campaign-row-actions {grid-area:preview}
   .campaign-row-actions :is(.preview-button,.dashboard-remove) {width:44px;min-height:44px}
 }
+
+.admin-shell {max-width:1120px}
+#admin-users {margin-top:24px}
+#admin-users p {margin:6px 0;color:var(--muted)}
+.admin-table-scroll {margin-top:12px;overflow:auto}
+.admin-table {border-collapse:collapse;width:100%;text-align:left;font-size:.875rem}
+.admin-table :is(th,td) {padding:12px;border-bottom:1px solid var(--line)}
+.admin-table thead th {background:var(--soft)}
+.admin-table :is(th,td):nth-child(n+4) {text-align:right;font-variant-numeric:tabular-nums}

@@ -217,6 +217,10 @@ if (billingStep) {
   }).catch(error => { status.textContent = error.message; });
 } else if (isProfile) {
   el('onboarding').hidden = false;
+  request('/api/session').then(session => {
+    if (session) el('settings-admin').hidden = !(session.canManageMetaAdLibrary || session.canInvite);
+  }).catch(() => {});
+
   request('/api/business').then(data => {
     if (!data) return;
     for (const [key, value] of Object.entries(data.profile)) {

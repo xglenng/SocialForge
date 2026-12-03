@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SocialForge · Admin</title>
+<link rel="icon" href="/socialforge-icon.svg">
+<link rel="stylesheet" href="/styles.css?v=admin-settings">
+<script src="/theme.js"></script>
+<script src="/admin.js" defer></script>
+</head>
+<body class="account-page">
+<main class="account-shell admin-shell">
+  <section class="account-card">
+    <a href="/account?profile=1">Back to settings</a>
+    <h1>Admin</h1>
+    <p id="admin-status" role="status"></p>
+    <section class="connection-card" aria-labelledby="meta-ad-library-title" id="meta-ad-library-card" hidden>
+      <div class="connection-heading">
+        <div class="connection-platform"><h2 id="meta-ad-library-title">Meta Ad Library</h2><span>Competitor research</span></div>
+        <span class="badge" id="meta-ad-library-state">Checking</span>
+        <button class="secondary" type="button" id="meta-ad-library-reconnect" disabled>Reconnect Meta Ad Library</button>
+      </div>
+      <p id="meta-ad-library-detail"></p>
+      <p id="meta-ad-library-message" class="account-status" role="status"></p>
+    </section>
+    <section id="admin-users" aria-labelledby="admin-users-title" hidden>
+      <h2 id="admin-users-title">Active users</h2>
+      <p>Credits are shared by workspace. Monthly usage resets on the first day of the month in Mountain Time.</p>
+      <p id="admin-users-status" role="status">Loading accounts…</p>
+      <div id="admin-users-table" class="admin-table-scroll" tabindex="0" role="region" aria-label="Active user plans and credit usage" hidden>
+        <table class="admin-table">
+          <thead><tr><th scope="col">Account</th><th scope="col">Workspace</th><th scope="col">Plan</th><th scope="col">Monthly used</th><th scope="col">Monthly allowance</th><th scope="col">Monthly remaining</th><th scope="col">Purchased remaining</th></tr></thead>
+          <tbody id="admin-users-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+</main>
+</body>
+</html>

@@ -13,7 +13,6 @@ const notices = {
 };
 let current;
 const workspace = request('/api/session').then(session => {
-  if (session.canManageMetaAdLibrary) void setupMetaAdLibrary();
   if (session.profile?.name) el('workspace-name').textContent = 'Manage the social accounts linked to ' + session.profile.name + '.';
   return session.profile;
 });
@@ -22,8 +21,7 @@ const result = connectionQuery.get('instagram');
 const facebookResult = connectionQuery.get('facebook');
 if (Object.hasOwn(notices, result)) message.textContent = notices[result];
 const tiktokResult = connectionQuery.get('tiktok');
-const metaAdResult = connectionQuery.get('meta-ad-library');
-if (result || facebookResult || tiktokResult || metaAdResult) history.replaceState(null, '', '/connections');
+if (result || facebookResult || tiktokResult) history.replaceState(null, '', '/connections');
 
 async function request(path, method = 'GET', body) {
   const response = await fetch(path, { method, cache: 'no-store', ...(body ? {
@@ -276,56 +274,3 @@ setupSocialConnection('facebook', 'Facebook Page', facebookResult, {
   'select-one': 'Choose one Facebook Page when Meta asks which Pages to share.'
 });
 setupSocialConnection('tiktok', 'TikTok account', tiktokResult, connectionNotices('TikTok account'));
-
-async function setupMetaAdLibrary() {
-  const card = el('meta-ad-library-card');
-  const state = el('meta-ad-library-state');
-  const detail = el('meta-ad-library-detail');
-  const message = el('meta-ad-library-message');
-  const reconnect = el('meta-ad-library-reconnect');
-  card.hidden = false;
-  const outcomes = {
-    connected: 'Meta Ad Library connected. SocialForge verified access using Tinkera’s Page ID.',
-    expired: 'This sign-in request expired. Start reconnecting again.',
-    cancelled: 'Meta sign-in was cancelled or did not return authorization.',
-    unavailable: 'Meta sign-in is unavailable at this address.',
-    failed: 'Meta did not issue a valid long-lived user token. Check the Meta app configuration and try again.',
-    code: 'Meta did not exchange the sign-in code for a user token.',
-    inspect: 'Meta’s token inspection did not confirm a valid long-lived user token for this app.',
-    exchange: 'Meta did not extend the user token.',
-    save: 'SocialForge verified Ad Library access but could not save the token.',
-    access: 'Meta issued a token, but the Tinkera Ad Library query failed. Sign in with the Meta account approved for Ad Library access.'
-  };
-  if (Object.hasOwn(outcomes, metaAdResult)) message.textContent = outcomes[metaAdResult];
-  try {
-    const { configured, expiresAt, verifiedAds, hasRenderToken } = await request('/api/meta-ad-library');
-    const stored = verifiedAds !== null;
-    const active = stored && (!expiresAt || Date.parse(expiresAt) > Date.now());
-    state.textContent = active ? 'Connected' : expiresAt ? 'Expired' : hasRenderToken ? 'Render token configured' : 'Not connected';
-    state.classList.toggle('scheduled', active);
-    if (expiresAt) {
-      detail.textContent = (active ? 'Expires ' : 'Expired ') + new Date(expiresAt).toLocaleDateString() +
-        (verifiedAds === null ? '' : ' · Last verification returned ' + verifiedAds + ' Tinkera ads.');
-    } else if (stored) {
-      detail.textContent = 'Meta reports no scheduled token expiry · Last verification returned ' + verifiedAds + ' Tinkera ads.';
-    } else {
-      detail.textContent = 'Sign in with the Facebook account approved for Ad Library access.';
-    }
-    if (!configured) detail.textContent = 'Set the Ad Library Meta app credentials, Login for Business configuration ID, and public HTTPS URL in Render to enable reconnect.';
-    reconnect.disabled = !configured;
-  } catch (error) {
-    state.textContent = 'Unavailable';
-    message.textContent = error.message;
-  }
-
-  reconnect.addEventListener('click', async () => {
-    reconnect.disabled = true;
-    try {
-      const { authorize } = await request('/api/meta-ad-library/start', 'POST');
-      location.assign(authorize);
-    } catch (error) {
-      message.textContent = error.message;
-      reconnect.disabled = false;
-    }
-  });
-}

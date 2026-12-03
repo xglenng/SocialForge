@@ -1279,6 +1279,49 @@ export async function createCampaignStore(connectionString) {
         return result;
       });
     },
+    async listActiveAccountUsage(ownerLogin) {
+      const { rows } = await pool.query(`
+        WITH accounts AS (
+          SELECT workspace, email AS login, profile->>'name' AS name, billing_subscription_id AS subscription
+          FROM socialforge_business_accounts WHERE NOT billing_pending
+          UNION ALL
+          SELECT 'maia', m.username, COALESCE(m.profile->>'name', 'Maia Front Desk'), NULL
+          FROM socialforge_maia_account m
+          WHERE NOT EXISTS (SELECT 1 FROM socialforge_maia_logins l WHERE l.email = m.username)
+          UNION ALL
+          SELECT 'maia', l.email, COALESCE(m.profile->>'name', 'Maia Front Desk'), NULL
+          FROM socialforge_maia_logins l CROSS JOIN socialforge_maia_account m
+          UNION ALL
+          SELECT 'embellished-studios', $1, 'SocialForge owner', NULL WHERE $1::text IS NOT NULL
+        ), holds AS (
+          SELECT workspace, SUM(monthly)::integer AS monthly
+          FROM socialforge_credit_reservations WHERE month = ${currentMonth} GROUP BY workspace
+        )
+        SELECT a.*, COALESCE(u.credits_used, 0) AS used, COALESCE(h.monthly, 0) AS reserved,
+          COALESCE(w.balance, 0) AS purchased, o.allowance AS custom_allowance
+        FROM accounts a
+        LEFT JOIN socialforge_monthly_usage u ON u.workspace = a.workspace AND u.month = ${currentMonth}
+        LEFT JOIN holds h ON h.workspace = a.workspace
+        LEFT JOIN socialforge_credit_wallets w ON w.workspace = a.workspace
+        LEFT JOIN socialforge_monthly_credit_overrides o ON o.workspace = a.workspace
+        ORDER BY lower(a.name) NULLS LAST, a.login`, [ownerLogin]);
+      const active = [];
+      for (let index = 0; index < rows.length; index += 8) {
+        const batch = await Promise.all(rows.slice(index, index + 8).map(async account => {
+          const plan = account.subscription ? await resolveCreditPlan(account.subscription).catch(() => 'unavailable') : 'starter';
+          if (!plan) return null;
+          const allowance = account.custom_allowance ?? creditPlans[plan] ?? null;
+          return {
+            login: account.login, name: account.name, plan, customAllowance: account.custom_allowance !== null,
+            monthlyUsed: Math.max(0, account.used - account.reserved), allowance,
+            monthlyRemaining: allowance === null ? null : Math.max(0, allowance - account.used),
+            purchasedRemaining: account.purchased
+          };
+        }));
+        active.push(...batch.filter(Boolean));
+      }
+      return active;
+    },
     async businessEmailMatches(workspace, email) {
       const result = await pool.query('SELECT 1 FROM socialforge_business_accounts WHERE workspace = $1 AND email = $2', [workspace, email]);
       return result.rowCount === 1;

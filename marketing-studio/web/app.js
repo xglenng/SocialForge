@@ -2992,6 +2992,7 @@ async function initializeWorkspace() {
       el('workspace-avatar').disabled = false;
       el('workspace-more').disabled = false;
       el('invite-business').hidden = !account.canInvite;
+      el('workspace-admin').hidden = !(account.canManageMetaAdLibrary || account.canInvite);
       if (profile) {
         campaign = { source: null, scheduled: [] };
         assets = getAssets();
@@ -3458,8 +3459,6 @@ creationSocials.addEventListener('submit', async event => {
   const button = el('creation-generate');
   const upload = el('creation-upload');
   el('creation-script-controls').hidden = !isVideo;
-  el('creation-script-review').hidden = true;
-  session.reviewedScript = null;
   el('creation-generate-label').textContent = isVideo ? 'Generate video' : 'Generate 4 images';
   const videoCost = generationUsage?.costs?.appDemo ?? 30;
   el('creation-credit-count').textContent = isVideo ? String(videoCost) : '20';
@@ -3573,7 +3572,13 @@ function applyCreationPreset() {
 }
 
 creationPrompt.addEventListener('invalid', event => {
-  if (el('creation-media').contains(event.target)) el('creation-media').open = true;
+  if (!el('creation-media').contains(event.target)) return;
+  el('creation-media').open = true;
+  if (creation?.type === 'video') {
+    creationStatus.textContent = event.target.name === 'source0'
+      ? 'Choose a photo or clip for the first video scene.'
+      : 'Describe what each selected video scene shows.';
+  }
 }, true);
 
 function updateCreationDirection() {
@@ -3622,17 +3627,13 @@ creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
   if (creation.working) return;
   const session = creation;
-  const previewScript = event.submitter?.id === 'creation-script-preview';
   const values = new FormData(creationPrompt);
   const direction = el('creation-direction').textContent;
   const brief = String(values.get('brief')).trim();
   const title = brief.split(/[\n.!?]/)[0].trim().slice(0, 100) || creationStyles[session.type][Number(values.get('style'))][0] + ' for ' + business();
-  const post = (path, body) => mediaRequest(path, {
-    method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body)
-  });
   setCreationWorking(true);
   el('creation-progress').hidden = false;
-  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : previewScript ? 'Writing the script…' : 'Preparing the video render…';
+  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : 'Writing the script and rendering the video…';
   try {
     if (session.type === 'image') {
       const referenceId = values.get('source0') || undefined;
@@ -3646,31 +3647,8 @@ creationPrompt.addEventListener('submit', async event => {
       })).filter(screen => screen.id);
       if (new Set(screens.map(screen => screen.id)).size !== screens.length) throw new Error('Choose distinct assets for the video scenes.');
       const input = { brief: brief || title, direction, screens, model: values.get('scriptModel') };
-      const inputs = JSON.stringify(input);
-      if (previewScript) {
-        session.reviewedScript = null;
-        const review = el('creation-script-review');
-        review.hidden = true;
-        const { script } = await post('/api/app-demo/script', input);
-        session.reviewedScript = { inputs, script };
-        const beats = [['Hook', script.title], ...script.lines.map((line, index) =>
-          ['Scene ' + (index + 1), line]), ['Call to action', script.cta]];
-        review.replaceChildren(...beats.map(([label, line]) => {
-          const paragraph = document.createElement('p');
-          const heading = document.createElement('strong');
-          heading.textContent = label + ' ';
-          paragraph.append(heading, line);
-          return paragraph;
-        }));
-        review.hidden = false;
-        creationStatus.textContent = 'Review the script, then generate the video when it’s ready.';
-        return;
-      }
-      if (session.reviewedScript?.inputs !== inputs) {
-        el('creation-script-review').hidden = true;
-        throw new Error('Preview the script for the current brief, model, and screens before rendering.');
-      }
-      const { item } = await post('/api/app-demo', { ...input, script: session.reviewedScript.script });
+      const item = await generateCreationVideo(input);
+      session.videoInput = input;
       session.assets = [item];
     }
     if (!session.assets.length) throw new Error('The generated assets could not be loaded. Check the Media Library.');
@@ -3689,9 +3667,56 @@ creationPrompt.addEventListener('submit', async event => {
   }
 });
 
+async function generateCreationVideo(input) {
+  const { item } = await mediaRequest('/api/app-demo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
+  });
+  if (!item?.id) throw new Error('The video could not be loaded. Check the Media Library.');
+  return item;
+}
+
+el('creation-video-regenerate').addEventListener('click', async () => {
+  const session = creation;
+  if (!session?.videoInput || session.working) return;
+  const prompt = el('creation-video-prompt');
+  const status = el('creation-video-regenerate-status');
+  const brief = prompt.value.trim();
+  if (!brief || brief === session.videoInput.brief) {
+    status.textContent = 'Enter a new prompt to regenerate the video.';
+    prompt.focus();
+    return;
+  }
+
+  setCreationWorking(true);
+  status.textContent = 'Writing a new script and rendering the video…';
+  try {
+    const input = { ...session.videoInput, brief };
+    const item = await generateCreationVideo(input);
+    session.videoInput = input;
+    session.assets = [item];
+    session.selected = item.id;
+    session.brief = [brief, input.direction].filter(Boolean).join('\n');
+    showCreationReview();
+    el('creation-regenerate-video').open = true;
+    status.textContent = 'New video saved to the Media Library and selected for preview.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    setCreationWorking(false);
+    updateCreationTiming();
+    void loadGenerationUsage();
+  }
+});
+
 function showCreationReview() {
   const session = creation;
   showCreationStep(3);
+  const regenerate = el('creation-regenerate-video');
+  regenerate.hidden = !session.videoInput;
+  regenerate.open = false;
+  el('creation-video-prompt').value = '';
+  el('creation-video-regenerate-status').textContent = '';
+  el('creation-video-regenerate').textContent = 'Regenerate video · ' + (generationUsage?.costs?.appDemo ?? 30) + ' credits';
   const results = el('creation-results');
   results.replaceChildren();
   session.assets.forEach((item, index) => {

@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="styles.css?v=saved-meta-ad-image">
-<script type="module" src="app.js?v=saved-meta-ad-image"></script>
+<script type="module" src="app.js?v=admin-settings"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -39,6 +39,7 @@
     <p class="account-menu-identity" id="workspace-email" hidden></p>
     <a id="business-profile" href="/account?profile=1">Settings</a>
     <a href="/connections">Connections</a>
+    <a id="workspace-admin" href="/admin" hidden>Admin</a>
     <a href="/billing">Plans &amp; billing</a>
     <a href="/auto-posting">Auto Posting <span class="auto-nav-state" data-auto-state aria-label="Checking weekly drafting">…</span></a>
     <a id="invite-business" href="/account?invite=1" hidden>Invite business</a>
@@ -107,8 +108,6 @@
           <option value="claude-fable-5-2">Claude Fable 5.2</option>
         </select>
       </label>
-      <div><button class="secondary" type="submit" id="creation-script-preview">Preview script</button></div>
-      <section id="creation-script-review" class="creation-direction-preview" aria-live="polite" hidden></section>
     </div>
     <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
     <p class="date" id="creation-cost-help"></p>
@@ -119,6 +118,16 @@
       <h2 id="creation-review-media-title">Preview</h2>
       <div id="creation-results" class="creation-results"></div>
       <p id="creation-saved" class="date"></p>
+      <details id="creation-regenerate-video" class="creation-fieldset" hidden>
+        <summary>Regenerate video with a new prompt</summary>
+        <div class="form-stack">
+          <label>New video prompt
+            <textarea id="creation-video-prompt" rows="4" maxlength="600" placeholder="Describe what you want to change in the video."></textarea>
+          </label>
+          <div class="draft-actions"><button id="creation-video-regenerate" class="secondary" type="button">Regenerate video</button></div>
+          <p id="creation-video-regenerate-status" class="account-status" role="status"></p>
+        </div>
+      </details>
     </section>
     <section class="creation-review-publish" aria-labelledby="creation-review-publish-title">
     <h2 id="creation-review-publish-title">Publishing options</h2>

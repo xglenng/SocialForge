@@ -230,9 +230,11 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
       new Set(screens.map(screen => screen.id)).size !== screens.length) {
     return respond(response, 400, { error: 'Add a brief and describe each of your 1 to 3 distinct screens.' });
   }
-  if (scriptOnly) {
+  if (scriptOnly || script === undefined) {
     if (!['gpt-5-mini', 'claude-fable-5-2'].includes(model)) return respond(response, 400, { error: 'Choose a supported script model.' });
-    if (model === 'claude-fable-5-2' && !anthropicKey) return respond(response, 503, { error: 'Claude is unavailable in this environment.' });
+    if (model === 'claude-fable-5-2' && !anthropicKey) return respond(response, 503, { error: 'Claude is unavailable in this environment. Choose GPT-5 mini.' });
+  }
+  if (scriptOnly) {
     if (scriptRequests.has(workspace)) return respond(response, 429, { error: 'Wait a moment before generating another script.' });
     scriptRequests.set(workspace, true);
     try {
@@ -270,7 +272,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
     directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
     stage = 'script';
-    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile);
+    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile, model, anthropicKey);
     stage = 'narration';
     const narration = await Promise.all([plan.title, ...plan.lines, plan.cta].map(async line => {
       try { return await narrateSpeech(apiKey, line); }

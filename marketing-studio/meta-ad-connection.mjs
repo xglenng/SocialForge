@@ -34,7 +34,7 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
   const configured = Boolean(store && callback && /^\d+$/.test(appId ?? '') && /^\d+$/.test(configId ?? '') && appSecret);
   const key = store ? createHmac('sha256', store.sessionKey).update('socialforge-meta-ad-library-v1').digest() : null;
   const redirect = (response, result) => response.writeHead(303, {
-    Location: '/connections?meta-ad-library=' + result,
+    Location: '/admin?meta-ad-library=' + result,
     'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'
   }).end();
 
