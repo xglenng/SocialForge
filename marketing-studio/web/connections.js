@@ -290,6 +290,10 @@ async function setupMetaAdLibrary() {
     cancelled: 'Meta sign-in was cancelled or did not return authorization.',
     unavailable: 'Meta sign-in is unavailable at this address.',
     failed: 'Meta did not issue a valid long-lived user token. Check the Meta app configuration and try again.',
+    code: 'Meta did not exchange the sign-in code for a user token.',
+    inspect: 'Meta’s token inspection did not confirm a valid long-lived user token for this app.',
+    exchange: 'Meta did not extend the user token.',
+    save: 'SocialForge verified Ad Library access but could not save the token.',
     access: 'Meta issued a token, but the Tinkera Ad Library query failed. Sign in with the Meta account approved for Ad Library access.'
   };
   if (Object.hasOwn(outcomes, metaAdResult)) message.textContent = outcomes[metaAdResult];

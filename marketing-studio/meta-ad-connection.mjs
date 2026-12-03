@@ -13,8 +13,15 @@ async function graphRequest(path, params, authorization) {
     headers: authorization ? { Authorization: 'Bearer ' + authorization } : {},
     redirect: 'error', signal: AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error('Meta request failed');
-  return response.json();
+  const result = await response.json();
+  if (!response.ok || result.error) {
+    const error = new Error('Meta request failed');
+    error.status = response.status;
+    error.code = Number.isInteger(result.error?.code) ? result.error.code : undefined;
+    error.subcode = Number.isInteger(result.error?.error_subcode) ? result.error.error_subcode : undefined;
+    throw error;
+  }
+  return result;
 }
 
 export function createMetaAdConnection(store, { appId, appSecret, configId, publicUrl, fallbackToken, canManage }) {
@@ -68,29 +75,47 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
     if (!/^[A-Za-z0-9_-]{43}$/.test(state) || !await store.claimMetaAdState(hash(state))) return redirect(response, 'expired');
     const code = url.searchParams.get('code');
     if (url.searchParams.has('error') || !code || code.length > 4096) return redirect(response, 'cancelled');
+    let stage = 'code';
     try {
       const app = { client_id: appId, client_secret: appSecret };
-      const short = await graphRequest('oauth/access_token', { ...app, redirect_uri: callback.href, code });
-      if (typeof short.access_token !== 'string' || !short.access_token) return redirect(response, 'failed');
-      const long = await graphRequest('oauth/access_token', {
-        ...app, grant_type: 'fb_exchange_token', fb_exchange_token: short.access_token
-      });
-      if (typeof long.access_token !== 'string' || !long.access_token) return redirect(response, 'failed');
-      const { data } = await graphRequest('debug_token', { input_token: long.access_token }, appId + '|' + appSecret);
-      const expiresAt = data?.expires_at * 1000;
-      if (!data?.is_valid || data.type !== 'USER' || String(data.app_id) !== appId ||
-          !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() + 86_400_000) return redirect(response, 'failed');
-      let verifiedAds;
-      try { verifiedAds = await verifyTinkeraAccess(long.access_token); }
-      catch { return redirect(response, 'access'); }
+      const issued = await graphRequest('oauth/access_token', { ...app, redirect_uri: callback.href, code });
+      if (typeof issued.access_token !== 'string' || !issued.access_token) throw new Error('Missing user token');
+      const inspect = async token => (await graphRequest(
+        'debug_token', { input_token: token }, appId + '|' + appSecret
+      )).data;
+      const longLived = grant => grant?.is_valid && grant.type === 'USER' &&
+        String(grant.app_id) === appId && Number.isSafeInteger(grant.expires_at) &&
+        grant.expires_at * 1000 > Date.now() + 86_400_000;
+
+      stage = 'inspect';
+      let accessToken = issued.access_token;
+      let grant = await inspect(accessToken);
+      if (!longLived(grant)) {
+        stage = 'exchange';
+        const long = await graphRequest('oauth/access_token', {
+          ...app, grant_type: 'fb_exchange_token', fb_exchange_token: accessToken
+        });
+        if (typeof long.access_token !== 'string' || !long.access_token) throw new Error('Missing extended token');
+        accessToken = long.access_token;
+        stage = 'inspect';
+        grant = await inspect(accessToken);
+        if (!longLived(grant)) throw new Error('Extended token did not pass validation');
+      }
+      const expiresAt = grant.expires_at * 1000;
+      stage = 'access';
+      const verifiedAds = await verifyTinkeraAccess(accessToken);
+      stage = 'save';
       const iv = randomBytes(12);
       const cipher = createCipheriv('aes-256-gcm', key, iv);
-      const encrypted = Buffer.concat([cipher.update(long.access_token, 'utf8'), cipher.final()]);
+      const encrypted = Buffer.concat([cipher.update(accessToken, 'utf8'), cipher.final()]);
       const credential = Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
       const saved = await store.saveMetaAdConnection(hash(state), credential, new Date(expiresAt), verifiedAds);
       return redirect(response, saved ? 'connected' : 'expired');
-    } catch {
-      return redirect(response, 'failed');
+    } catch (error) {
+      console.warn('Meta Ad Library reconnect failed:', {
+        stage, status: error.status, code: error.code, subcode: error.subcode
+      });
+      return redirect(response, stage);
     }
   }
 
