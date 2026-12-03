@@ -100,5 +100,5 @@ async function loadActiveUsers() {
 
 request('/api/session').then(session => {
   if (session.canManageMetaAdLibrary) void setupMetaAdLibrary();
-  if (session.canInvite) void loadActiveUsers();
+  if (session.canViewAccountUsage) void loadActiveUsers();
 }).catch(error => { el('admin-status').textContent = error.message; });

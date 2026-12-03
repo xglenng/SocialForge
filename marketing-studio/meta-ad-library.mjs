@@ -38,6 +38,7 @@ async function fetchAds(token, search, pageId) {
     ads.set(ad.id, {
       url: 'https://www.facebook.com/ads/library/?id=' + ad.id,
       source: 'Meta Ad Library',
+      metaAdId: ad.id,
       kind: 'Ad',
       title: (copy[0] || ad.page_name || 'Meta ad').slice(0, 100),
       advertiser: String(ad.page_name || '').slice(0, 100),
@@ -77,18 +78,27 @@ export async function verifyTinkeraAccess(token) {
   return ads.length;
 }
 
-export async function readMetaInspiration(profile, token = process.env.META_AD_LIBRARY_ACCESS_TOKEN) {
-  if (!token) return { ideas: [], inspiration: [] };
+export async function readMetaInspiration(profile, token = process.env.META_AD_LIBRARY_ACCESS_TOKEN, previews = []) {
+  const visualAds = previews.filter(ad => ad.visualReference && ad.platforms.some(platform =>
+    /^(facebook|instagram|messenger|audience_network|threads)$/i.test(platform)));
+  if (!visualAds.length) return { ideas: [], inspiration: [] };
   const context = [profile.name, profile.offer, profile.themes, profile.website].join(' ');
   const relevant = /salon|bookings?|tattoo|appointments?|maia|reception/i.test(context) ? topics.booking
     : /social|content|marketing/i.test(context) ? topics.social : ['small business'];
   const queries = [...new Set([...relevant, ...topics.inspiration])];
   const results = new Map(await Promise.all(queries.map(async term =>
-    [term, (await cachedAds(term, token, { search_terms: term })).ads])));
+    [term, token ? (await cachedAds(term, token, { search_terms: term })).ads : []])));
   function shelf(terms) {
-    const ads = new Map(terms.flatMap(term => results.get(term)).filter(ad => ad.reach && ad.thumbnailUrl).map(ad => [ad.url, ad]));
+    const metadata = new Map(terms.flatMap(term => results.get(term)).map(ad => [ad.metaAdId, ad]));
+    const ads = new Map(visualAds.flatMap(ad => {
+      const match = metadata.get(ad.metaAdId);
+      if ([ad.title, ad.technique].some(value => /account or page we later disabled|not following our advertising standards|this ad was removed|this ad is no longer available/i.test(value))) return [];
+      return [[ad.url, { ...ad, advertiser: match?.advertiser || ad.competitor,
+        title: match?.title || ad.title, notes: match?.notes || '', reach: match?.reach ?? null, requiresImage: true }]];
+    }));
     const advertisers = new Set();
-    return [...ads.values()].sort((a, b) => b.reach - a.reach || Date.parse(b.date) - Date.parse(a.date))
+    return [...ads.values()].sort((a, b) => (b.reach ?? 0) - (a.reach ?? 0) ||
+      (b.impressions ?? -1) - (a.impressions ?? -1) || (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0))
       .filter(ad => {
         if (advertisers.has(ad.advertiser)) return false;
         advertisers.add(ad.advertiser);

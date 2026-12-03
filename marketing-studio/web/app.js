@@ -379,17 +379,25 @@ async function loadMetaInspiration() {
       const shelf = el(id);
       const heading = id + '-heading';
       shelf.className = 'dashboard-topic';
-      shelf.innerHTML = '<h3 id="' + heading + '">Recent high-reach Meta ads</h3>' +
+      const title = ads.some(ad => ad.reach || ad.impressions > 0) ? 'Top Meta ads from your watchlist' : 'Recent Meta ads from your watchlist';
+      const number = new Intl.NumberFormat();
+      shelf.innerHTML = '<h3 id="' + heading + '">' + title + '</h3>' +
         '<div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + heading + '">' +
         ads.map(ad => '<article class="idea-card"><div class="idea-visual"><img src="' +
           safe(ad.thumbnailUrl) + '" alt="" loading="lazy"></div><div class="idea-copy"><h3>' + safe(ad.title) +
-          '</h3><p>' + safe(ad.advertiser) + ' · ' + new Intl.NumberFormat().format(ad.reach) +
-          ' EU reach</p><p>' + safe(ad.notes) + '</p><a class="secondary" href="' + safe(ad.url) +
-          '" target="_blank" rel="noopener noreferrer">View creative on Meta</a> ' +
+          '</h3><p>' + safe(ad.advertiser) + (ad.reach ? ' · ' + number.format(ad.reach) + ' EU reach'
+            : ad.impressions > 0 ? ' · ' + number.format(ad.impressions) + ' impressions' : '') + '</p>' +
+          (ad.notes ? '<p>' + safe(ad.notes) + '</p>' : '') +
           '<a class="secondary" href="/competitors?reference=' + encodeURIComponent(ad.url) +
           '">Create a similar ad</a></div></article>').join('') + '</div>';
       shelf.closest('.overview-panel').hidden = false;
       shelf.hidden = false;
+      for (const image of shelf.querySelectorAll('img')) {
+        image.addEventListener('error', () => {
+          image.closest('article').remove();
+          shelf.hidden = !shelf.querySelector('article');
+        });
+      }
     }
   } catch {
     metaInspirationRequested = false;
@@ -2992,7 +3000,7 @@ async function initializeWorkspace() {
       el('workspace-avatar').disabled = false;
       el('workspace-more').disabled = false;
       el('invite-business').hidden = !account.canInvite;
-      el('workspace-admin').hidden = !(account.canManageMetaAdLibrary || account.canInvite);
+      el('workspace-admin').hidden = !(account.canManageMetaAdLibrary || account.canViewAccountUsage);
       if (profile) {
         campaign = { source: null, scheduled: [] };
         assets = getAssets();

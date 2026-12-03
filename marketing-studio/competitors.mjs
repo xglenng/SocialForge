@@ -75,8 +75,14 @@ async function write(apiKey, instructions, context, research, thumbnail) {
 
 export async function handleCompetitors(request, response, url, workspace, profile, store, apiKey, getMetaToken = () => undefined) {
   if (!store || !profile) return respond(response, 503, { error: 'Competitor research requires a saved business profile and shared storage.' });
+  async function inspirationFeed() {
+    const token = await getMetaToken();
+    const { ads } = await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY,
+      (await store.readCompetitors(workspace))?.data, '', token);
+    return readMetaInspiration(profile, token, ads);
+  }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'inspiration') {
-    return respond(response, 200, await readMetaInspiration(profile, await getMetaToken()));
+    return respond(response, 200, await inspirationFeed());
   }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
     return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, text(url.searchParams.get('competitor'), 80), await getMetaToken()));
@@ -150,7 +156,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
     }
   }
   if (input?.action === 'adapt-ad') {
-    const feed = input.source === 'inspiration' ? await readMetaInspiration(profile, await getMetaToken())
+    const feed = input.source === 'inspiration' ? await inspirationFeed()
       : await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, '', await getMetaToken());
     const ads = feed.ads ?? [...feed.ideas, ...feed.inspiration];
     const ad = ads.find(item => item.url === input.url);

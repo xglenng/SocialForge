@@ -218,7 +218,7 @@ if (billingStep) {
 } else if (isProfile) {
   el('onboarding').hidden = false;
   request('/api/session').then(session => {
-    if (session) el('settings-admin').hidden = !(session.canManageMetaAdLibrary || session.canInvite);
+    if (session) el('settings-admin').hidden = !(session.canManageMetaAdLibrary || session.canViewAccountUsage);
   }).catch(() => {});
 
   request('/api/business').then(data => {

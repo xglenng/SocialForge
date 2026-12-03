@@ -28,7 +28,7 @@ const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : n
 
 const signupBilling = createSignupBilling(campaignStore, process.env);
 campaignStore?.setCreditPlanResolver(signupBilling.creditPlan);
-const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, metaAdAdminEmail: process.env.META_AD_LIBRARY_ADMIN_EMAIL, billingEnabled: signupBilling.enabled, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
+const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, metaAdAdminEmail: process.env.META_AD_LIBRARY_ADMIN_EMAIL, accountUsageAdminEmail: process.env.SOCIALFORGE_ACCOUNT_USAGE_ADMIN_EMAIL, billingEnabled: signupBilling.enabled, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
 
 const instagram = createInstagram(campaignStore, {
   appId: INSTAGRAM_APP_ID, appSecret: INSTAGRAM_APP_SECRET, callbackUrl: INSTAGRAM_REDIRECT_URL,
@@ -179,13 +179,15 @@ createServer(async (request, response) => {
       return;
     }
     if (url.pathname === '/api/admin/users') {
-      if (workspace !== ownerWorkspace) return respond(response, 403, { error: 'Only the workspace owner can view account usage.' });
+      if (!await accounts.canViewAccountUsage(request, workspace)) return respond(response, 403, { error: 'Account usage admin access is required.' });
       if (request.method !== 'GET') return respond(response, 405, { error: 'Method not allowed.' });
       if (!campaignStore) return respond(response, 503, { error: 'Account usage requires shared storage.' });
       return respond(response, 200, { users: await campaignStore.listActiveAccountUsage(SOCIALFORGE_PASSWORD ? SOCIALFORGE_USERNAME : null) });
     }
     if (url.pathname === '/admin' || url.pathname === '/admin.js') {
-      if (!await accounts.canManageMetaAdLibrary(request, workspace)) return respond(response, 403, { error: 'Admin access is required.' });
+      if (!await accounts.canManageMetaAdLibrary(request, workspace) && !await accounts.canViewAccountUsage(request, workspace)) {
+        return respond(response, 403, { error: 'Admin access is required.' });
+      }
     }
     if (['/api/meta-ad-library', '/api/meta-ad-library/start', '/api/meta-ad-library/callback'].includes(url.pathname)) {
       return await metaAdConnection.handle(request, response, url, workspace);

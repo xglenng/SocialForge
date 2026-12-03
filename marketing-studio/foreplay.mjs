@@ -53,6 +53,7 @@ async function fetchAds(domain, knownId, apiKey) {
     seen.add(original);
     return [{
       url: original, kind: 'Ad', thumbnailUrl, videoUrl,
+      metaAdId: /^\d+$/.test(String(ad.ad_id)) ? String(ad.ad_id) : '',
       title: (typeof ad.name === 'string' && ad.name.trim() || '').slice(0, 100),
       date: ad.started_running,
       platforms: (Array.isArray(ad.publisher_platform) ? ad.publisher_platform : [ad.publisher_platform])

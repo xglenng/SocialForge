@@ -82,12 +82,19 @@ export function createAccounts(store, username, password, localSetup = false, em
     return null;
   }
 
-  async function canManageMetaAdLibrary(request, workspace) {
-    if (workspace === ownerWorkspace) return true;
-    const allowed = emailConfig.metaAdAdminEmail?.trim().toLowerCase();
+  async function hasAdminEmail(request, workspace, configuredEmail) {
+    const allowed = configuredEmail?.trim().toLowerCase();
     if (!store || !isBusiness(workspace) || !validEmail(allowed ?? '') ||
         sessionClaims(request)?.email !== allowed) return false;
     return await store.businessEmailMatches(workspace, allowed);
+  }
+
+  async function canManageMetaAdLibrary(request, workspace) {
+    return workspace === ownerWorkspace || await hasAdminEmail(request, workspace, emailConfig.metaAdAdminEmail);
+  }
+
+  async function canViewAccountUsage(request, workspace) {
+    return workspace === ownerWorkspace || await hasAdminEmail(request, workspace, emailConfig.accountUsageAdminEmail);
   }
 
   function cookie(response, workspace, secure, issuedAt = Date.now(), login = '') {
@@ -109,7 +116,7 @@ export function createAccounts(store, username, password, localSetup = false, em
       if (!workspace) return respond(response, 401, { error: 'Sign in to SocialForge.' });
       const profile = await readProfile(workspace);
       if (workspace !== ownerWorkspace && !profile) return respond(response, 401, { error: 'This workspace is unavailable.' });
-      return respond(response, 200, { workspace, profile, email: sessionClaims(request)?.email ?? null, canManageMetaAdLibrary: await canManageMetaAdLibrary(request, workspace), canInvite: workspace === ownerWorkspace && Boolean(store), canEmailInvite: workspace === ownerWorkspace && Boolean(emailConfig.key && emailConfig.from) });
+      return respond(response, 200, { workspace, profile, email: sessionClaims(request)?.email ?? null, canManageMetaAdLibrary: await canManageMetaAdLibrary(request, workspace), canViewAccountUsage: await canViewAccountUsage(request, workspace), canInvite: workspace === ownerWorkspace && Boolean(store), canEmailInvite: workspace === ownerWorkspace && Boolean(emailConfig.key && emailConfig.from) });
     }
     if (!['POST', 'DELETE'].includes(request.method) || request.headers.origin !== origin) {
       return respond(response, 403, { error: 'Open SocialForge to sign in or out.' });
@@ -400,5 +407,5 @@ export function createAccounts(store, username, password, localSetup = false, em
     return respond(response, 201, { workspace: nextWorkspace });
   }
 
-  return { identify, session, business, setup, readProfile, invite, accountLink, signupIdentity, canManageMetaAdLibrary };
+  return { identify, session, business, setup, readProfile, invite, accountLink, signupIdentity, canManageMetaAdLibrary, canViewAccountUsage };
 }
