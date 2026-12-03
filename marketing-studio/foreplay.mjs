@@ -1,4 +1,4 @@
-const advertisers = [
+const maiaAdvertisers = [
   { id: 'HuTeCXgjiL1nfJdHdAeM', name: 'GlossGenius', website: 'https://glossgenius.com/' },
   { id: '5YasoW82xDp9XZjvhCSz', name: 'Venue Ink', website: 'https://venue.ink/' }
 ];
@@ -14,57 +14,88 @@ function https(value) {
   }
 }
 
-async function fetchAds(advertiser, apiKey) {
-  const url = new URL('https://public.api.foreplay.co/api/brand/getAdsByBrandId');
-  url.search = new URLSearchParams({ brand_ids: advertiser.id, limit: '6', order: 'newest' });
+function domainOf(website) {
+  return new URL(website).hostname.replace(/^www\./, '');
+}
+
+async function foreplayData(path, params, apiKey) {
+  const url = new URL(path, 'https://public.api.foreplay.co');
+  url.search = new URLSearchParams(params);
   const response = await fetch(url, {
-    headers: { Authorization: apiKey },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10000)
+    headers: { Authorization: apiKey }, redirect: 'error', signal: AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error('Foreplay HTTP ' + response.status);
+  if (response.status === 404 && path.endsWith('getBrandsByDomain')) return [];
+  if (!response.ok) throw new Error('HTTP ' + response.status);
   const result = await response.json();
   if (!Array.isArray(result.data)) throw new Error('Unexpected Foreplay response');
-  return result.data.flatMap(ad => {
+  return result.data;
+}
+
+async function fetchAds(domain, knownId, apiKey) {
+  const ids = knownId ? [knownId] : [...new Set((await foreplayData(
+    '/api/brand/getBrandsByDomain', { domain }, apiKey
+  )).map(brand => brand.id ?? brand.brand_id).filter(id => typeof id === 'string' && /^[a-z0-9_-]{1,100}$/i.test(id)))];
+  if (!ids.length) return { ads: [], status: 'unmatched' };
+  const ads = await foreplayData('/api/brand/getAdsByBrandId', {
+    brand_ids: ids.join(','), limit: '20', order: 'newest'
+  }, apiKey);
+  const seen = new Set();
+  const previews = ads.flatMap(ad => {
     const original = https(ad.foreplay_url);
     const thumbnailUrl = https(ad.thumbnail) || https(ad.image);
     const videoUrl = https(ad.video);
-    if (!original || (!thumbnailUrl && !videoUrl)) return [];
+    if (!original || seen.has(original) || (!thumbnailUrl && !videoUrl)) return [];
+    seen.add(original);
     return [{
-      url: original, kind: 'Ad', competitor: advertiser.name, thumbnailUrl, videoUrl,
-      title: (typeof ad.name === 'string' && ad.name.trim() || advertiser.name + ' ad').slice(0, 100),
+      url: original, kind: 'Ad', thumbnailUrl, videoUrl,
+      title: (typeof ad.name === 'string' && ad.name.trim() || '').slice(0, 100),
       date: ad.started_running,
       technique: [ad.display_format, ad.cta_type, ad.description, ad.transcription]
         .filter(value => typeof value === 'string' && value.trim()).join('\n').slice(0, 1800)
     }];
   });
+  return { ads: previews, status: previews.length ? 'ready' : 'empty' };
 }
 
 function cachedAds(advertiser, apiKey) {
+  const domain = domainOf(advertiser.website);
+  const cacheKey = advertiser.id ?? domain;
   const now = Date.now();
-  const entry = cache.get(advertiser.id);
+  const entry = cache.get(cacheKey);
   if (entry?.pending) return entry.pending;
   if (entry?.expires > now) return Promise.resolve(entry.value);
-  const pending = fetchAds(advertiser, apiKey).then(ads => {
-    const value = { ads, unavailable: false };
-    cache.set(advertiser.id, { expires: Date.now() + day, value });
+  for (const [key, cached] of cache) if (cached.expires <= now) cache.delete(key);
+  const pending = fetchAds(domain, advertiser.id, apiKey).then(value => {
+    cache.set(cacheKey, { expires: Date.now() + day, value });
     return value;
   }).catch(error => {
-    console.warn('Foreplay competitor ads:', advertiser.name, error.message);
-    const value = { ads: [], unavailable: true };
-    cache.set(advertiser.id, { expires: Date.now() + 300_000, value });
+    console.warn('Foreplay competitor ads:', domain, error.message);
+    const value = { ads: [], status: 'error' };
+    cache.set(cacheKey, { expires: Date.now() + 300_000, value });
     return value;
   });
-  cache.set(advertiser.id, { pending });
+  cache.set(cacheKey, { pending });
   return pending;
 }
 
-export async function readForeplayAds(workspace, apiKey) {
-  if (workspace !== 'maia' || !apiKey) return { advertisers: [], ads: [], unavailable: false };
-  const results = await Promise.all(advertisers.map(advertiser => cachedAds(advertiser, apiKey)));
+export async function readForeplayAds(workspace, apiKey, watchlist = {}) {
+  const selected = watchlist.competitors ?? [];
+  const legacy = workspace === 'maia' ? maiaAdvertisers.filter(advertiser =>
+    !selected.some(item => domainOf(item.website) === domainOf(advertiser.website)) &&
+    !(watchlist.hiddenAdvertisers ?? []).includes(advertiser.name)
+  ) : [];
+  const advertisers = [...selected.map(item => ({
+    ...item, id: maiaAdvertisers.find(advertiser => domainOf(advertiser.website) === domainOf(item.website))?.id
+  })), ...legacy];
+  const results = await Promise.all(advertisers.map(async ({ name, website, id }) => {
+    const result = apiKey ? await cachedAds({ website, id }, apiKey) : { ads: [], status: 'unconfigured' };
+    return { name, website, status: result.status, ads: result.ads.map(ad => ({
+      ...ad, competitor: name, title: ad.title || name + ' ad'
+    })) };
+  }));
   return {
-    advertisers: advertisers.map(({ name, website }) => ({ name, website })),
+    advertisers: results.map(({ name, website, status }) => ({ name, website, status })),
     ads: results.flatMap(result => result.ads).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)),
-    unavailable: results.some(result => result.unavailable)
+    unavailable: results.some(result => result.status === 'error' || result.status === 'unconfigured')
   };
 }

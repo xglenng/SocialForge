@@ -73,7 +73,7 @@ async function write(apiKey, instructions, context, research, thumbnail) {
 export async function handleCompetitors(request, response, url, workspace, profile, store, apiKey) {
   if (!store || !profile) return respond(response, 503, { error: 'Competitor research requires a saved business profile and shared storage.' });
   if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
-    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY));
+    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data));
   }
   if (request.method === 'GET') {
     const saved = await store.readCompetitors(workspace);
@@ -132,7 +132,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
   let thumbnail;
   let example = input?.action === 'adapt' ? reference(input.reference) : null;
   if (input?.action === 'adapt-ad') {
-    const feed = await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY);
+    const feed = await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data);
     const ad = feed.ads.find(item => item.url === input.url);
     if (!ad) return respond(response, 404, { error: 'This ad is no longer in the feed. Refresh and choose another ad.' });
     if (ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co') thumbnail = ad.thumbnailUrl;

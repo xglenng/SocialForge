@@ -90,7 +90,12 @@ async function request(method = 'GET', body, query = '', path = '/api/competitor
   return data;
 }
 
+function watchlistKey() {
+  return JSON.stringify([state.data.competitors.map(({ name, website }) => [name, website]), state.data.hiddenAdvertisers]);
+}
+
 async function save(next) {
+  const previous = watchlistKey();
   const update = () => request('POST', {
     ...state.data,
     ...(typeof next === 'function' ? next(state.data) : next),
@@ -105,6 +110,7 @@ async function save(next) {
     Object.assign(state, await update());
   }
   setStatus('Research saved.');
+  if (watchlistKey() !== previous) void refreshForeplay();
 }
 
 function sameCompetitor(first, second) {
@@ -247,9 +253,15 @@ function render() {
 
   renderSuggestions(competitors);
   const savedUrls = new Set(references.map(item => item.url));
-  const visible = [...foreplay.ads.filter(item => !savedUrls.has(item.url) && !(state.data.hiddenAdvertisers ?? []).includes(item.competitor)), ...references.toReversed()]
+  const visibleNames = new Set(filters.map(item => item.name));
+  const visible = [...foreplay.ads.filter(item => visibleNames.has(item.competitor) && !savedUrls.has(item.url) && !(state.data.hiddenAdvertisers ?? []).includes(item.competitor)), ...references.toReversed()]
     .filter(item => !selectedName || item.competitor === selectedName);
   renderReferences(visible, competitors, references);
+  const availability = foreplay.advertisers.find(advertiser => advertiser.name === selectedName)?.status;
+  el('foreplay-status').textContent = foreplayLoading ? 'Loading competitor ads…'
+    : availability === 'unmatched' ? 'Foreplay has no advertiser match for this website.'
+    : availability === 'empty' ? 'Foreplay returned no ads with previews for this competitor.'
+    : foreplay.unavailable ? 'Some Foreplay ads are temporarily unavailable.' : '';
 }
 
 function renderSuggestions(competitors) {
@@ -440,14 +452,27 @@ adForm.addEventListener('submit', async event => {
   }
 });
 
-request().then(async data => {
-  state = data;
+let foreplayRequest = 0;
+let foreplayLoading = false;
+async function refreshForeplay() {
+  const current = ++foreplayRequest;
+  foreplay = { advertisers: [], ads: [], unavailable: false };
+  foreplayLoading = true;
   render();
   try {
-    foreplay = await request('GET', undefined, '?feed=foreplay');
-    render();
-    if (foreplay.unavailable) el('foreplay-status').textContent = 'Some Foreplay ads are temporarily unavailable.';
+    const feed = await request('GET', undefined, '?feed=foreplay');
+    if (current === foreplayRequest) foreplay = feed;
   } catch {
-    el('foreplay-status').textContent = 'Foreplay ads are temporarily unavailable.';
+    if (current === foreplayRequest) foreplay.unavailable = true;
+  } finally {
+    if (current === foreplayRequest) {
+      foreplayLoading = false;
+      render();
+    }
   }
+}
+
+request().then(data => {
+  state = data;
+  void refreshForeplay();
 }).catch(error => { setStatus(error.message); });
