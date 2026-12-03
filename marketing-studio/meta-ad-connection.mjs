@@ -17,14 +17,14 @@ async function graphRequest(path, params, authorization) {
   return response.json();
 }
 
-export function createMetaAdConnection(store, { appId, appSecret, publicUrl, fallbackToken, canManage }) {
+export function createMetaAdConnection(store, { appId, appSecret, configId, publicUrl, fallbackToken, canManage }) {
   let callback;
   try {
     const origin = new URL(publicUrl);
     if (origin.protocol === 'https:' && !origin.username && !origin.password) callback = new URL(route + '/callback', origin);
   } catch { /* A public HTTPS origin is required. */ }
 
-  const configured = Boolean(store && callback && /^\d+$/.test(appId ?? '') && appSecret);
+  const configured = Boolean(store && callback && /^\d+$/.test(appId ?? '') && /^\d+$/.test(configId ?? '') && appSecret);
   const key = store ? createHmac('sha256', store.sessionKey).update('socialforge-meta-ad-library-v1').digest() : null;
   const redirect = (response, result) => response.writeHead(303, {
     Location: '/connections?meta-ad-library=' + result,
@@ -59,7 +59,7 @@ export function createMetaAdConnection(store, { appId, appSecret, publicUrl, fal
       const state = randomBytes(32).toString('base64url');
       await store.startMetaAdState(hash(state));
       const authorize = new URL('https://www.facebook.com/v27.0/dialog/oauth');
-      authorize.search = new URLSearchParams({ client_id: appId, redirect_uri: callback.href, response_type: 'code', scope: 'public_profile', state });
+      authorize.search = new URLSearchParams({ client_id: appId, redirect_uri: callback.href, config_id: configId, response_type: 'code', override_default_response_type: 'true', state });
       return respond(response, 200, { authorize: authorize.href });
     }
     if (url.pathname !== route + '/callback' || request.method !== 'GET') return respond(response, 405, { error: 'Method not allowed.' });

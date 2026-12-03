@@ -43,6 +43,7 @@ const facebook = createFacebook(campaignStore, {
 const metaAdConnection = createMetaAdConnection(campaignStore, {
   appId: process.env.META_AD_LIBRARY_APP_ID || META_FACEBOOK_APP_ID,
   appSecret: process.env.META_AD_LIBRARY_APP_SECRET || META_FACEBOOK_APP_SECRET,
+  configId: process.env.META_AD_LIBRARY_CONFIG_ID,
   publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL,
   fallbackToken: process.env.META_AD_LIBRARY_ACCESS_TOKEN,
   canManage: accounts.canManageMetaAdLibrary

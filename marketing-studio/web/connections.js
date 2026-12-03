@@ -304,7 +304,7 @@ async function setupMetaAdLibrary() {
     } else {
       detail.textContent = 'Sign in with the Facebook account approved for Ad Library access.';
     }
-    if (!configured) detail.textContent = 'Set the Ad Library Meta app credentials and public HTTPS URL in Render to enable reconnect.';
+    if (!configured) detail.textContent = 'Set the Ad Library Meta app credentials, Login for Business configuration ID, and public HTTPS URL in Render to enable reconnect.';
     reconnect.disabled = !configured;
   } catch (error) {
     state.textContent = 'Unavailable';
