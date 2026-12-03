@@ -106,7 +106,10 @@ export function createInstagram(store, { appId, appSecret, callbackUrl, metaAppI
           scopeNames: Array.isArray(grant?.scopes) ? grant.scopes.filter(scope => typeof scope === 'string' && /^[a-z_]{1,80}$/.test(scope)).join(',') : ''
         });
         if (grant?.is_valid === true && grant.app_id === metaAppId &&
-            !publishing.length && assigned.length > 1 && !accounts.paging?.next &&
+            Array.isArray(grant.scopes) && grant.scopes.includes('instagram_content_publish') &&
+            publishing.every(entry => entry.target_ids == null ||
+              (Array.isArray(entry.target_ids) && entry.target_ids.length === 0)) &&
+            assigned.length > 1 && !accounts.paging?.next &&
             numericId(business.client_business_id) &&
             assigned.every(item => numericId(item.id) && validHandle(item.username))) {
           return {
