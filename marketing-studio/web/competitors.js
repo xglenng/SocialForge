@@ -1,4 +1,4 @@
-import { isSavedMetaAdImage } from './ad-reference.js';
+import { isSavedMetaAdImage } from './ad-reference.js?v=1';
 import { searchDirectory } from './competitor-directory.js';
 
 const el = id => document.getElementById(id);
