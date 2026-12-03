@@ -132,10 +132,14 @@ const isBundled = index => campaign.bundles?.[index] === true;
 const postChannels = index => destinationsFor(campaign, assets[index], index);
 const channelLabel = index => postChannels(index).length > 1
   ? postChannels(index).map(channel => channels[channel][0]).join(' + ') : draftLabel(assets[index]);
-function channelIcons(index) {
-  return '<span class="post-channel-icons">' + postChannels(index).map(channel =>
-    '<span class="channel-icon ' + channel + '" role="img" aria-label="' + safe(channels[channel][0]) +
-    '" title="' + safe(channels[channel][0]) + '">' + icon(channel) + '</span>').join('') + '</span>';
+function channelIcons(index, companionStory = null) {
+  const destinations = postChannels(index).map(channel => [channel, assets[index][6] === 'story' && channel === 'instagram'
+    ? labels.story : channels[channel][0]]);
+  if (companionStory !== null) destinations.push(['story', labels.story]);
+  return '<span class="post-channel-icons">' + destinations.map(([channel, label]) =>
+    '<span class="channel-icon ' + channel + '" role="img" aria-label="' + safe(label) +
+    '" title="' + safe(label) + '">' + icon(channel === 'instagram' && assets[index][6] === 'story' ? 'story' : channel) +
+    '</span>').join('') + '</span>';
 }
 const items = () => assets.map((asset, index) => ({asset, index})).filter(({asset,index}) => {
   if (view === 'overview' && display === 'list' && isDashboardHidden(index)) return false;
@@ -571,7 +575,7 @@ function render() {
   }).join('');
 }
 
-function renderGalleryCard(asset, index, pick) {
+function renderGalleryCard(asset, index, pick, companionStory = null) {
   const [, channel, title] = asset;
   const media = campaign.media?.[index];
   const url = media?.ids?.length ? '/api/media/' + safe(media.ids[0]) : '';
@@ -583,12 +587,28 @@ function renderGalleryCard(asset, index, pick) {
   return '<article class="gallery-card"><div class="gallery-art">' + artwork +
     '<button type="button" class="gallery-open" data-asset="' + index + '" aria-label="Preview ' + safe(title) + '"></button>' +
     (pick ? '<div class="gallery-select">' + pick + '</div>' : '') + '</div>' +
-    '<div class="gallery-copy"><strong>' + safe(title) + '</strong><small>' + (isImmediate(index) ? 'Post immediately' : isScheduled(index) ? safe(formatDate(asset,index)) : 'No date set') + '</small>' + channelIcons(index) +
+    '<div class="gallery-copy"><strong>' + safe(title) + '</strong><small>' + (isImmediate(index) ? 'Post immediately' : isScheduled(index) ? safe(formatDate(asset,index)) : 'No date set') + '</small>' + channelIcons(index, companionStory) +
     '<span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) + '</span></div></article>';
 }
 
 const dayKey = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const dayHeading = new Intl.DateTimeFormat(undefined, { weekday:'short', month:'short', day:'numeric' });
+
+function groupCalendarPosts(indices) {
+  const posts = new Map(indices.map(index => [index, null]));
+  for (const index of indices) {
+    const parent = instagramStoryParent(campaign, index);
+    if (parent === null || parent === index || !posts.has(parent) ||
+        eventTime(assets[parent], parent).getTime() !== eventTime(assets[index], index).getTime()) continue;
+    posts.set(parent, index);
+    posts.delete(index);
+  }
+  return [...posts].map(([index, companionStory]) => ({ index, companionStory }));
+}
+
+function calendarDestinationLabel(index, companionStory) {
+  return channelLabel(index) + (companionStory === null ? '' : ' + ' + labels.story);
+}
 
 function renderNextWeek() {
   const start = new Date();
@@ -598,8 +618,8 @@ function renderNextWeek() {
   el('next-week').innerHTML = Array.from({length:7}, (_, offset) => {
     const date = new Date(start);
     date.setDate(date.getDate() + offset);
-    const cards = planned.filter(index => dayKey(eventTime(assets[index],index)) === dayKey(date))
-      .map(index => renderGalleryCard(assets[index], index, '')).join('');
+    const cards = groupCalendarPosts(planned.filter(index => dayKey(eventTime(assets[index],index)) === dayKey(date)))
+      .map(({index, companionStory}) => renderGalleryCard(assets[index], index, '', companionStory)).join('');
     return '<section class="seven-day-column"><h3>' + safe(dayHeading.format(date)) + '</h3>' +
       (cards || '<p>No posts planned</p>') + '</section>';
   }).join('');
@@ -636,17 +656,21 @@ function markCalendarPosted(key, platform) {
   if (display === 'calendar') render();
 }
 
-function calendarPlatformStatuses(index, pendingState) {
-  const posted = publishedPlatforms(index);
-  const schedule = scheduledPublication(index);
-  const platforms = [...new Set([...postChannels(index), ...posted])].filter(platform =>
-    platform === 'instagram' || platform === 'facebook');
-  return platforms.map(platform => {
+function calendarPlatformStatuses(index, pendingState, companionStory) {
+  function status(platform, draftIndex, label) {
+    const posted = publishedPlatforms(draftIndex);
+    const schedule = scheduledPublication(draftIndex);
     const state = posted.includes(platform) ? 'posted' : pendingState;
-    const queued = state === 'drafted' && Boolean(platform === 'instagram' ? schedule?.account : schedule?.facebookPage);
+    const queued = state === 'drafted' && Boolean(platform === 'instagram' ? schedule?.account
+      : platform === 'facebook' && schedule?.facebookPage);
     return '<span class="calendar-platform calendar-state calendar-state--' + state + '">' +
-      channels[platform][0] + ' · ' + (queued ? 'Scheduled' : calendarStates[state]) + '</span>';
-  }).join('');
+      label + ' · ' + (queued ? 'Scheduled' : calendarStates[state]) + '</span>';
+  }
+  const platforms = [...new Set([...postChannels(index), ...publishedPlatforms(index)])]
+    .filter(platform => ['instagram', 'facebook', 'tiktok'].includes(platform));
+  return platforms.map(platform => status(platform, index, platform === 'instagram' && assets[index][6] === 'story'
+    ? labels.story : channels[platform][0])).join('') +
+    (companionStory === null ? '' : status('instagram', companionStory, labels.story));
 }
 
 function calendarMedia(index) {
@@ -664,29 +688,31 @@ function renderCalendar() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const weekdays = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const now = Date.now();
-  const entries = items().filter(({ index }) => !isCalendarHidden(index)).map(({ asset, index }) => {
+  const visible = items().filter(({ index }) => !isCalendarHidden(index)).map(({ index }) => index);
+  const entries = groupCalendarPosts(visible).map(({index, companionStory}) => {
+    const asset = assets[index];
     const when = eventTime(asset, index);
     const pendingState = !isImmediate(index) && when.getTime() < now ? 'expired' : 'drafted';
     const state = publishedPlatforms(index).length ? 'posted' : pendingState;
-    return { asset, index, when, state, pendingState };
+    return { asset, index, when, state, pendingState, companionStory };
   })
     .filter(({when}) => when.getFullYear() === year && when.getMonth() === month);
   const days = Array.from({length:Math.ceil((offset + daysInMonth) / 7) * 7}, (_, slot) => {
     const day = slot - offset + 1;
     if (day < 1 || day > daysInMonth) return '<div class="day" aria-hidden="true"></div>';
-    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,,title],index,state,pendingState}) => {
+    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,,title],index,state,pendingState,companionStory}) => {
       const media = calendarMedia(index);
       return '<button class="calendar-state calendar-state--' + state + '" data-asset="' + index + '" title="' +
-        safe([title, channelLabel(index), calendarStates[state], media.label].join(' · ')) + '">' +
+        safe([title, calendarDestinationLabel(index, companionStory), calendarStates[state], media.label].join(' · ')) + '">' +
         '<span class="calendar-post-line"><span class="calendar-post-title">' + safe(title) + '</span>' +
         '<span class="calendar-media-icon" role="img" aria-label="' + safe(media.label) + '">' + icon(media.symbol) + '</span></span>' +
-        calendarPlatformStatuses(index, pendingState) + '</button>';
+        calendarPlatformStatuses(index, pendingState, companionStory) + '</button>';
     }).join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
-  const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index,state,pendingState}) =>
+  const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index,state,pendingState,companionStory}) =>
     '<div class="agenda-row"><div><strong>' + safe(asset[2]) + '</strong><small>' + safe(formatDate(asset,index)) + ' · ' +
-      safe(channelLabel(index) + ' · ' + calendarMedia(index).label) + '</small><span class="calendar-state calendar-state--' + state + '">' + calendarStates[state] + '</span>' + calendarPlatformStatuses(index, pendingState) + '</div><button class="preview-button" data-asset="' + index +
+      safe(calendarDestinationLabel(index, companionStory) + ' · ' + calendarMedia(index).label) + '</small><span class="calendar-state calendar-state--' + state + '">' + calendarStates[state] + '</span>' + calendarPlatformStatuses(index, pendingState, companionStory) + '</div><button class="preview-button" data-asset="' + index +
       '" aria-label="Preview ' + safe(asset[2]) + '">Preview</button></div>').join('');
   return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button><ul class="calendar-legend" aria-label="Calendar status legend">' +
     Object.entries(calendarStates).map(([state, label]) => '<li class="calendar-state calendar-state--' + state + '">' + label + '</li>').join('') + '</ul><ul class="calendar-media-key" aria-label="Calendar media legend">' +
