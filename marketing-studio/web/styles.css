@@ -1088,5 +1088,5 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 :root[data-theme=dark] .calendar-state--posted {--state-bg:#204536;--state-ink:#a4edc6}
 :root[data-theme=dark] .calendar-state--drafted {--state-bg:#243c63;--state-ink:#c2d8ff}
 :root[data-theme=dark] .calendar-state--expired {--state-bg:#532f34;--state-ink:#ffcbc3}
-:root .calendar-state {background-color:var(--state-bg);color:var(--state-ink)}
+:root :is(.day, .calendar-legend, .agenda-row) .calendar-state {background-color:var(--state-bg);color:var(--state-ink)}
 .agenda-row .calendar-state {display:inline-block;margin-inline-start:6px}
