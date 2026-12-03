@@ -60,7 +60,7 @@
 
 .workspace-nav .create-post-action{display:flex;background:#234fbd;border:1px solid #234fbd;color:#fff;margin:0 0 8px;padding:10px 11px;min-height:44px}
 .workspace-nav .create-post-action:hover{background:#203c88}
-.workspace-nav #workspace-more{display:none}
+.workspace-nav #workspace-more,.mobile-workspace-links{display:none}
 .library-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:14px;padding:0 17px 17px}
 .library-gallery>.empty-state{grid-column:1/-1}
 .gallery-card{overflow:hidden;border:1px solid var(--line);border-radius:13px;background:var(--surface);min-width:0}
@@ -81,12 +81,17 @@
 @media(min-width:701px){#preview{position:fixed;inset:12px 12px 12px auto;margin:0;width:min(600px,calc(100% - 24px));height:auto;max-height:none}}
 @media(max-width:700px){
   body:not(.account-page){padding-bottom:calc(74px + env(safe-area-inset-bottom))}
-  .workspace-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);overflow:visible}
+  .workspace-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);overflow:visible}
   .workspace-nav button,.workspace-nav #workspace-more{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-height:48px;padding:4px 2px;text-align:center;font-size:11px;line-height:1.15}
-  .workspace-nav [data-view=overview]{order:1}.workspace-nav [data-view=library]{order:2}.workspace-nav .create-post-action{order:3;margin:0;border-radius:9px;min-height:48px}.workspace-nav [data-view=calendar]{order:4}.workspace-nav #workspace-more{order:5}
-  .workspace-links{display:none}
-  .workspace-links.mobile-menu-open{display:grid;position:fixed;z-index:6;right:10px;bottom:calc(65px + env(safe-area-inset-bottom));margin:0;padding:14px;min-width:176px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px #15251d22}
-  .workspace-links.mobile-menu-open a{padding-block:7px}
+  .workspace-nav [data-view=overview]{order:1}
+  .workspace-nav .create-post-action{order:2;margin:0;border-radius:9px;min-height:48px}
+  .workspace-nav [data-view=calendar]{order:3}
+  .workspace-nav #workspace-more{order:4;position:relative}
+  .workspace-nav :is([data-view=library],#open-asset-page,.competitor-nav-link){display:none}
+  .mobile-workspace-links{display:grid;gap:2px}
+  .mobile-workspace-links :is(a,button){display:flex;align-items:center;gap:10px;min-height:44px}
+  .mobile-workspace-links h2{font-size:.75rem;color:var(--muted);padding:10px 10px 2px;border-top:1px solid var(--line);margin-top:4px}
+  #mobile-asset-progress{position:absolute;top:5px;right:8px;font-size:11px}
   .library-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:0 10px 12px}
   .gallery-copy{padding:9px}.gallery-copy strong{font-size:14px}.gallery-copy small{font-size:12px}
   .calendar{display:none}.calendar-agenda{display:block}
@@ -121,8 +126,7 @@
 [data-theme=dark] .badge.scheduled{background:#244433;color:#c1e9d0}
 [data-theme=dark] .toast{background:#dff0e5;color:#19251e}
 @media(max-width:700px){
-  .account-menu{position:fixed;right:10px;left:auto;bottom:calc(65px + env(safe-area-inset-bottom));min-width:176px}
-  #workspace-more .mobile-avatar{width:24px;height:24px;font-size:9px}
+  .account-menu{position:fixed;right:10px;left:auto;bottom:calc(65px + env(safe-area-inset-bottom));width:min(260px,calc(100% - 20px));max-height:calc(100dvh - 80px - env(safe-area-inset-bottom));overflow:auto}
 }
 
 .connections-shell{max-width:900px;margin-inline:auto}
@@ -801,11 +805,6 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 
 .competitor-nav-link {display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:var(--muted);font-weight:700;text-decoration:none}
 .competitor-nav-link:hover {background:var(--soft);color:var(--ink)}
-@media(max-width:700px) {
-  .workspace-nav {grid-template-columns:repeat(6,minmax(0,1fr))}
-  .workspace-nav .competitor-nav-link {order:5;flex-direction:column;justify-content:center;gap:3px;min-height:48px;padding:4px 2px;text-align:center;font-size:11px;line-height:1.15}
-  .workspace-nav #workspace-more {order:6}
-}
 .research-toolbar {
   display:grid;
   gap:20px;

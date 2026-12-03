@@ -201,7 +201,7 @@ function updateControls() {
   updateCampaignQuote();
   el('retry-campaign-media').disabled = blocked;
   el('create-post').disabled = blocked || storageMode !== 'shared';
-  el('open-asset-page').disabled = blocked || storageMode !== 'shared';
+  el('mobile-open-assets').disabled = el('open-asset-page').disabled = blocked || storageMode !== 'shared';
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
   el('schedule').disabled = blocked || assets.every((_, index) => isImmediate(index) || isScheduled(index));
@@ -486,7 +486,7 @@ function render() {
   document.querySelector('.workspace-icon').textContent = business()[0].toUpperCase();
   document.querySelector('.sidebar-footer strong').textContent = business();
   const initials = business().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-  document.querySelectorAll('.sidebar-footer .avatar, .mobile-avatar').forEach(avatar => { avatar.textContent = initials; });
+  document.querySelectorAll('.sidebar-footer .avatar').forEach(avatar => { avatar.textContent = initials; });
   const workspaceDetail = el('workspace-detail');
   workspaceDetail.textContent = profile ? new URL(profile.website).hostname.replace(/^www\./i, '') : 'St. George, Utah';
   workspaceDetail.title = profile ? profile.website : '';
@@ -1507,7 +1507,11 @@ function setWorkspaceMenu(open) {
 for (const id of ['workspace-more', 'workspace-avatar']) {
   el(id).addEventListener('click', event => {
     menuTrigger = event.currentTarget;
-    setWorkspaceMenu(el('workspace-links').hidden);
+    const opening = el('workspace-links').hidden;
+    setWorkspaceMenu(opening);
+    if (opening && menuTrigger.id === 'workspace-more') {
+      el('workspace-links').querySelector('.mobile-workspace-links button').focus();
+    }
   });
 }
 document.addEventListener('click', event => {
@@ -1541,7 +1545,9 @@ document.addEventListener('click', async event => {
       calendarDate = first.length ? new Date(Math.min(...first)) : new Date();
     }
     display = view === 'calendar' ? 'calendar' : view === 'library' ? 'grid' : 'list';
+    const fromMore = el('workspace-links').contains(button);
     setWorkspaceMenu(false);
+    if (fromMore) el('workspace-more').focus();
     filter = 'all';
     selectedItems.clear();
     render();
@@ -3037,7 +3043,7 @@ async function openAssetPage() {
 
 async function generateSimilarImage(pending) {
   similarImagePending = true;
-  el('asset-nav-progress').hidden = false;
+  el('mobile-asset-progress').hidden = el('asset-nav-progress').hidden = false;
   if (!assetPage.hidden) renderAssetPage();
   const post = (path, body) => mediaRequest(path, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
@@ -3075,15 +3081,21 @@ async function generateSimilarImage(pending) {
   } finally {
     sessionStorage.removeItem(similarImageKey);
     similarImagePending = false;
-    el('asset-nav-progress').hidden = true;
+    el('mobile-asset-progress').hidden = el('asset-nav-progress').hidden = true;
     if (!assetPage.hidden) renderAssetPage();
   }
 }
 
-el('open-asset-page').addEventListener('click', () => void openAssetPage());
+for (const id of ['open-asset-page', 'mobile-open-assets']) {
+  el(id).addEventListener('click', () => {
+    setWorkspaceMenu(false);
+    void openAssetPage();
+  });
+}
 el('asset-back').addEventListener('click', () => {
   closeAssetPage();
-  el('open-asset-page').focus();
+  const trigger = el('open-asset-page');
+  (trigger.getClientRects().length ? trigger : el('workspace-more')).focus();
 });
 el('asset-filter').addEventListener('change', renderAssetPage);
 
