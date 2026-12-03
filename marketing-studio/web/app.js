@@ -23,6 +23,7 @@ const icons = {
   email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   tiktok: '<path d="M12 4v12a4 4 0 1 1-4-4m4-8c0 4 3 6 7 6"/>',
   social: '<path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 6-11h3a7 7 0 0 1 7 7Z"/><path d="M8 11h8"/>',
+  eye: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>'
 };
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
@@ -524,8 +525,8 @@ function render() {
     const pick = ['shared', 'browser'].includes(storageMode) ? '<input class="row-selection" type="checkbox" data-select="' + index + '" aria-label="Select ' + safe(title) + '"' + (selectedItems.has(index) ? ' checked' : '') + '>' : '';
     return '<div class="row"><div class="row-title">' + pick + channelIcons(index) + '<div><strong>' + safe(title) + '</strong><small>' + channelLabel(index) + '</small></div></div><div class="date">' +
       safe(isImmediate(index) ? 'Post immediately' : formatDate(asset,index)) + '</div><span class="badge ' + (isApproved(index) ? 'scheduled' : '') + '">' + statusLabel(index) +
-      '</span><div class="campaign-row-actions"><button class="preview-button" data-asset="' + index +
-      '" aria-label="Preview ' + safe(title) + '">Preview</button>' +
+      '</span><div class="campaign-row-actions"><button type="button" class="preview-button" data-asset="' + index +
+      '" title="Preview post" aria-label="Preview ' + safe(title) + '">' + icon('eye') + '</button>' +
       (view === 'overview' && ['shared','browser'].includes(storageMode)
         ? '<button type="button" class="dashboard-remove" data-dashboard-remove="' + index +
           '" title="Remove from dashboard" aria-label="Remove ' + safe(title) + ' from dashboard">' + icon('close') + '</button>'
