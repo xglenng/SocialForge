@@ -186,7 +186,7 @@ createServer(async (request, response) => {
       await tiktok(request, response, url, workspace);
       return;
     }
-    if (['/api/facebook', '/api/facebook/start', '/api/facebook/callback'].includes(url.pathname)) {
+    if (['/api/facebook', '/api/facebook/start', '/api/facebook/callback', '/api/facebook/publish'].includes(url.pathname)) {
       await facebook(request, response, url, workspace);
       return;
     }

@@ -287,6 +287,12 @@ export async function createCampaignStore(connectionString) {
       container_id text, publish_requested boolean NOT NULL DEFAULT false, published boolean NOT NULL DEFAULT false,
       media_id text, lease_until timestamptz, PRIMARY KEY (workspace, draft_key)
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_facebook_publications (
+      workspace text NOT NULL, draft_key text NOT NULL, page_id text NOT NULL,
+      post_id text, published boolean NOT NULL DEFAULT false, PRIMARY KEY (workspace, draft_key)
+    )`);
+    await client.query(`ALTER TABLE socialforge_facebook_publications
+      ADD COLUMN IF NOT EXISTS published boolean NOT NULL DEFAULT false`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_recipe_jobs (
       id uuid PRIMARY KEY, workspace text NOT NULL, recipe text NOT NULL, cost integer NOT NULL,
       task text, status text NOT NULL DEFAULT 'running', error text, outputs jsonb NOT NULL DEFAULT '[]',
@@ -455,15 +461,25 @@ export async function createCampaignStore(connectionString) {
   async function campaignState(request, response, origin, rowKey, profile, prepareMedia) {
     if (request.method === 'GET') {
       const saved = await read(rowKey);
-      const { rows } = await pool.query(`SELECT draft_key
-        FROM socialforge_instagram_publications WHERE workspace = $1 AND published`, [rowKey]);
-      const confirmed = new Set(rows.map(row => row.draft_key));
+      const { rows } = await pool.query(`
+        SELECT draft_key, 'instagram' AS platform
+          FROM socialforge_instagram_publications WHERE workspace = $1 AND published
+        UNION ALL
+        SELECT draft_key, 'facebook' AS platform
+          FROM socialforge_facebook_publications WHERE workspace = $1 AND published`, [rowKey]);
+      const byKey = new Map();
+      for (const { draft_key, platform } of rows) {
+        const platforms = byKey.get(draft_key) ?? [];
+        platforms.push(platform);
+        byKey.set(draft_key, platforms);
+      }
       const posted = (saved.campaign?.drafts ?? []).flatMap((draft, index) => {
         const key = createHash('sha256')
           .update(draft[8] ?? JSON.stringify([draft, saved.campaign.planDates?.[index]])).digest('hex');
-        return confirmed.has(key) ? [draft[8] ?? index] : [];
+        const platforms = byKey.get(key);
+        return platforms ? [[draft[8] ?? index, platforms]] : [];
       });
-      respond(response, 200, { ...saved, posted });
+      respond(response, 200, { ...saved, postedByDraft: posted });
       return;
     }
     if (request.method !== 'PUT') {
@@ -940,6 +956,24 @@ export async function createCampaignStore(connectionString) {
           )`, [workspace, id]);
         return result.rowCount === 1;
       });
+    },
+    async claimFacebookPublication(workspace, draftKey, pageId) {
+      const result = await pool.query(`INSERT INTO socialforge_facebook_publications (workspace, draft_key, page_id)
+        VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [workspace, draftKey, pageId]);
+      return result.rowCount === 1;
+    },
+    async readFacebookPublication(workspace, draftKey) {
+      const { rows: [post] } = await pool.query(`SELECT page_id, post_id, published FROM socialforge_facebook_publications
+        WHERE workspace = $1 AND draft_key = $2`, [workspace, draftKey]);
+      return post;
+    },
+    async finishFacebookPublication(workspace, draftKey, postId, published) {
+      await pool.query(`UPDATE socialforge_facebook_publications SET post_id = $3, published = $4
+        WHERE workspace = $1 AND draft_key = $2`, [workspace, draftKey, postId, published]);
+    },
+    async clearRejectedFacebookPublication(workspace, draftKey) {
+      await pool.query(`DELETE FROM socialforge_facebook_publications
+        WHERE workspace = $1 AND draft_key = $2 AND post_id IS NULL`, [workspace, draftKey]);
     },
     async readCompetitors(workspace) {
       const { rows: [result] } = await pool.query('SELECT version, data FROM socialforge_competitor_research WHERE workspace = $1', [workspace]);

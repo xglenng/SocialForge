@@ -1090,3 +1090,15 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 :root[data-theme=dark] .calendar-state--expired {--state-bg:#532f34;--state-ink:#ffcbc3}
 :root :is(.day, .calendar-legend, .agenda-row) .calendar-state {background-color:var(--state-bg);color:var(--state-ink)}
 .agenda-row .calendar-state {display:inline-block;margin-inline-start:6px}
+
+.calendar-post-title {display:block;overflow:hidden;text-overflow:ellipsis}
+.calendar-platform {
+  display:block;
+  width:fit-content;
+  max-width:100%;
+  white-space:normal;
+  margin-top:3px;
+  padding:1px 4px;
+  font-size:.75rem;
+}
+.agenda-row .calendar-platform {display:inline-block}

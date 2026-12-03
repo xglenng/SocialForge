@@ -248,7 +248,7 @@ async function initializeStorage() {
     if (!response.ok) throw new Error('Could not open campaign storage');
     const saved = await response.json();
     version = saved.version;
-    postedCalendarDrafts = new Set(saved.posted ?? []);
+    postedCalendarDrafts = new Map(saved.postedByDraft ?? []);
     if (saved.campaign) setCampaign(saved.campaign);
     else if (campaign.source || campaign.drafts || campaign.scheduled.length || campaign.approved?.length || Object.keys(campaign.edits ?? {}).length) await save(campaign);
     setStorageMode('shared', 'Shared campaign');
@@ -574,13 +574,27 @@ function renderDatedGallery() {
     '<p class="empty-state">No drafts match these filters.</p>';
 }
 
-let postedCalendarDrafts = new Set();
+let postedCalendarDrafts = new Map();
 const calendarStates = { posted: 'Posted', drafted: 'Drafted', expired: 'Expired' };
+const publicationKey = index => assets[index]?.[8] ?? index;
+const publishedPlatforms = index => postedCalendarDrafts.get(publicationKey(index)) ?? [];
 
-function markCalendarPosted(index) {
-  if (!assets[index]) return;
-  postedCalendarDrafts.add(assets[index][8] ?? index);
+function markCalendarPosted(key, platform) {
+  const platforms = postedCalendarDrafts.get(key) ?? [];
+  if (platforms.includes(platform)) return;
+  postedCalendarDrafts.set(key, [...platforms, platform]);
   if (display === 'calendar') render();
+}
+
+function calendarPlatformStatuses(index, pendingState) {
+  const posted = publishedPlatforms(index);
+  const platforms = [...new Set([...postChannels(index), ...posted])].filter(platform =>
+    platform === 'instagram' || platform === 'facebook');
+  return platforms.map(platform => {
+    const state = posted.includes(platform) ? 'posted' : pendingState;
+    return '<span class="calendar-platform calendar-state calendar-state--' + state + '">' +
+      channels[platform][0] + ' · ' + calendarStates[state] + '</span>';
+  }).join('');
 }
 
 function renderCalendar() {
@@ -592,21 +606,21 @@ function renderCalendar() {
   const now = Date.now();
   const entries = items().map(({ asset, index }) => {
     const when = eventTime(asset, index);
-    const state = postedCalendarDrafts.has(asset[8] ?? index) ? 'posted'
-      : !isImmediate(index) && when.getTime() < now ? 'expired' : 'drafted';
-    return { asset, index, when, state };
+    const pendingState = !isImmediate(index) && when.getTime() < now ? 'expired' : 'drafted';
+    const state = publishedPlatforms(index).length ? 'posted' : pendingState;
+    return { asset, index, when, state, pendingState };
   })
     .filter(({when}) => when.getFullYear() === year && when.getMonth() === month);
   const days = Array.from({length:Math.ceil((offset + daysInMonth) / 7) * 7}, (_, slot) => {
     const day = slot - offset + 1;
     if (day < 1 || day > daysInMonth) return '<div class="day" aria-hidden="true"></div>';
-    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,,title],index,state}) =>
-      '<button class="calendar-state calendar-state--' + state + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + calendarStates[state]) + '">' + safe(title) + channelIcons(index) + '</button>').join('');
+    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,,title],index,state,pendingState}) =>
+      '<button class="calendar-state calendar-state--' + state + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + calendarStates[state]) + '">' + '<span class="calendar-post-title">' + safe(title) + '</span>' + calendarPlatformStatuses(index, pendingState) + '</button>').join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
-  const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index,state}) =>
+  const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index,state,pendingState}) =>
     '<div class="agenda-row"><div><strong>' + safe(asset[2]) + '</strong><small>' + safe(formatDate(asset,index)) + ' · ' +
-      safe(channelLabel(index)) + '</small><span class="calendar-state calendar-state--' + state + '">' + calendarStates[state] + '</span></div><button class="preview-button" data-asset="' + index +
+      safe(channelLabel(index)) + '</small><span class="calendar-state calendar-state--' + state + '">' + calendarStates[state] + '</span>' + calendarPlatformStatuses(index, pendingState) + '</div><button class="preview-button" data-asset="' + index +
       '" aria-label="Preview ' + safe(asset[2]) + '">Preview</button></div>').join('');
   return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button><ul class="calendar-legend" aria-label="Calendar status legend">' +
     Object.entries(calendarStates).map(([state, label]) => '<li class="calendar-state calendar-state--' + state + '">' + label + '</li>').join('') + '</ul></div>' +
@@ -624,20 +638,30 @@ function preview(index, finalReview = false) {
   const campaignDraft = Boolean(campaign.drafts?.[index]) && assets[index][7] !== 'manual';
   const storyParent = instagramStoryParent(campaign, index);
   const canPublish = postChannels(index).includes('instagram');
+  const hasFacebook = postChannels(index).includes('facebook') &&
+    ['photo', 'reel'].includes(campaign.media?.[index]?.format);
+  const instagramPosted = publishedPlatforms(index).includes('instagram');
+  const facebookPosted = publishedPlatforms(index).includes('facebook');
+  const facebookAction = hasFacebook ? `<div class="post-now-action">
+    <button class="primary" type="button" id="facebook-post-now" disabled>${facebookPosted ? 'Facebook posted' : 'Publish to Facebook'}</button>
+    <small id="facebook-post-status" role="status">${facebookPosted ? 'Published to Facebook.' : 'Checking Facebook publishing access…'}</small>
+  </div>` : '';
+
   const immediateAction = storyParent !== null
     ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>`
+    : instagramPosted ? '<small role="status">Published to Instagram.</small>'
     : isImmediate(index) && postChannels(index).includes('instagram')
     ? `<div class="post-now-action">
       ${!finalReview && !hasStory && assets[index][6] !== 'story'
         ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>'
         : hasStory ? '<small>Includes Instagram Story</small>' : ''}
-      <button class="primary" type="button" id="post-now">${finalReview ? 'Post immediately' : 'Post now'}</button>
+      <button class="primary" type="button" id="post-now">Publish to Instagram</button>
       <div class="post-now-feedback">
         <progress id="post-now-progress" aria-label="Instagram publishing progress" hidden></progress>
         <small id="post-now-status" role="status"></small>
       </div>
     </div>` : postChannels(index).includes('instagram')
-    ? '<button class="post-immediately-link" type="button" id="set-immediate">Post immediately</button>' : '';
+    ? '<button class="post-immediately-link" type="button" id="set-immediate">Publish to Instagram</button>' : '';
   const instagramPost = assets[index][6] !== 'story' && postChannels(index).includes('instagram');
   const captionLabel = instagramPost ? 'Instagram caption' : channel === 'email' ? 'Email copy' : 'Caption';
   const caption = instagramPost ? instagramCaption(copy, title, profile ?? undefined) : copy;
@@ -677,18 +701,34 @@ function preview(index, finalReview = false) {
       <footer class="draft-actions post-preview-footer">
         ${finalReview ? `
           <button class="secondary" type="button" id="review-add-to-plan">${icon('calendar')} Add to schedule</button>
-          ${canPublish ? (isImmediate(index) ? immediateAction : '<button class="primary" type="button" id="set-immediate">Post immediately</button>')
-            : '<button class="primary" type="button" disabled>Post immediately</button>'}
-          ${!canPublish || postChannels(index).length > 1 ? '<p class="date review-publish-note">Direct publishing is available for Instagram. Use Add to schedule for other destinations.</p>' : ''}
+          ${canPublish ? ((instagramPosted || isImmediate(index)) ? immediateAction : '<button class="primary" type="button" id="set-immediate">Publish to Instagram</button>')
+            : ''}
+          ${!canPublish || postChannels(index).length > 1 ? '<p class="date review-publish-note">Publish to each connected platform from this preview.</p>' : ''}
+          ${facebookAction}
         ` : `
         <button class="secondary" id="edit-asset">Edit draft</button>
         ${campaignDraft ? '' : `<button class="primary" id="approve-asset">${isApproved(index) ? 'Remove copy approval' : 'Approve copy'}</button>`}
         <button class="secondary" id="schedule-asset">${icon(scheduled ? 'close' : 'calendar')}${scheduled ? 'Remove from plan' : 'Add to plan'}</button>
         <button class="secondary" id="reschedule-asset">Set date</button>
         ${immediateAction}
+        ${facebookAction}
         `}
       </footer>
     </div>`;
+  const facebookButton = el('facebook-post-now');
+  const facebookStatus = el('facebook-post-status');
+  if (facebookButton && !facebookPosted) {
+    void mediaRequest('/api/facebook?check=publishing', { signal: AbortSignal.timeout(15000) })
+      .then(({ configured, connection }) => {
+        if (!facebookButton.isConnected) return;
+        facebookButton.disabled = !connection?.publishReady;
+        facebookStatus.textContent = connection?.publishReady ? 'Ready to publish to ' + connection.name
+          : !configured ? 'Facebook publishing is unavailable.'
+          : connection ? 'Reconnect Facebook and grant Page publishing access.'
+          : 'Connect a Facebook Page in Connections.';
+      })
+      .catch(() => { facebookStatus.textContent = 'Could not check Facebook publishing access.'; });
+  }
   el('post-now-story')?.addEventListener('change', event => {
     el('story-destination').hidden = !event.target.checked;
   });
@@ -698,9 +738,37 @@ function preview(index, finalReview = false) {
     previewDialog.showModal();
   }
 }
+async function publishFacebookNow(button, index) {
+  if (!button || button.disabled) return;
+  const key = publicationKey(index);
+  button.disabled = true;
+  const status = el('facebook-post-status');
+  status.textContent = 'Sending the post to Facebook…';
+  try {
+    const { post } = await mediaRequest('/api/facebook/publish', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ index, version })
+    });
+    if (post === 'published') {
+      markCalendarPosted(key, 'facebook');
+      status.textContent = 'Published to Facebook.';
+      button.textContent = 'Facebook posted';
+      announce(status.textContent, 'success');
+      return;
+    }
+    status.textContent = 'Facebook is processing the video.';
+    button.textContent = 'Check Facebook';
+  } catch (error) {
+    status.textContent = 'Facebook: ' + error.message;
+    announce(status.textContent, 'error');
+    button.textContent = 'Check Facebook';
+  }
+  button.disabled = false;
+}
+
 async function publishInstagramNow(button, index) {
   if (!button || button.disabled) return;
   const expectedVersion = version;
+  const key = publicationKey(index);
   const status = el('post-now-status');
   const progress = el('post-now-progress');
   const storyCheckbox = el('post-now-story');
@@ -718,7 +786,7 @@ async function publishInstagramNow(button, index) {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({ index, version:expectedVersion, includeStory })
       });
-      if (result.post === 'published') markCalendarPosted(index);
+      if (result.post === 'published') markCalendarPosted(key, 'instagram');
       if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
         complete = true;
         status.textContent = result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.';
@@ -750,7 +818,7 @@ async function publishInstagramNow(button, index) {
       await new Promise(resolve => setTimeout(resolve, 10000));
     }
   } catch (error) {
-    status.textContent = error.message;
+    status.textContent = 'Instagram: ' + error.message;
     announce(status.textContent, 'error');
   } finally {
     progress.hidden = true;
@@ -1502,6 +1570,8 @@ document.addEventListener('click', async event => {
         el('preview').open && activeAsset === index) {
       await publishInstagramNow(el('post-now'), index);
     }
+  } else if (button.id === 'facebook-post-now') {
+    await publishFacebookNow(button, activeAsset);
   } else if (button.id === 'post-now') {
     await publishInstagramNow(button, activeAsset);
   } else if (button.id === 'reschedule-asset' || button.id === 'review-add-to-plan') {
