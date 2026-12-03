@@ -22,7 +22,7 @@ function reference(value) {
   const title = text(value?.title, 100);
   const url = publicLink(value?.url);
   return title && url && ['Post', 'Ad'].includes(value.kind)
-    ? { title, url, kind: value.kind, notes: text(value.notes, 1200), competitor: text(value.competitor, 80) } : null;
+    ? { title, url, kind: value.kind, thumbnailUrl: publicLink(value.thumbnailUrl), videoUrl: publicLink(value.videoUrl), notes: text(value.notes, 1200), competitor: text(value.competitor, 80) } : null;
 }
 
 async function write(apiKey, instructions, context, research) {

@@ -22,6 +22,7 @@
     <div id="watchlist" class="research-watchlist"></div>
     <form id="search-competitors" class="research-search" role="search">
       <input type="search" id="competitor-query" aria-label="Search by business name or domain" placeholder="Search by business name or domain…" maxlength="100" required>
+      <button class="secondary" id="clear-competitor-search" type="button">Clear</button>
       <button class="primary" id="competitor-search-button" type="submit" disabled>Search</button>
     </form>
     <details id="add-competitor-panel" class="competitor-card"><summary>Add a competitor manually</summary>
@@ -37,12 +38,12 @@
     <h2 id="suggestions-heading">Search results</h2>
     <div id="suggestions" class="research-results"></div>
   </section>
-  <section id="competitor-details" class="competitor-card" hidden></section>
+  <section id="competitor-details" class="competitor-card" tabindex="-1" hidden></section>
   <section aria-labelledby="references-heading">
     <h2 id="references-heading">Saved posts and ads</h2>
     <p class="date">Find examples in <a href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener noreferrer">Meta Ad Library</a> or <a href="https://ads.tiktok.com/business/creativecenter/" target="_blank" rel="noopener noreferrer">TikTok Creative Center</a>, then save links here.</p>
     <label class="competitor-filter">Filter by competitor <select id="reference-filter"><option value="">All competitors</option></select></label>
-    <div id="references" class="competitor-grid"></div>
+    <div id="references" class="research-gallery" role="region" aria-label="Saved competitor posts and ads" tabindex="0"></div>
     <details class="competitor-card"><summary>Save a post or ad</summary>
       <form id="add-reference" class="form-stack">
         <label>Title<input name="title" required maxlength="100"></label>
@@ -51,6 +52,10 @@
           <label>Competitor<select name="competitor"><option value="">Unassigned</option></select></label>
         </div>
         <label>Source link<input name="url" type="url" placeholder="https://" required maxlength="700"></label>
+        <div class="form-grid">
+          <label>Thumbnail URL (optional)<input name="thumbnailUrl" type="url" placeholder="https://" maxlength="700"></label>
+          <label>Direct video URL (optional)<input name="videoUrl" type="url" placeholder="https://" maxlength="700"></label>
+        </div>
         <label>What stood out? <span class="date">Required to adapt the example</span><textarea name="notes" rows="3" maxlength="1200"></textarea></label>
         <button class="secondary" type="submit">Save reference</button>
       </form>
