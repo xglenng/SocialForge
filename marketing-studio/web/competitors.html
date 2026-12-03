@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Competitors · SocialForge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/theme.js"></script>
+  <script type="module" src="/competitors.js"></script>
+</head>
+<body class="account-page">
+<main class="competitor-page">
+  <a href="/">← Back to workspace</a>
+  <header class="competitor-header">
+    <div><h1>Competitors</h1><p class="date">Find businesses in your market and save posts or ads to guide your next creative brief.</p></div>
+    <button type="button" id="discover" class="primary" disabled>Find competitors with AI</button>
+  </header>
+  <p id="research-status" class="account-status" role="status"></p>
+  <section id="suggestions-section" hidden aria-labelledby="suggestions-heading">
+    <h2 id="suggestions-heading">Suggested competitors</h2>
+    <div id="suggestions" class="competitor-grid"></div>
+  </section>
+  <section aria-labelledby="watchlist-heading">
+    <h2 id="watchlist-heading">Watchlist <span id="watchlist-count" class="date"></span></h2>
+    <div id="watchlist" class="competitor-grid"></div>
+    <details class="competitor-card"><summary>Add a competitor</summary>
+      <form id="add-competitor" class="form-stack">
+        <label>Business name<input name="name" required maxlength="80"></label>
+        <label>Website<input name="website" type="url" placeholder="https://" required maxlength="700"></label>
+        <button class="secondary" type="submit">Save competitor</button>
+      </form>
+    </details>
+  </section>
+  <section aria-labelledby="references-heading">
+    <h2 id="references-heading">Saved posts and ads</h2>
+    <p class="date">Find examples in <a href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener noreferrer">Meta Ad Library</a> or <a href="https://ads.tiktok.com/business/creativecenter/" target="_blank" rel="noopener noreferrer">TikTok Creative Center</a>, then save links here.</p>
+    <label class="competitor-filter">Filter by competitor <select id="reference-filter"><option value="">All competitors</option></select></label>
+    <div id="references" class="competitor-grid"></div>
+    <details class="competitor-card"><summary>Save a post or ad</summary>
+      <form id="add-reference" class="form-stack">
+        <label>Title<input name="title" required maxlength="100"></label>
+        <div class="form-grid">
+          <label>Type<select name="kind"><option>Post</option><option>Ad</option></select></label>
+          <label>Competitor<select name="competitor"><option value="">Unassigned</option></select></label>
+        </div>
+        <label>Source link<input name="url" type="url" placeholder="https://" required maxlength="700"></label>
+        <label>What stood out? <span class="date">Required to adapt the example</span><textarea name="notes" rows="3" maxlength="1200"></textarea></label>
+        <button class="secondary" type="submit">Save reference</button>
+      </form>
+    </details>
+  </section>
+  <section id="adaptation" class="competitor-card form-stack" hidden aria-labelledby="adapt-heading">
+    <h2 id="adapt-heading">Your creative brief</h2>
+    <label>Review and use this brief in Create post<textarea id="adapted-brief" rows="5" maxlength="600"></textarea></label>
+    <div class="draft-actions"><button type="button" id="copy-brief" class="secondary">Copy brief</button><a href="/">Go to workspace</a></div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,3 +1,4 @@
+import { handleCompetitors } from './competitors.mjs';
 import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -135,7 +136,7 @@ createServer(async (request, response) => {
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
         !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname) &&
         !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
-      if (['/', '/connections', '/auto-posting', '/billing'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting', '/competitors', '/billing'].includes(url.pathname)) {
         return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
       }
       return respond(response, 402, { error: 'Complete billing setup to open your workspace.' });
@@ -149,7 +150,7 @@ createServer(async (request, response) => {
 
     const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
-      if (['/', '/connections', '/auto-posting', '/billing'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting', '/competitors', '/billing'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
       } else {
         response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');
@@ -161,6 +162,9 @@ createServer(async (request, response) => {
     if (workspace !== ownerWorkspace && !profile && !publicAsset) {
       response.writeHead(401, { 'Cache-Control': 'no-store' }).end('This workspace is unavailable.');
       return;
+    }
+    if (url.pathname === '/api/competitors') {
+      return await handleCompetitors(request, response, url, workspace, profile, campaignStore, OPENAI_API_KEY);
     }
     if (url.pathname === '/api/auto-posting') {
       if (!campaignStore || !profile) return respond(response, 503, { error: 'Auto Posting requires a saved business profile and shared storage.' });

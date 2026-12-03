@@ -118,6 +118,9 @@ export async function createCampaignStore(connectionString) {
         campaign jsonb NOT NULL
       )
     `);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_competitor_research (
+      workspace text PRIMARY KEY, version integer NOT NULL, data jsonb NOT NULL
+    )`);
     await client.query(`
       CREATE TABLE IF NOT EXISTS socialforge_maia_account (
         workspace text PRIMARY KEY CHECK (workspace = 'maia'),
@@ -928,6 +931,19 @@ export async function createCampaignStore(connectionString) {
           )`, [workspace, id]);
         return result.rowCount === 1;
       });
+    },
+    async readCompetitors(workspace) {
+      const { rows: [result] } = await pool.query('SELECT version, data FROM socialforge_competitor_research WHERE workspace = $1', [workspace]);
+      return result;
+    },
+    async saveCompetitors(workspace, version, data) {
+      const payload = JSON.stringify(data);
+      const { rows: [result] } = version === 0
+        ? await pool.query(`INSERT INTO socialforge_competitor_research (workspace, version, data)
+          VALUES ($1, 1, $2) ON CONFLICT DO NOTHING RETURNING version, data`, [workspace, payload])
+        : await pool.query(`UPDATE socialforge_competitor_research SET data = $2, version = version + 1
+          WHERE workspace = $1 AND version = $3 RETURNING version, data`, [workspace, payload, version]);
+      return result;
     },
     async readFacebook(workspace) {
       const { rows } = await pool.query('SELECT page_id, name, credential FROM socialforge_facebook_connections WHERE workspace = $1', [workspace]);

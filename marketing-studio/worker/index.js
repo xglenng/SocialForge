@@ -17,7 +17,7 @@ function studioProfile(links, checkedAt) {
   };
 }
 
-const types = { '/': 'text/html', '/app.js': 'text/javascript', '/campaign-refresh.js': 'text/javascript', '/caption-hashtags.js': 'text/javascript', '/styles.css': 'text/css', '/theme.js': 'text/javascript', '/socialforge-icon.svg': 'image/svg+xml', '/apple-touch-icon.png': 'image/png', '/account': 'text/html', '/account.js': 'text/javascript', '/maia-account-avatar.png': 'image/png', '/auto-posting': 'text/html', '/auto-posting.js': 'text/javascript', '/billing': 'text/html', '/billing.js': 'text/javascript', '/connections': 'text/html', '/connections.js': 'text/javascript' };
+const types = { '/': 'text/html', '/app.js': 'text/javascript', '/campaign-refresh.js': 'text/javascript', '/caption-hashtags.js': 'text/javascript', '/styles.css': 'text/css', '/theme.js': 'text/javascript', '/socialforge-icon.svg': 'image/svg+xml', '/apple-touch-icon.png': 'image/png', '/account': 'text/html', '/account.js': 'text/javascript', '/maia-account-avatar.png': 'image/png', '/auto-posting': 'text/html', '/auto-posting.js': 'text/javascript', '/billing': 'text/html', '/billing.js': 'text/javascript', '/connections': 'text/html', '/connections.js': 'text/javascript', '/competitors': 'text/html', '/competitors.js': 'text/javascript' };
 
 async function readStudio() {
   const response = await fetch(studio, {

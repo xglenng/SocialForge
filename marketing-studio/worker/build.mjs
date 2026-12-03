@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const base = new URL('../', import.meta.url);
 const entry = await readFile(new URL('worker/index.js', base), 'utf8');
-const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/caption-hashtags.js': 'caption-hashtags.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/auto-posting': 'auto-posting.html', '/auto-posting.js': 'auto-posting.js', '/billing': 'billing.html', '/billing.js': 'billing.js', '/connections': 'connections.html', '/connections.js': 'connections.js' };
+const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/caption-hashtags.js': 'caption-hashtags.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/auto-posting': 'auto-posting.html', '/auto-posting.js': 'auto-posting.js', '/billing': 'billing.html', '/billing.js': 'billing.js', '/connections': 'connections.html', '/connections.js': 'connections.js', '/competitors': 'competitors.html', '/competitors.js': 'competitors.js' };
 for (const file of await readdir(new URL('web/idea-previews/', base))) {
   if (/^[a-z-]+\.jpg$/.test(file)) paths['/idea-previews/' + file] = 'idea-previews/' + file;
 }

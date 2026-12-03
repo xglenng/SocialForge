@@ -739,3 +739,24 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 
 :root .toast[data-tone="success"] {background:#176344;color:#fff}
 :root .toast[data-tone="error"] {background:#922d34;color:#fff}
+
+.competitor-page {width:min(100% - 36px, 1120px);margin:0 auto;padding:36px 0 64px;color:var(--ink)}
+.competitor-page a {color:var(--accent)}
+.competitor-header {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin:24px 0}
+.competitor-header h1 {font-size:clamp(2rem, 5vw, 3.25rem);margin:0 0 6px}
+.competitor-page>section {margin-top:30px}
+.competitor-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 240px),1fr));gap:12px;margin:12px 0}
+.competitor-card {border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:16px;overflow-wrap:anywhere}
+.competitor-card h3,.competitor-card p {margin:0 0 8px}
+.competitor-card p:empty {display:none}
+.competitor-card > :is(a,button) {display:inline-flex;margin:4px 10px 4px 0}
+.competitor-card summary {cursor:pointer;font-weight:700}
+.competitor-filter {display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+.competitor-nav-link {display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:var(--muted);font-weight:700;text-decoration:none}
+.competitor-nav-link:hover {background:var(--soft);color:var(--ink)}
+@media(max-width:700px) {
+  .workspace-nav {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .workspace-nav .competitor-nav-link {order:5;flex-direction:column;justify-content:center;gap:3px;min-height:48px;padding:4px 2px;text-align:center;font-size:11px;line-height:1.15}
+  .workspace-nav #workspace-more {order:6}
+}
