@@ -935,19 +935,40 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .research-creative-content {padding:14px}
 .research-creative-content .research-identity {margin-bottom:8px}
 .research-creative-content .research-avatar {width:32px;height:32px;border-radius:8px}
+.research-creative-actions {
+  display:grid;
+  justify-items:start;
+  gap:8px;
+  margin-top:12px;
+}
 .research-adapt {
-  position:absolute;
-  top:10px;
-  right:10px;
-  max-width:calc(100% - 20px);
-  padding:7px 10px;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px 8px;
+  width:100%;
+  padding:8px 10px;
   border:1px solid var(--line);
   border-radius:8px;
-  background:var(--surface);
-  color:var(--ink);
+  background:var(--soft);
+  color:var(--accent);
   font:inherit;
-  font-size:.8rem;
+  font-size:.8125rem;
+  font-weight:650;
+  text-align:left;
   cursor:pointer;
 }
-.research-adapt:disabled {opacity:.75;cursor:default}
+.research-adapt:hover:not(:disabled) {border-color:var(--accent)}
+.research-adapt-cost {color:var(--muted);font-size:.75rem;font-weight:500;white-space:nowrap}
+.research-adapt:disabled {opacity:.65;cursor:default}
+.competitor-page .research-original {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  color:var(--muted);
+  font-size:.8125rem;
+  text-decoration:none;
+}
+.competitor-page .research-original:is(:hover,:focus-visible) {color:var(--accent);text-decoration:underline}
 .research-creative > button {margin:0 14px 12px}

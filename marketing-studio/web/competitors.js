@@ -236,8 +236,17 @@ function renderReferences(visible, competitors, references) {
     const identity = element('div', '', 'research-identity');
     const advertiser = [...competitors, ...foreplay.advertisers].find(source => source.name === item.competitor);
     identity.append(brandIcon(advertiser?.website), element('strong', item.competitor || item.kind));
-    content.append(identity, element('h3', item.title), element('p', item.notes), link('Open original', item.url));
-    const adapt = button('Create a similar ad · ' + state.cost + ' credits', async () => {
+    content.append(identity);
+    if (item.title.trim().toLowerCase() !== item.competitor?.trim().toLowerCase()) {
+      content.append(element('h3', item.title));
+    }
+    content.append(element('p', item.notes));
+    const original = link('Open original', item.url);
+    original.className = 'research-original';
+    const externalIcon = element('span', '↗');
+    externalIcon.setAttribute('aria-hidden', 'true');
+    original.append(externalIcon);
+    const adapt = button('Create a similar ad', async () => {
       const section = el('adaptation');
       const briefField = el('adapted-brief');
       const create = el('open-ad-creation');
@@ -261,7 +270,10 @@ function renderReferences(visible, competitors, references) {
       }
     }, busy || !state.ai || (saved && !item.notes));
     adapt.className = 'research-adapt';
-    preview.append(adapt);
+    adapt.append(element('span', state.cost + ' credits', 'research-adapt-cost'));
+    const actions = element('div', '', 'research-creative-actions');
+    actions.append(adapt, original);
+    content.append(actions);
     card.append(preview, content);
     if (!saved) return card;
     card.append(button('Remove reference', () => save({ competitors, references: references.filter(other => other !== item) }), busy));
