@@ -82,7 +82,7 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
           return redirect(response, 'failed');
         }
         const unexpectedScopes = grant.scopes.filter(scope =>
-          !['public_profile', 'pages_show_list', 'pages_read_engagement'].includes(scope)
+          !['public_profile', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts'].includes(scope)
         );
         if (unexpectedScopes.length) {
           const scopeNames = unexpectedScopes.map(scope =>
@@ -95,12 +95,16 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
         const pageIds = [...new Set(pageGrants.flatMap(entry => entry.target_ids ?? []))];
         if (pageIds.length !== 1 || !numeric(pageIds[0])) return redirect(response, 'select-one');
         if ((grant.granular_scopes ?? []).some(entry =>
-          entry.scope === 'pages_read_engagement' &&
+          ['pages_read_engagement', 'pages_manage_posts'].includes(entry.scope) &&
           (!entry.target_ids?.length || entry.target_ids.some(id => id !== pageIds[0]))
         )) {
-          console.warn('Facebook Page grant rejected: pages_read_engagement extends beyond the selected Page.');
+          console.warn('Facebook Page grant rejected: Page access extends beyond the selected Page.');
           return redirect(response, 'unexpected-permissions');
         }
+
+        if (grant.scopes.includes('pages_manage_posts') && !(grant.granular_scopes ?? []).some(entry =>
+          entry.scope === 'pages_manage_posts' && entry.target_ids?.includes(pageIds[0])
+        )) return redirect(response, 'unexpected-permissions');
 
         const [pageId] = pageIds;
         const pages = await metaJson(graph + 'me/accounts?fields=id,name,access_token&limit=2', long.access_token);
