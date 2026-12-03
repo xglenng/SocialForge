@@ -33,47 +33,62 @@ async function openAI(path, apiKey, payload) {
   return response;
 }
 
-async function planDemo(apiKey, brief, direction, descriptions, profile) {
+async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey) {
   const screens = Object.fromEntries(descriptions.map((description, index) => ['screen' + (index + 1), description]));
   const screenKeys = Object.keys(screens);
-  const response = await openAI('responses', apiKey, {
-    model: 'gpt-5-mini',
-    reasoning: { effort: 'minimal' },
-    max_output_tokens: 1800,
-    instructions: [
-      'Write a short narrated app demo using only the named screens.',
-      'Write a spoken opening hook of at most 8 words as the title, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
-      'Write all lines as one flowing thought a colleague could say out loud. Use contractions, concrete verbs, and everyday words. Avoid marketing clichés and phrases like “shown here” or “now we see.”',
-      'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
-      'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
-      'Return only the words to be spoken in each line, without speaker labels, stage directions, or emoji.'
-    ].join(' '),
-    input: JSON.stringify({
-      brief, direction, screens,
-      brand: { name: profile?.name, audience: profile?.audience, voice: profile?.voice, cta: profile?.cta }
-    }),
-    text: { format: {
-      type: 'json_schema', name: 'app_demo', strict: true,
-      schema: {
-        type: 'object', additionalProperties: false, required: ['title', 'lines', 'cta'],
-        properties: {
-          title: { type: 'string' }, cta: { type: 'string' },
-          lines: {
-            type: 'object', additionalProperties: false, required: screenKeys,
-            properties: Object.fromEntries(screenKeys.map(key => [key, { type: 'string' }]))
+  const instructions = [
+    'Write a short narrated app demo using only the named screens.',
+    'Write a spoken opening hook of at most 8 words as the title, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
+    'Write all lines as one flowing thought a colleague could say out loud. Use contractions, concrete verbs, and everyday words. Avoid marketing clichés and phrases like “shown here” or “now we see.”',
+    'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
+    'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
+    'Return only the words to be spoken in each line, without speaker labels, stage directions, or emoji.'
+  ].join(' ');
+  const input = JSON.stringify({
+    brief, direction, screens,
+    brand: { name: profile?.name, audience: profile?.audience, voice: profile?.voice, cta: profile?.cta }
+  });
+  let script;
+  if (model === 'claude-fable-5-2') {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: AbortSignal.timeout(60_000),
+      headers: { 'x-api-key': anthropicKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model, max_tokens: 1800,
+        system: instructions + ' Return a JSON object with title, cta, and lines keyed by screen name.',
+        messages: [{ role: 'user', content: input }]
+      })
+    });
+    if (!response.ok) throw new Error('Anthropic HTTP ' + response.status);
+    const result = await response.json();
+    const output = result.content?.filter(block => block.type === 'text').map(block => block.text).join('').trim();
+    if (!output || result.stop_reason !== 'end_turn') throw new Error('Missing Claude demo script');
+    script = JSON.parse(output.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+  } else {
+    const response = await openAI('responses', apiKey, {
+      model, reasoning: { effort: 'minimal' }, max_output_tokens: 1800, instructions, input,
+      text: { format: {
+        type: 'json_schema', name: 'app_demo', strict: true,
+        schema: {
+          type: 'object', additionalProperties: false, required: ['title', 'lines', 'cta'],
+          properties: {
+            title: { type: 'string' }, cta: { type: 'string' },
+            lines: {
+              type: 'object', additionalProperties: false, required: screenKeys,
+              properties: Object.fromEntries(screenKeys.map(key => [key, { type: 'string' }]))
+            }
           }
         }
-      }
-    } }
-  });
-  const result = await response.json();
-  const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
-  if (result.status !== 'completed' || !output) throw new Error('Missing app demo script');
-  const script = JSON.parse(output.text);
+      } }
+    });
+    const result = await response.json();
+    const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
+    if (result.status !== 'completed' || !output) throw new Error('Missing app demo script');
+    script = JSON.parse(output.text);
+  }
   const plan = { title: script.title, cta: script.cta,
-    lines: screenKeys.map(key => script.lines?.[key]?.replace(/^\s*(?:narrator|voiceover)\s*:\s*/i, '')) };
-  if (!validText(plan.title, 80) || !validText(plan.cta, 65) ||
-      !plan.lines.every(line => validText(line, 110))) {
+    lines: screenKeys.map(key => script.lines?.[key]?.replace?.(/^\s*(?:narrator|voiceover)\s*:\s*/i, '')) };
+  if (!validPlan(plan, screenKeys.length)) {
     throw new Error('Invalid app demo script');
   }
   return plan;
@@ -191,13 +206,22 @@ function validText(value, maxLength) {
     !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(value);
 }
 
-export async function handleAppDemo(request, response, url, workspace, store, apiKey, profile) {
+function validPlan(plan, sceneCount) {
+  return validText(plan?.title, 80) && validText(plan.cta, 65) &&
+    Array.isArray(plan.lines) && plan.lines.length === sceneCount &&
+    plan.lines.every(line => validText(line, 110));
+}
+
+const scriptRequests = new Map();
+
+export async function handleAppDemo(request, response, url, workspace, store, apiKey, profile, anthropicKey) {
   if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
   if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to create an App demo.' });
   if (!store || !apiKey || !ffmpeg) return respond(response, 503, { error: 'App demo generation is unavailable.' });
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
-  const { brief, direction = '', screens } = input ?? {};
+  const { brief, direction = '', screens, script, model = 'gpt-5-mini' } = input ?? {};
+  const scriptOnly = url.pathname === '/api/app-demo/script';
   if (!validText(brief, 600) || !Array.isArray(screens) || screens.length < 1 || screens.length > 3 ||
       (direction !== '' && !validText(direction, 300)) ||
       !screens.every(screen => typeof screen?.id === 'string' &&
@@ -205,6 +229,25 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
         validText(screen.description, 140)) ||
       new Set(screens.map(screen => screen.id)).size !== screens.length) {
     return respond(response, 400, { error: 'Add a brief and describe each of your 1 to 3 distinct screens.' });
+  }
+  if (scriptOnly) {
+    if (!['gpt-5-mini', 'claude-fable-5-2'].includes(model)) return respond(response, 400, { error: 'Choose a supported script model.' });
+    if (model === 'claude-fable-5-2' && !anthropicKey) return respond(response, 503, { error: 'Claude is unavailable in this environment.' });
+    if (scriptRequests.has(workspace)) return respond(response, 429, { error: 'Wait a moment before generating another script.' });
+    scriptRequests.set(workspace, true);
+    try {
+      const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()),
+        profile, model, anthropicKey);
+      return respond(response, 200, { script: plan });
+    } catch (error) {
+      console.warn('App demo script preview failed:', model, /^(Anthropic|OpenAI) HTTP \d+$/.test(error.message) ? error.message : error.name);
+      return respond(response, 502, { error: 'Could not generate a script with the selected model. Try again.' });
+    } finally {
+      setTimeout(() => scriptRequests.delete(workspace), 5000).unref();
+    }
+  }
+  if (script !== undefined && !validPlan(script, screens.length)) {
+    return respond(response, 400, { error: 'Review a valid script before rendering.' });
   }
   if (creating) return respond(response, 409, { error: 'An App demo is rendering. Try again in a moment.' });
   creating = true;
@@ -227,7 +270,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
     directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
     stage = 'script';
-    const plan = await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile);
+    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile);
     stage = 'narration';
     const narration = await Promise.all([plan.title, ...plan.lines, plan.cta].map(async line => {
       try { return await narrateSpeech(apiKey, line); }

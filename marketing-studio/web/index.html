@@ -94,6 +94,16 @@
       <label><span id="creation-upload-label">Upload media</span><input id="creation-upload" type="file" accept="image/jpeg,video/mp4"><small class="date">JPEG or MP4. Uploads are saved to your Media Library.</small></label>
       </div>
     </details>
+    <div id="creation-script-controls" class="form-stack" hidden>
+      <label>Script model
+        <select name="scriptModel">
+          <option value="gpt-5-mini">GPT-5 mini</option>
+          <option value="claude-fable-5-2">Claude Fable 5.2</option>
+        </select>
+      </label>
+      <div><button class="secondary" type="submit" id="creation-script-preview">Preview script</button></div>
+      <section id="creation-script-review" class="creation-direction-preview" aria-live="polite" hidden></section>
+    </div>
     <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
     <p class="date" id="creation-cost-help"></p>
     <progress id="creation-progress" aria-label="Generating content" hidden></progress>

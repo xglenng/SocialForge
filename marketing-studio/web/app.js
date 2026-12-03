@@ -3164,6 +3164,9 @@ creationSocials.addEventListener('submit', async event => {
   sources.replaceChildren();
   const button = el('creation-generate');
   const upload = el('creation-upload');
+  el('creation-script-controls').hidden = !isVideo;
+  el('creation-script-review').hidden = true;
+  session.reviewedScript = null;
   el('creation-generate-label').textContent = isVideo ? 'Generate video' : 'Generate 4 images';
   const videoCost = generationUsage?.costs?.appDemo ?? 30;
   el('creation-credit-count').textContent = isVideo ? String(videoCost) : '20';
@@ -3326,6 +3329,7 @@ creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
   if (creation.working) return;
   const session = creation;
+  const previewScript = event.submitter?.id === 'creation-script-preview';
   const values = new FormData(creationPrompt);
   const direction = el('creation-direction').textContent;
   const brief = String(values.get('brief')).trim();
@@ -3335,7 +3339,7 @@ creationPrompt.addEventListener('submit', async event => {
   });
   setCreationWorking(true);
   el('creation-progress').hidden = false;
-  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : 'Writing narration and rendering video…';
+  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : previewScript ? 'Writing the script…' : 'Preparing the video render…';
   try {
     if (session.type === 'image') {
       const referenceId = values.get('source0') || undefined;
@@ -3348,7 +3352,32 @@ creationPrompt.addEventListener('submit', async event => {
         id: values.get('source' + index), description: values.get('description' + index)
       })).filter(screen => screen.id);
       if (new Set(screens.map(screen => screen.id)).size !== screens.length) throw new Error('Choose distinct assets for the video scenes.');
-      const { item } = await post('/api/app-demo', { brief: brief || title, direction, screens });
+      const input = { brief: brief || title, direction, screens, model: values.get('scriptModel') };
+      const inputs = JSON.stringify(input);
+      if (previewScript) {
+        session.reviewedScript = null;
+        const review = el('creation-script-review');
+        review.hidden = true;
+        const { script } = await post('/api/app-demo/script', input);
+        session.reviewedScript = { inputs, script };
+        const beats = [['Hook', script.title], ...script.lines.map((line, index) =>
+          ['Scene ' + (index + 1), line]), ['Call to action', script.cta]];
+        review.replaceChildren(...beats.map(([label, line]) => {
+          const paragraph = document.createElement('p');
+          const heading = document.createElement('strong');
+          heading.textContent = label + ' ';
+          paragraph.append(heading, line);
+          return paragraph;
+        }));
+        review.hidden = false;
+        creationStatus.textContent = 'Review the script, then generate the video when it’s ready.';
+        return;
+      }
+      if (session.reviewedScript?.inputs !== inputs) {
+        el('creation-script-review').hidden = true;
+        throw new Error('Preview the script for the current brief, model, and screens before rendering.');
+      }
+      const { item } = await post('/api/app-demo', { ...input, script: session.reviewedScript.script });
       session.assets = [item];
     }
     if (!session.assets.length) throw new Error('The generated assets could not be loaded. Check the Media Library.');

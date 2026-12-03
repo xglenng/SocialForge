@@ -203,8 +203,8 @@ createServer(async (request, response) => {
     if (url.pathname === '/api/reels') {
       return await handleReels(request, response, url, workspace, campaignStore);
     }
-    if (url.pathname === '/api/app-demo') {
-      return await handleAppDemo(request, response, url, workspace, campaignStore, OPENAI_API_KEY, profile);
+    if (['/api/app-demo', '/api/app-demo/script'].includes(url.pathname)) {
+      return await handleAppDemo(request, response, url, workspace, campaignStore, OPENAI_API_KEY, profile, process.env.ANTHROPIC_API_KEY);
     }
     if (/^\/api\/media(?:\/[^/]+)?$/.test(url.pathname)) {
       await handleMedia(request, response, url, workspace, campaignStore);
