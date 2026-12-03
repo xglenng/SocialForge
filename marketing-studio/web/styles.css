@@ -994,3 +994,26 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 }
 .research-watchlist-remove:is(:hover,:focus-visible) {background:var(--surface);color:var(--ink)}
 .research-watchlist-remove:disabled {cursor:default;opacity:.6}
+
+.research-tile-wrapper {position:relative;flex:0 0 90px}
+.research-tile-wrapper .research-tile {width:100%}
+.research-tile-remove {
+  position:absolute;
+  z-index:1;
+  top:3px;
+  right:8px;
+  display:grid;
+  place-items:center;
+  width:24px;
+  height:24px;
+  padding:0;
+  border:1px solid var(--line);
+  border-radius:50%;
+  background:var(--surface);
+  color:var(--muted);
+  font:inherit;
+  line-height:1;
+  cursor:pointer;
+}
+.research-tile-remove:is(:hover,:focus-visible) {color:var(--ink);border-color:var(--muted)}
+.research-tile-remove:disabled {opacity:.5;cursor:default}

@@ -19,6 +19,7 @@ let selectedName = '';
 let state;
 let suggestions = [];
 let busy = false;
+let discovering = false;
 let foreplay = { advertisers: [], ads: [], unavailable: false };
 
 function element(tag, value, className) {
@@ -84,7 +85,7 @@ async function request(method = 'GET', body, query = '') {
 }
 
 async function save(next) {
-  Object.assign(state, await request('POST', { ...next, action: 'save', version: state.version }));
+  Object.assign(state, await request('POST', { ...state.data, ...next, action: 'save', version: state.version }));
   setStatus('Research saved.');
 }
 
@@ -150,9 +151,24 @@ function referencePreview(item) {
   return preview;
 }
 
+function visibleAdvertisers() {
+  return foreplay.advertisers.filter(item => !(state.data.hiddenAdvertisers ?? []).includes(item.name));
+}
+
+async function removeCompetitor(item) {
+  const { competitors, references, hiddenAdvertisers = [] } = state.data;
+  const linked = foreplay.advertisers.find(advertiser => advertiser.name === item.name);
+  await save({
+    competitors: competitors.filter(other => other.name !== item.name),
+    references,
+    hiddenAdvertisers: linked ? [...new Set([...hiddenAdvertisers, linked.name])] : hiddenAdvertisers
+  });
+  setStatus('Removed ' + item.name + '.');
+}
+
 function render() {
   const { competitors, references } = state.data;
-  el('discover').disabled = busy || !state.ai;
+  el('discover').disabled = busy || discovering || !state.ai;
   el('discover').textContent = '✦ Find similar businesses';
   el('dialog-discover').disabled = el('discover').disabled;
   el('dialog-discover').textContent = el('discover').textContent;
@@ -166,7 +182,7 @@ function render() {
   };
   const names = competitors.map(item => item.name);
   renderOptions(addReference.elements.competitor, 'Unassigned', names);
-  const filters = [...competitors, ...foreplay.advertisers.filter(item => !names.includes(item.name))];
+  const filters = [...competitors, ...visibleAdvertisers().filter(item => !names.includes(item.name))];
   if (!filters.some(item => item.name === selectedName)) selectedName = '';
 
   function tile(label, icon, selected, action) {
@@ -180,8 +196,15 @@ function render() {
   const select = name => { selectedName = name; render(); };
   el('watchlist').replaceChildren(
     tile('All', brandIcon(null, '▦'), !selectedName, () => select('')),
-    ...filters.map(item => tile(item.name, brandIcon(item.website),
-      selectedName === item.name, () => select(item.name))),
+    ...filters.map(item => {
+      const wrapper = element('div', '', 'research-tile-wrapper');
+      const remove = button('×', () => removeCompetitor(item), busy);
+      remove.className = 'research-tile-remove';
+      remove.setAttribute('aria-label', 'Remove ' + item.name);
+      remove.title = 'Remove ' + item.name;
+      wrapper.append(tile(item.name, brandIcon(item.website), selectedName === item.name, () => select(item.name)), remove);
+      return wrapper;
+    }),
     tile('Add', brandIcon(null, '+'), null, openSearch)
   );
   renderDialogWatchlist();
@@ -196,12 +219,12 @@ function render() {
     identity.append(brandIcon(selected.website), element('h3', selected.name));
     details.append(identity, element('p', selected.reason, 'date'),
       link('Website', selected.website), link('Search Meta ads', adLibrary.href),
-      button('Remove ' + selected.name, () => save({ competitors: competitors.filter(item => item !== selected), references }), busy));
+      button('Remove ' + selected.name, () => removeCompetitor(selected), busy));
   }
 
   renderSuggestions(competitors, references);
   const savedUrls = new Set(references.map(item => item.url));
-  const visible = [...foreplay.ads.filter(item => !savedUrls.has(item.url)), ...references.toReversed()]
+  const visible = [...foreplay.ads.filter(item => !savedUrls.has(item.url) && !(state.data.hiddenAdvertisers ?? []).includes(item.competitor)), ...references.toReversed()]
     .filter(item => !selectedName || item.competitor === selectedName);
   renderReferences(visible, competitors, references);
 }
@@ -215,13 +238,15 @@ function renderSuggestions(competitors, references) {
       new URL(competitor.website).hostname.replace(/^www\./, '') === new URL(item.website).hostname.replace(/^www\./, ''));
     const summary = element('div', '', 'research-result-copy');
     summary.append(element('h3', item.name), element('p', item.reason, 'date'), link(new URL(item.website).hostname, item.website));
-    const saveButton = button(saved ? 'Remove competitor' : 'Save competitor', async () => {
-      await save({
-        competitors: saved ? competitors.filter(competitor => competitor !== saved) : [...competitors, item],
-        references
-      });
-    }, busy || (!saved && competitors.length >= 5));
-    if (!saved) saveButton.className = 'primary';
+    const imported = foreplay.advertisers.find(advertiser => new URL(advertiser.website).hostname === new URL(item.website).hostname);
+    const hidden = state.data.hiddenAdvertisers ?? [];
+    const listed = saved || (imported && !hidden.includes(imported.name) ? imported : null);
+    const saveButton = button(listed ? 'Remove competitor' : 'Save competitor', async () => {
+      if (listed) await removeCompetitor(listed);
+      else if (imported) await save({ hiddenAdvertisers: hidden.filter(name => name !== imported.name) });
+      else await save({ competitors: [...competitors, item], references });
+    }, busy || (!listed && !imported && competitors.length >= 5));
+    if (!listed) saveButton.className = 'primary';
     card.append(brandIcon(item.website), summary, saveButton);
     return card;
   }));
@@ -284,8 +309,9 @@ function renderReferences(visible, competitors, references) {
 
 function renderDialogWatchlist() {
   const query = searchInput.value.trim().toLowerCase();
-  const { competitors, references } = state.data;
-  const matches = competitors.filter(item =>
+  const { competitors } = state.data;
+  const all = [...competitors, ...visibleAdvertisers().filter(item => !competitors.some(saved => saved.name === item.name))];
+  const matches = all.filter(item =>
     item.name.toLowerCase().includes(query) || new URL(item.website).hostname.includes(query));
   const rows = matches.map(item => {
     const row = element('div', '', 'research-watchlist-row');
@@ -296,11 +322,9 @@ function renderDialogWatchlist() {
       selectedName = item.name;
       searchDialog.close();
       render();
-      el('competitor-details').focus();
+      (el('competitor-details').hidden ? el('references') : el('competitor-details')).focus();
     });
-    const remove = button('Remove', () => save({
-      competitors: competitors.filter(other => other !== item), references
-    }), busy);
+    const remove = button('Remove', () => removeCompetitor(item), busy);
     remove.className = 'research-watchlist-remove';
     remove.setAttribute('aria-label', 'Remove ' + item.name);
     row.append(open, remove);
@@ -325,14 +349,25 @@ searchDialog.addEventListener('close', () => {
   }
 });
 el('dialog-discover').addEventListener('click', () => el('discover').click());
-el('discover').addEventListener('click', () => void run(async () => {
+el('discover').addEventListener('click', async () => {
+  if (!state?.ai || discovering || busy) return;
+  discovering = true;
   openSearch();
   searchInput.value = '';
   autocomplete();
+  render();
   setStatus('Looking for websites that match your brand…');
-  ({ suggestions } = await request('POST', { action: 'discover' }));
-  setStatus(suggestions.length ? '' : 'No similar websites found. No credits were charged.');
-}));
+  try {
+    const result = await request('POST', { action: 'discover' });
+    if (!searchInput.value.trim()) suggestions = result.suggestions;
+    setStatus(result.suggestions.length ? '' : 'No similar websites found.');
+  } catch (error) {
+    setStatus(error.message);
+  } finally {
+    discovering = false;
+    render();
+  }
+});
 el('search-competitors').addEventListener('submit', event => {
   event.preventDefault();
   autocomplete();

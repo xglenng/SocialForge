@@ -92,7 +92,10 @@ export async function handleCompetitors(request, response, url, workspace, profi
         new Set(competitors.map(item => item.name.toLowerCase())).size !== competitors.length) {
       return respond(response, 400, { error: 'Use distinct competitor names and valid HTTPS links.' });
     }
-    const saved = await store.saveCompetitors(workspace, input.version, { competitors, references });
+    const hiddenAdvertisers = Array.isArray(input.hiddenAdvertisers)
+      ? [...new Set(input.hiddenAdvertisers.map(name => text(name, 80)).filter(Boolean))].slice(0, 10)
+      : (await store.readCompetitors(workspace))?.data?.hiddenAdvertisers ?? [];
+    const saved = await store.saveCompetitors(workspace, input.version, { competitors, references, hiddenAdvertisers });
     return saved ? respond(response, 200, saved)
       : respond(response, 409, { error: 'Research changed in another tab. Reload before editing.' });
   }
