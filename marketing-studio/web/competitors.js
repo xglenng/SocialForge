@@ -192,10 +192,10 @@ async function removeCompetitor(item) {
 function render() {
   const { competitors, references } = state.data;
   el('discover').disabled = busy || discovering || !state.ai;
-  el('discover').textContent = '✦ Find similar businesses';
+  el('discover').textContent = discovering ? 'Searching…' : 'Search competitors';
   el('dialog-discover').disabled = el('discover').disabled;
   el('dialog-discover').textContent = el('discover').textContent;
-  el('competitor-search-button').disabled = busy;
+  el('competitor-search-button').disabled = searchInput.value.trim().length < 2;
   el('watchlist-count').textContent = competitors.length + ' of 5';
   addReference.querySelector('button').disabled = busy || references.length >= 30;
   const renderOptions = (select, first, names) => {
@@ -345,7 +345,9 @@ function renderDialogWatchlist() {
 function autocomplete() {
   if (!state) return;
   renderDialogWatchlist();
-  suggestions = searchDirectory(searchInput.value);
+  const query = searchInput.value.trim();
+  el('competitor-search-button').disabled = query.length < 2;
+  suggestions = searchDirectory(query);
   const { competitors } = state.data;
   renderSuggestions(competitors);
   setStatus(!suggestions.length && searchInput.value.trim().length >= 2 ? 'No directory matches. Try the business’s website domain.' : '');
@@ -384,7 +386,10 @@ el('discover').addEventListener('click', async () => {
 el('search-competitors').addEventListener('submit', event => {
   event.preventDefault();
   autocomplete();
-  el('suggestions').querySelector('button:not(:disabled)')?.focus();
+  if (!suggestions.length) return;
+  searchInput.blur();
+  el('suggestions-heading').scrollIntoView({ block: 'nearest' });
+  el('suggestions-heading').focus({ preventScroll: true });
 });
 function bind(form, key) {
   form.addEventListener('submit', event => {

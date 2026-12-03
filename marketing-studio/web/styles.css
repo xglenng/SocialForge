@@ -1112,9 +1112,22 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 @media(max-width:700px) {.calendar-media-key {display:none}}
 
 #competitor-search-dialog .research-dialog-head form {margin:0;flex:none}
-#competitor-search-dialog .research-search {display:flex;flex-flow:row nowrap;gap:0}
-#competitor-query {flex:1 1 auto;width:100%;height:46px;font-size:16px}
-#competitor-search-dialog .research-search .research-action {bottom:4px}
+#competitor-search-dialog .research-search {display:flex;flex-flow:row nowrap;gap:8px}
+#competitor-query {flex:1 1 0;width:0;height:46px;padding:10px 12px;font-size:16px}
+#competitor-search-dialog #competitor-search-button {
+  position:static;
+  flex:none;
+  min-height:44px;
+}
+.research-toolbar #discover,#competitor-search-dialog #dialog-discover,
+#competitor-search-dialog #competitor-search-button:enabled {
+  background:#234bb2;
+  color:#fff;
+  font-weight:650;
+}
+.research-toolbar #discover:hover:enabled,#competitor-search-dialog #dialog-discover:hover:enabled,
+#competitor-search-dialog #competitor-search-button:hover:enabled {background:#193884}
+#discover,#dialog-discover {min-height:44px}
 #dialog-discover {min-height:44px;margin-bottom:8px}
 .research-discovery-progress {display:flex;align-items:center;gap:9px;margin:0 0 12px}
 #suggestions-section:not([hidden]),#dialog-watchlist:not(:empty) {margin-top:12px}

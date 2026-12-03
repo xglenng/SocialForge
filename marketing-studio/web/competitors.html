@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Competitors · SocialForge</title>
   <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-  <link rel="stylesheet" href="/styles.css?v=discovery-loading">
+  <link rel="stylesheet" href="/styles.css?v=competitor-search">
   <script src="/theme.js"></script>
-  <script type="module" src="/competitors.js?v=discovery-loading"></script>
+  <script type="module" src="/competitors.js?v=competitor-search"></script>
 </head>
 <body class="account-page">
 <main class="competitor-page">
@@ -18,7 +18,7 @@
   <section class="research-toolbar" aria-labelledby="watchlist-heading">
     <div class="research-toolbar-head">
       <h2 id="watchlist-heading">Watchlist <span id="watchlist-count" class="date"></span></h2>
-      <button type="button" id="discover" class="research-action" disabled>Find similar businesses</button>
+      <button type="button" id="discover" class="research-action" disabled>Search competitors</button>
     </div>
     <div id="watchlist" class="research-watchlist"></div>
   </section>
@@ -30,14 +30,14 @@
     </div>
     <form id="search-competitors" class="research-search" role="search">
       <input type="search" id="competitor-query" aria-label="Search by business name or domain" placeholder="Business name or website" maxlength="100" required>
-      <button class="research-action" id="competitor-search-button" type="submit" aria-label="Search" disabled>↵</button>
+      <button class="research-action" id="competitor-search-button" type="submit" disabled>Search</button>
     </form>
-    <button type="button" id="dialog-discover" class="research-action" disabled>Find similar businesses</button>
+    <button type="button" id="dialog-discover" class="research-action" disabled>Search competitors</button>
     <p id="competitor-discovery-progress" class="research-discovery-progress account-status" role="status" hidden><span class="library-spinner" aria-hidden="true"></span>Looking for similar businesses…</p>
     <p id="competitor-search-status" class="account-status" role="status"></p>
     <div id="dialog-watchlist" class="research-results"></div>
   <section id="suggestions-section" hidden aria-labelledby="suggestions-heading">
-    <h2 id="suggestions-heading">Search results</h2>
+    <h2 id="suggestions-heading" tabindex="-1">Search results</h2>
     <div id="suggestions" class="research-results"></div>
   </section>
   </dialog>
