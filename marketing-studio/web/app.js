@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=reel-duration-credits';
+import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=platform-publishing';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -3292,7 +3292,7 @@ async function chooseCreationSocials(refresh = false) {
   }
   next.disabled = !options.querySelector(':checked');
   status.textContent = session.connectionTab ? 'Finish connecting in the new tab, then return here.'
-    : 'Instagram supports direct publishing. Facebook and TikTok posts can be saved and planned for manual publishing.';
+    : 'Publish directly to Instagram or a connected Facebook Page. TikTok posts can be saved and planned for manual publishing.';
 }
 
 creationSocials.addEventListener('change', () => {
