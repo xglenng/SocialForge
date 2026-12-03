@@ -1,6 +1,6 @@
 import { readSavedMetaAdImage } from './ad-reference.mjs';
 import { readMetaInspiration } from './meta-ad-library.mjs';
-import { readForeplayAds } from './foreplay.mjs';
+import { discoverMetaCreatives, readForeplayAds } from './foreplay.mjs';
 import { searchDirectory } from './web/competitor-directory.js';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
@@ -79,7 +79,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
     const token = await getMetaToken();
     const { ads } = await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY,
       (await store.readCompetitors(workspace))?.data, '', token);
-    return readMetaInspiration(profile, token, ads);
+    return readMetaInspiration(profile, token, ads, topic => discoverMetaCreatives(process.env.FOREPLAY_API_KEY, topic));
   }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'inspiration') {
     return respond(response, 200, await inspirationFeed());

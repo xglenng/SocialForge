@@ -78,32 +78,36 @@ export async function verifyTinkeraAccess(token) {
   return ads.length;
 }
 
-export async function readMetaInspiration(profile, token = process.env.META_AD_LIBRARY_ACCESS_TOKEN, previews = []) {
+export async function readMetaInspiration(profile, token = process.env.META_AD_LIBRARY_ACCESS_TOKEN, previews = [], discover = () => []) {
   const visualAds = previews.filter(ad => ad.visualReference && ad.platforms.some(platform =>
     /^(facebook|instagram|messenger|audience_network|threads)$/i.test(platform)));
-  if (!visualAds.length) return { ideas: [], inspiration: [] };
   const context = [profile.name, profile.offer, profile.themes, profile.website].join(' ');
   const relevant = /salon|bookings?|tattoo|appointments?|maia|reception/i.test(context) ? topics.booking
     : /social|content|marketing/i.test(context) ? topics.social : ['small business'];
+  const general = 'small business';
+  const discoveryTopics = [...new Set([relevant[0], general])];
   const queries = [...new Set([...relevant, ...topics.inspiration])];
-  const results = new Map(await Promise.all(queries.map(async term =>
-    [term, token ? (await cachedAds(term, token, { search_terms: term })).ads : []])));
-  function shelf(terms) {
-    const metadata = new Map(terms.flatMap(term => results.get(term)).map(ad => [ad.metaAdId, ad]));
-    const ads = new Map(visualAds.flatMap(ad => {
+  const [metadata, discovered] = await Promise.all([
+    Promise.all(queries.map(async term => token ? (await cachedAds(term, token, { search_terms: term })).ads : []))
+      .then(groups => new Map(groups.flat().map(ad => [String(ad.metaAdId), ad]))),
+    Promise.all(discoveryTopics.map(async term => [term, await discover(term)])).then(results => new Map(results))
+  ]);
+  function shelf(creatives) {
+    const ads = new Map([...visualAds, ...creatives].flatMap(ad => {
       const match = metadata.get(ad.metaAdId);
       if ([ad.title, ad.technique].some(value => /account or page we later disabled|not following our advertising standards|this ad was removed|this ad is no longer available/i.test(value))) return [];
-      return [[ad.url, { ...ad, advertiser: match?.advertiser || ad.competitor,
+      return [[ad.metaAdId || ad.url, { ...ad, advertiser: match?.advertiser || ad.competitor || '',
         title: match?.title || ad.title, notes: match?.notes || '', reach: match?.reach ?? null, requiresImage: true }]];
     }));
     const advertisers = new Set();
     return [...ads.values()].sort((a, b) => (b.reach ?? 0) - (a.reach ?? 0) ||
       (b.impressions ?? -1) - (a.impressions ?? -1) || (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0))
       .filter(ad => {
-        if (advertisers.has(ad.advertiser)) return false;
-        advertisers.add(ad.advertiser);
+        const advertiser = ad.brandId || ad.advertiser || ad.url;
+        if (advertisers.has(advertiser)) return false;
+        advertisers.add(advertiser);
         return true;
       }).slice(0, 6);
   }
-  return { ideas: shelf(relevant), inspiration: shelf(topics.inspiration) };
+  return { ideas: shelf(discovered.get(relevant[0])), inspiration: shelf([...discovered.get(general), ...discovered.get(relevant[0])]) };
 }

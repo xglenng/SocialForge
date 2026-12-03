@@ -379,14 +379,14 @@ async function loadMetaInspiration() {
       const shelf = el(id);
       const heading = id + '-heading';
       shelf.className = 'dashboard-topic';
-      const title = ads.some(ad => ad.reach || ad.impressions > 0) ? 'Top Meta ads from your watchlist' : 'Recent Meta ads from your watchlist';
+      const title = ads.some(ad => ad.reach || ad.impressions > 0) ? 'Top recent Meta ads' : 'Recent Meta ads';
       const number = new Intl.NumberFormat();
       shelf.innerHTML = '<h3 id="' + heading + '">' + title + '</h3>' +
         '<div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + heading + '">' +
         ads.map(ad => '<article class="idea-card"><div class="idea-visual"><img src="' +
           safe(ad.thumbnailUrl) + '" alt="" loading="lazy"></div><div class="idea-copy"><h3>' + safe(ad.title) +
-          '</h3><p>' + safe(ad.advertiser) + (ad.reach ? ' · ' + number.format(ad.reach) + ' EU reach'
-            : ad.impressions > 0 ? ' · ' + number.format(ad.impressions) + ' impressions' : '') + '</p>' +
+          '</h3><p>' + safe([ad.advertiser, ad.reach ? number.format(ad.reach) + ' EU reach'
+            : ad.impressions > 0 ? number.format(ad.impressions) + ' impressions' : ''].filter(Boolean).join(' · ')) + '</p>' +
           (ad.notes ? '<p>' + safe(ad.notes) + '</p>' : '') +
           '<a class="secondary" href="/competitors?reference=' + encodeURIComponent(ad.url) +
           '">Create a similar ad</a></div></article>').join('') + '</div>';

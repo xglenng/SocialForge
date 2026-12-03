@@ -8,6 +8,7 @@ const verifiedBrands = new Map([
   ['vagaro.com', 'lrZholyhjLE51OK84b92']
 ]);
 const cache = new Map();
+const discoveryCache = new Map();
 const day = 86_400_000;
 
 function https(value) {
@@ -44,8 +45,13 @@ async function fetchAds(domain, knownId, apiKey) {
   const ads = await foreplayData('/api/brand/getAdsByBrandId', {
     brand_ids: ids.join(','), limit: '20', order: 'newest'
   }, apiKey);
+  const previews = normalizeAds(ads);
+  return { ads: previews, status: previews.length ? 'ready' : 'empty' };
+}
+
+function normalizeAds(ads) {
   const seen = new Set();
-  const previews = ads.flatMap(ad => {
+  return ads.flatMap(ad => {
     const original = https(ad.foreplay_url);
     const thumbnailUrl = https(ad.thumbnail) || https(ad.image);
     const videoUrl = https(ad.video);
@@ -53,6 +59,7 @@ async function fetchAds(domain, knownId, apiKey) {
     seen.add(original);
     return [{
       url: original, kind: 'Ad', thumbnailUrl, videoUrl,
+      brandId: typeof ad.brand_id === 'string' ? ad.brand_id : '',
       metaAdId: /^\d+$/.test(String(ad.ad_id)) ? String(ad.ad_id) : '',
       title: (typeof ad.name === 'string' && ad.name.trim() || '').slice(0, 100),
       date: ad.started_running,
@@ -63,7 +70,27 @@ async function fetchAds(domain, knownId, apiKey) {
         .filter(value => typeof value === 'string' && value.trim()).join('\n').slice(0, 1800)
     }];
   });
-  return { ads: previews, status: previews.length ? 'ready' : 'empty' };
+}
+
+export function discoverMetaCreatives(apiKey, topic) {
+  if (!apiKey) return [];
+  const cached = discoveryCache.get(topic);
+  if (cached?.expires > Date.now()) return cached.result;
+  const params = new URLSearchParams({
+    query: topic, limit: '12', order: 'most_relevant', live: 'true', languages: 'en',
+    start_date: new Date(Date.now() - 90 * day).toISOString().slice(0, 10) + ' 00:00:00'
+  });
+  params.append('publisher_platform', 'facebook');
+  params.append('publisher_platform', 'instagram');
+  const result = foreplayData('/api/discovery/ads', params, apiKey).then(ads =>
+    normalizeAds(ads).filter(ad => ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co')
+      .map(ad => ({ ...ad, visualReference: true, discovered: true, title: ad.title || 'Meta ad' }))
+  ).catch(error => {
+    console.warn('Foreplay Meta discovery:', topic, error.message);
+    return [];
+  });
+  discoveryCache.set(topic, { result, expires: Date.now() + day });
+  return result;
 }
 
 function cachedAds(advertiser, apiKey) {
