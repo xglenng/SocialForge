@@ -33,7 +33,9 @@ async function fetchAds(advertiser, apiKey) {
     return [{
       url: original, kind: 'Ad', competitor: advertiser.name, thumbnailUrl, videoUrl,
       title: (typeof ad.name === 'string' && ad.name.trim() || advertiser.name + ' ad').slice(0, 100),
-      date: ad.started_running
+      date: ad.started_running,
+      technique: [ad.display_format, ad.cta_type, ad.description, ad.transcription]
+        .filter(value => typeof value === 'string' && value.trim()).join('\n').slice(0, 1800)
     }];
   });
 }

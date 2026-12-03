@@ -230,18 +230,40 @@ function renderSuggestions(competitors, references) {
 function renderReferences(visible, competitors, references) {
   el('references').replaceChildren(...visible.map(item => {
     const card = element('article', '', 'competitor-card research-creative');
-    card.append(referencePreview(item));
-    card.append(element('p', [item.kind, item.competitor, new URL(item.url).hostname].filter(Boolean).join(' · '), 'date'),
-      element('h3', item.title), element('p', item.notes), link('Open original', item.url));
-    if (!references.includes(item)) return card;
-    card.append(button('Adapt for my brand · ' + state.cost + ' credits', async () => {
-      setStatus('Writing an original creative brief…');
-      const { brief } = await request('POST', { action: 'adapt', reference: item });
-      el('adapted-brief').value = brief;
-      el('adaptation').hidden = false;
-      el('adapted-brief').focus();
-      setStatus('Creative brief ready.');
-    }, busy || !state.ai || !item.notes));
+    const saved = references.includes(item);
+    const preview = referencePreview(item);
+    const content = element('div', '', 'research-creative-content');
+    const identity = element('div', '', 'research-identity');
+    const advertiser = [...competitors, ...foreplay.advertisers].find(source => source.name === item.competitor);
+    identity.append(brandIcon(advertiser?.website), element('strong', item.competitor || item.kind));
+    content.append(identity, element('h3', item.title), element('p', item.notes), link('Open original', item.url));
+    const adapt = button('Create a similar ad · ' + state.cost + ' credits', async () => {
+      const section = el('adaptation');
+      const briefField = el('adapted-brief');
+      const create = el('open-ad-creation');
+      section.hidden = false;
+      briefField.value = '';
+      create.disabled = true;
+      el('copy-brief').disabled = true;
+      section.scrollIntoView({ block: 'nearest' });
+      el('adapt-status').textContent = 'Writing a brief for your brand…';
+      try {
+        const { brief } = await request('POST', saved
+          ? { action: 'adapt', reference: item }
+          : { action: 'adapt-ad', url: item.url });
+        briefField.value = brief;
+        el('adapt-status').textContent = '';
+        create.disabled = false;
+        el('copy-brief').disabled = false;
+        briefField.focus();
+      } catch (error) {
+        el('adapt-status').textContent = error.message;
+      }
+    }, busy || !state.ai || (saved && !item.notes));
+    adapt.className = 'research-adapt';
+    preview.append(adapt);
+    card.append(preview, content);
+    if (!saved) return card;
     card.append(button('Remove reference', () => save({ competitors, references: references.filter(other => other !== item) }), busy));
     return card;
   }));
@@ -307,6 +329,12 @@ function bind(form, key) {
   });
 }
 bind(addReference, 'references');
+el('open-ad-creation').addEventListener('click', () => {
+  const brief = el('adapted-brief').value.trim();
+  if (!brief) return;
+  sessionStorage.setItem('socialforge-competitor-brief', brief);
+  location.assign('/?create=competitor-ad');
+});
 el('copy-brief').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(el('adapted-brief').value);

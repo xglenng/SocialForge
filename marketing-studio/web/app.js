@@ -2805,6 +2805,20 @@ async function initializeWorkspace() {
     render();
     showSource();
     await initializeStorage();
+    if (storageMode === 'shared' && new URLSearchParams(location.search).get('create') === 'competitor-ad') {
+      const brief = sessionStorage.getItem('socialforge-competitor-brief');
+      if (brief) {
+        openCreation();
+        if (creation) {
+          creation.referenceBrief = brief.slice(0, 600);
+          creationPrompt.elements.brief.value = creation.referenceBrief;
+          sessionStorage.removeItem('socialforge-competitor-brief');
+          const url = new URL(location.href);
+          url.searchParams.delete('create');
+          history.replaceState(history.state, '', url);
+        }
+      }
+    }
   } catch {
     setStorageMode('unavailable', 'Workspace unavailable · refresh to retry');
   }
@@ -3138,7 +3152,9 @@ el('creation-types').addEventListener('click', event => {
   if (creation.type !== button.dataset.creationType) {
     creation.type = button.dataset.creationType;
     creation.assets = [];
+    const referenceBrief = creation.referenceBrief ? creationPrompt.elements.brief.value : '';
     creationPrompt.reset();
+    creationPrompt.elements.brief.value = referenceBrief;
   }
   void chooseCreationSocials();
 });
