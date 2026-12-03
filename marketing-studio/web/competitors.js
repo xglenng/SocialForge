@@ -1,3 +1,5 @@
+import { searchDirectory } from './competitor-directory.js';
+
 const el = id => document.getElementById(id);
 const searchDialog = el('competitor-search-dialog');
 const searchInput = el('competitor-query');
@@ -150,9 +152,7 @@ function render() {
   el('discover').textContent = '✦ Find similar businesses · ' + state.cost + ' credits';
   el('dialog-discover').disabled = el('discover').disabled;
   el('dialog-discover').textContent = el('discover').textContent;
-  el('competitor-search-button').disabled = busy || !state.ai;
-  el('competitor-search-button').setAttribute('aria-label', 'Search · ' + state.cost + ' credits');
-  el('competitor-search-button').title = 'Search · ' + state.cost + ' credits';
+  el('competitor-search-button').disabled = busy;
   el('watchlist-count').textContent = competitors.length + ' of 5';
   addReference.querySelector('button').disabled = busy || references.length >= 30;
   const renderOptions = (select, first, names) => {
@@ -194,6 +194,12 @@ function render() {
       button('Remove ' + selected.name, () => save({ competitors: competitors.filter(item => item !== selected), references }), busy));
   }
 
+  renderSuggestions(competitors, references);
+  const visible = references.filter(item => !selectedName || item.competitor === selectedName).reverse();
+  renderReferences(visible, competitors, references);
+}
+
+function renderSuggestions(competitors, references) {
   el('suggestions-section').hidden = !suggestions.length;
   el('suggestions').replaceChildren(...suggestions.map(item => {
     const card = element('article', '', 'research-result');
@@ -212,7 +218,9 @@ function render() {
     card.append(brandIcon(item.website), summary, saveButton);
     return card;
   }));
-  const visible = references.filter(item => !selectedName || item.competitor === selectedName).reverse();
+}
+
+function renderReferences(visible, competitors, references) {
   el('references').replaceChildren(...visible.map(item => {
     const card = element('article', '', 'competitor-card research-creative');
     card.append(referencePreview(item));
@@ -251,9 +259,16 @@ function renderDialogWatchlist() {
   el('dialog-watchlist').replaceChildren(...rows);
 }
 
-searchInput.addEventListener('input', () => {
-  if (state) renderDialogWatchlist();
-});
+function autocomplete() {
+  if (!state) return;
+  renderDialogWatchlist();
+  suggestions = searchDirectory(searchInput.value);
+  const { competitors, references } = state.data;
+  renderSuggestions(competitors, references);
+  setStatus(!suggestions.length && searchInput.value.trim().length >= 2 ? 'No directory matches. Try the business’s website domain.' : '');
+}
+
+searchInput.addEventListener('input', autocomplete);
 searchDialog.addEventListener('close', () => {
   if (searchDialog.contains(document.activeElement) || document.activeElement === document.body) {
     el('watchlist').lastElementChild?.focus();
@@ -262,19 +277,16 @@ searchDialog.addEventListener('close', () => {
 el('dialog-discover').addEventListener('click', () => el('discover').click());
 el('discover').addEventListener('click', () => void run(async () => {
   openSearch();
+  searchInput.value = '';
+  autocomplete();
   setStatus('Looking for websites that match your brand…');
   ({ suggestions } = await request('POST', { action: 'discover' }));
   setStatus(suggestions.length ? '' : 'No similar websites found. No credits were charged.');
 }));
 el('search-competitors').addEventListener('submit', event => {
   event.preventDefault();
-  const query = el('competitor-query').value.trim();
-  if (!query) return;
-  void run(async () => {
-    setStatus('Searching for ' + query + '…');
-    ({ suggestions } = await request('POST', { action: 'search', query }));
-    setStatus(suggestions.length ? '' : 'No matches found. Try the official website domain.');
-  });
+  autocomplete();
+  el('suggestions').querySelector('button:not(:disabled)')?.focus();
 });
 function bind(form, key) {
   form.addEventListener('submit', event => {
