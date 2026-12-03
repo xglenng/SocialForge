@@ -212,7 +212,7 @@ function updateControls() {
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
   el('schedule').disabled = blocked || assets.every((_, index) => isCalendarHidden(index) || isImmediate(index) || isScheduled(index));
-  for (const id of ['calendar-visibility', 'schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'review-add-to-plan', 'approve-media', 'asset-media', 'generate-media', 'create-video-reel', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now', 'set-immediate']) {
+  for (const id of ['calendar-visibility', 'schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'review-add-to-plan', 'approve-media', 'asset-media', 'generate-media', 'create-video-reel', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -624,6 +624,7 @@ function renderDatedGallery() {
 }
 
 let postedCalendarDrafts = new Map();
+const activePublications = new Set();
 const calendarStates = { posted: 'Posted', drafted: 'Drafted', expired: 'Expired' };
 const publicationKey = index => assets[index]?.[8] ?? index;
 const publishedPlatforms = index => postedCalendarDrafts.get(publicationKey(index)) ?? [];
@@ -709,31 +710,29 @@ function preview(index, finalReview = false) {
   const hasStory = Boolean(campaign.instagramStories?.[index]);
   const campaignDraft = Boolean(campaign.drafts?.[index]) && assets[index][7] !== 'manual';
   const storyParent = instagramStoryParent(campaign, index);
-  const canPublish = postChannels(index).includes('instagram');
-  const hasFacebook = postChannels(index).includes('facebook') &&
-    ['photo', 'reel'].includes(campaign.media?.[index]?.format);
+  const destinations = postChannels(index);
   const instagramPosted = publishedPlatforms(index).includes('instagram');
   const facebookPosted = publishedPlatforms(index).includes('facebook');
-  const facebookAction = hasFacebook ? `<div class="post-now-action">
-    <button class="primary" type="button" id="facebook-post-now" disabled>${facebookPosted ? 'Facebook posted' : 'Publish to Facebook'}</button>
-    <small id="facebook-post-status" role="status">${facebookPosted ? 'Published to Facebook.' : 'Checking Facebook publishing access…'}</small>
-  </div>` : '';
-
-  const immediateAction = storyParent !== null
-    ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>`
-    : instagramPosted ? '<small role="status">Published to Instagram.</small>'
-    : isImmediate(index) && postChannels(index).includes('instagram')
-    ? `<div class="post-now-action">
-      ${!finalReview && !hasStory && assets[index][6] !== 'story'
-        ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>'
-        : hasStory ? '<small>Includes Instagram Story</small>' : ''}
-      <button class="primary" type="button" id="post-now">Publish to Instagram</button>
-      <div class="post-now-feedback">
+  const canPublishInstagram = destinations.includes('instagram') && storyParent === null;
+  const canPublishFacebook = destinations.includes('facebook');
+  const storyIndex = hasStory ? campaign.drafts.findIndex(draft => draft[8] === campaign.instagramStories[index]) : -1;
+  const pendingInstagram = canPublishInstagram && (!instagramPosted ||
+    (isImmediate(index) && storyIndex >= 0 && !publishedPlatforms(storyIndex).includes('instagram')));
+  const pendingFacebook = canPublishFacebook && !facebookPosted;
+  const publishAction = `
+    ${storyParent !== null ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>` : ''}
+    ${pendingInstagram || pendingFacebook ? `<button class="primary" type="button" id="publish-selected"
+      data-instagram="${pendingInstagram}" data-facebook="${pendingFacebook}" ${activePublications.has(publicationKey(index)) ? ' disabled' : ''}>Publish</button>` : ''}
+    ${canPublishInstagram || canPublishFacebook || destinations.includes('tiktok') ? `<div class="post-now-action">
+      ${pendingInstagram && !finalReview && !hasStory && !instagramPosted && assets[index][6] !== 'story'
+        ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>' : ''}
+      ${canPublishInstagram ? `<div class="post-now-feedback">
         <progress id="post-now-progress" aria-label="Instagram publishing progress" hidden></progress>
-        <small id="post-now-status" role="status"></small>
-      </div>
-    </div>` : postChannels(index).includes('instagram')
-    ? '<button class="post-immediately-link" type="button" id="set-immediate">Publish to Instagram</button>' : '';
+        <small id="post-now-status" role="status">${instagramPosted ? 'Published to Instagram.' : ''}</small>
+      </div>` : ''}
+      ${canPublishFacebook ? `<small id="facebook-post-status" role="status">${facebookPosted ? 'Published to Facebook.' : ''}</small>` : ''}
+      ${destinations.includes('tiktok') ? '<small>TikTok · Publish manually</small>' : ''}
+    </div>` : ''}`;
   const instagramPost = assets[index][6] !== 'story' && postChannels(index).includes('instagram');
   const captionLabel = instagramPost ? 'Instagram caption' : channel === 'email' ? 'Email copy' : 'Caption';
   const caption = instagramPost ? instagramCaption(copy, title, profile ?? undefined) : copy;
@@ -775,36 +774,19 @@ function preview(index, finalReview = false) {
         ${isDashboardHidden(index) ? '<button type="button" class="secondary" id="restore-dashboard-row">Restore to dashboard</button>' : ''}
         ${finalReview ? `
           <button class="secondary" type="button" id="review-add-to-plan">${icon('calendar')} Add to schedule</button>
-          ${canPublish ? ((instagramPosted || isImmediate(index)) ? immediateAction : '<button class="primary" type="button" id="set-immediate">Publish to Instagram</button>')
-            : ''}
-          ${!canPublish || postChannels(index).length > 1 ? '<p class="date review-publish-note">Publish to each connected platform from this preview.</p>' : ''}
-          ${facebookAction}
+          ${publishAction}
         ` : `
         <button class="secondary" id="edit-asset">Edit draft</button>
         ${campaignDraft ? '' : `<button class="primary" id="approve-asset">${isApproved(index) ? 'Remove copy approval' : 'Approve copy'}</button>`}
         <button class="secondary" id="schedule-asset">${icon(scheduled ? 'close' : 'calendar')}${scheduled ? 'Remove from plan' : 'Add to plan'}</button>
         <button class="secondary" id="reschedule-asset">Set date</button>
-        ${immediateAction}
-        ${facebookAction}
+        ${publishAction}
         `}
       </footer>
     </div>`;
-  const facebookButton = el('facebook-post-now');
-  const facebookStatus = el('facebook-post-status');
-  if (facebookButton && !facebookPosted) {
-    void mediaRequest('/api/facebook?check=publishing', { signal: AbortSignal.timeout(15000) })
-      .then(({ configured, connection }) => {
-        if (!facebookButton.isConnected) return;
-        facebookButton.disabled = !connection?.publishReady;
-        facebookStatus.textContent = connection?.publishReady ? 'Ready to publish to ' + connection.name
-          : !configured ? 'Facebook publishing is unavailable.'
-          : connection ? 'Reconnect Facebook and grant Page publishing access.'
-          : 'Connect a Facebook Page in Connections.';
-      })
-      .catch(() => { facebookStatus.textContent = 'Could not check Facebook publishing access.'; });
-  }
   el('post-now-story')?.addEventListener('change', event => {
-    el('story-destination').hidden = !event.target.checked;
+    const destination = el('story-destination');
+    if (destination) destination.hidden = !event.target.checked;
   });
   updateControls();
   if (!previewDialog.open) {
@@ -812,45 +794,65 @@ function preview(index, finalReview = false) {
     previewDialog.showModal();
   }
 }
-async function publishFacebookNow(button, index) {
-  if (!button || button.disabled) return;
+async function publishSelected(button, index) {
   const key = publicationKey(index);
+  if (button.disabled || activePublications.has(key)) return;
+  activePublications.add(key);
   button.disabled = true;
+  button.textContent = 'Publishing…';
+  const { instagram, facebook } = button.dataset;
+  const storyCheckbox = el('post-now-story');
+  if (storyCheckbox) storyCheckbox.disabled = true;
+  try {
+    const instagramSelected = instagram === 'true';
+    if (instagramSelected && !isImmediate(index) && !await setImmediateTiming(index, false, false)) return;
+    if (!button.isConnected || activeAsset !== index) return;
+    const expectedVersion = version;
+    const results = await Promise.all([
+      instagramSelected && publishInstagramNow(button, index, expectedVersion, Boolean(storyCheckbox?.checked)),
+      facebook === 'true' && publishFacebookNow(index, expectedVersion)
+    ]);
+    if (results[0]) button.dataset.instagram = 'false';
+    if (results[1]) button.dataset.facebook = 'false';
+  } finally {
+    activePublications.delete(key);
+    const finished = button.dataset.instagram === 'false' && button.dataset.facebook === 'false';
+    button.textContent = finished ? 'Published' : 'Publish';
+    button.disabled = finished;
+    if (storyCheckbox) storyCheckbox.disabled = finished || button.dataset.instagram === 'false';
+    const currentButton = el('publish-selected');
+    if (!button.isConnected && currentButton && publicationKey(activeAsset) === key) preview(index,
+      Boolean(el('preview-content').querySelector('.reel-final-review')));
+  }
+}
+
+async function publishFacebookNow(index, expectedVersion) {
+  const key = publicationKey(index);
   const status = el('facebook-post-status');
   status.textContent = 'Sending the post to Facebook…';
   try {
     const { post } = await mediaRequest('/api/facebook/publish', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ index, version })
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ index, version:expectedVersion })
     });
     if (post === 'published') {
       markCalendarPosted(key, 'facebook');
       status.textContent = 'Published to Facebook.';
-      button.textContent = 'Facebook posted';
       announce(status.textContent, 'success');
-      return;
+      return true;
     }
-    status.textContent = 'Facebook is processing the video.';
-    button.textContent = 'Check Facebook';
+    status.textContent = 'Facebook is processing the video. Select Publish again to check.';
   } catch (error) {
     status.textContent = 'Facebook: ' + error.message;
     announce(status.textContent, 'error');
-    button.textContent = 'Check Facebook';
   }
-  button.disabled = false;
+  return false;
 }
 
-async function publishInstagramNow(button, index) {
-  if (!button || button.disabled) return;
-  const expectedVersion = version;
+async function publishInstagramNow(button, index, expectedVersion, includeStory) {
   const key = publicationKey(index);
   const status = el('post-now-status');
   const progress = el('post-now-progress');
-  const storyCheckbox = el('post-now-story');
-  const includeStory = Boolean(storyCheckbox?.checked);
-  if (storyCheckbox) storyCheckbox.disabled = true;
-  button.disabled = true;
   progress.hidden = false;
-  let complete = false;
   let processingStory = false;
   status.textContent = 'Submitting media to Instagram…';
   try {
@@ -862,17 +864,19 @@ async function publishInstagramNow(button, index) {
       });
       if (result.post === 'published') markCalendarPosted(key, 'instagram');
       if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
-        complete = true;
+        if (result.hasStory) {
+          const storyIndex = campaign.drafts.findIndex(draft => draft[8] === campaign.instagramStories?.[index]);
+          if (storyIndex >= 0) markCalendarPosted(publicationKey(storyIndex), 'instagram');
+        }
         status.textContent = result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.';
-        button.textContent = 'Published';
         announce(status.textContent, 'success');
-        break;
+        return true;
       }
       processingStory = result.post === 'published';
       const outcome = processingStory ? result.story : result.post;
       const prefix = result.post === 'published' ? 'Instagram post published. Story: ' : '';
       if (outcome !== 'processing') {
-        status.textContent = prefix + ({
+        status.textContent = (prefix || 'Instagram: ') + ({
           permission:'Reconnect Instagram and grant publishing access.',
           'check-instagram':'Meta has not confirmed publication. Check Instagram before retrying.',
           'account-changed':'This draft already started publishing to another Instagram account.',
@@ -883,8 +887,7 @@ async function publishInstagramNow(button, index) {
         break;
       }
       if (attempt === 11) {
-        status.textContent = prefix + 'Meta is still processing. Select Check publishing to continue.';
-        button.textContent = 'Check publishing';
+        status.textContent = prefix + 'Meta is still processing. Select Publish again to check.';
         announce(status.textContent);
         break;
       }
@@ -896,13 +899,10 @@ async function publishInstagramNow(button, index) {
     announce(status.textContent, 'error');
   } finally {
     progress.hidden = true;
-    if (!complete) {
-      button.disabled = false;
-      if (storyCheckbox) storyCheckbox.disabled = false;
-    }
   }
+  return false;
 }
-async function setImmediateTiming(index, finalReview = false) {
+async function setImmediateTiming(index, finalReview = false, refreshPreview = true) {
   const group = campaignTimingGroup(campaign, index);
   const immediate = { ...campaign.immediate };
   const planDates = { ...campaign.planDates };
@@ -911,9 +911,9 @@ async function setImmediateTiming(index, finalReview = false) {
     delete planDates[member];
   }
   const saved = await updateCampaign({ immediate, planDates, scheduled: campaign.scheduled.filter(item => !group.includes(item)) });
-  if (saved && el('preview').open && activeAsset === index) {
+  if (saved && refreshPreview && el('preview').open && activeAsset === index) {
     preview(index, finalReview);
-    (el('post-now') ?? el('preview').querySelector('[data-asset]'))?.focus();
+    (el('publish-selected') ?? el('preview').querySelector('[data-asset]'))?.focus();
   }
   return saved;
 }
@@ -1006,7 +1006,7 @@ function imagePreviewButton(id, label) {
 function renderDestinations(index) {
   const hasStory = Boolean(campaign.instagramStories?.[index]);
   const instagram = postChannels(index).includes('instagram');
-  const canSelectStory = instagram && isImmediate(index) && assets[index][6] !== 'story';
+  const canSelectStory = instagram && assets[index][6] !== 'story';
   const canChooseBundle = !campaign.destinations?.[index] && storageMode === 'shared' && canBundle(assets[index]);
   if (!campaign.destinations?.[index] && !instagram && !canChooseBundle) return '';
   const destinations = instagram || campaign.destinations?.[index]
@@ -1655,17 +1655,8 @@ document.addEventListener('click', async event => {
     preview(Number(button.dataset.asset));
   } else if (button.hasAttribute('data-close')) {
     el('preview').close();
-  } else if (button.id === 'set-immediate') {
-    const index = activeAsset;
-    const finalReview = Boolean(el('preview-content').querySelector('.reel-final-review'));
-    if (await setImmediateTiming(index,finalReview) &&
-        el('preview').open && activeAsset === index) {
-      await publishInstagramNow(el('post-now'), index);
-    }
-  } else if (button.id === 'facebook-post-now') {
-    await publishFacebookNow(button, activeAsset);
-  } else if (button.id === 'post-now') {
-    await publishInstagramNow(button, activeAsset);
+  } else if (button.id === 'publish-selected') {
+    await publishSelected(button, activeAsset);
   } else if (button.id === 'reschedule-asset' || button.id === 'review-add-to-plan') {
     showReschedule(button.id === 'review-add-to-plan');
   } else if (button.id === 'review-choose-video') {
