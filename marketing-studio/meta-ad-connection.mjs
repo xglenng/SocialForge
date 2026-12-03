@@ -59,7 +59,7 @@ export function createMetaAdConnection(store, { appId, appSecret, publicUrl, fal
       const state = randomBytes(32).toString('base64url');
       await store.startMetaAdState(hash(state));
       const authorize = new URL('https://www.facebook.com/v27.0/dialog/oauth');
-      authorize.search = new URLSearchParams({ client_id: appId, redirect_uri: callback.href, response_type: 'code', state });
+      authorize.search = new URLSearchParams({ client_id: appId, redirect_uri: callback.href, response_type: 'code', scope: 'public_profile', state });
       return respond(response, 200, { authorize: authorize.href });
     }
     if (url.pathname !== route + '/callback' || request.method !== 'GET') return respond(response, 405, { error: 'Method not allowed.' });
