@@ -1,8 +1,7 @@
 const el = id => document.getElementById(id);
 const status = el('research-status');
-const addCompetitor = el('add-competitor');
 const addReference = el('add-reference');
-const filter = el('reference-filter');
+let selectedName = '';
 let state;
 let suggestions = [];
 let busy = false;
@@ -136,12 +135,11 @@ function referencePreview(item) {
 function render() {
   const { competitors, references } = state.data;
   el('discover').disabled = busy || !state.ai;
-  el('discover').textContent = 'Auto-find with AI · ' + state.cost + ' credits';
+  el('discover').textContent = '✦ Auto-find · ' + state.cost + ' credits';
   el('competitor-search-button').disabled = busy || !state.ai;
-  el('competitor-search-button').textContent = 'Search · ' + state.cost + ' credits';
-  el('clear-competitor-search').disabled = busy;
+  el('competitor-search-button').setAttribute('aria-label', 'Search · ' + state.cost + ' credits');
+  el('competitor-search-button').title = 'Search · ' + state.cost + ' credits';
   el('watchlist-count').textContent = competitors.length + ' of 5';
-  addCompetitor.querySelector('button').disabled = busy || competitors.length >= 5;
   addReference.querySelector('button').disabled = busy || references.length >= 30;
   const renderOptions = (select, first, names) => {
     const selected = select.value;
@@ -150,7 +148,7 @@ function render() {
   };
   const names = competitors.map(item => item.name);
   renderOptions(addReference.elements.competitor, 'Unassigned', names);
-  renderOptions(filter, 'All competitors', [...new Set([...names, ...references.map(item => item.competitor).filter(Boolean)])]);
+  if (!names.includes(selectedName)) selectedName = '';
 
   function tile(label, icon, selected, action) {
     const item = element('button', '', 'research-tile');
@@ -160,14 +158,14 @@ function render() {
     item.addEventListener('click', action);
     return item;
   }
-  const select = name => { filter.value = name; render(); };
+  const select = name => { selectedName = name; render(); };
   el('watchlist').replaceChildren(
-    tile('All', brandIcon(null, '▦'), !filter.value, () => select('')),
+    tile('All', brandIcon(null, '▦'), !selectedName, () => select('')),
     ...competitors.map(item => tile(item.name, brandIcon(item.website),
-      filter.value === item.name, () => select(item.name))),
-    tile('Add', brandIcon(null, '+'), null, () => { el('add-competitor-panel').open = true; addCompetitor.elements.name.focus(); })
+      selectedName === item.name, () => select(item.name))),
+    tile('Add', brandIcon(null, '+'), null, () => el('competitor-query').focus())
   );
-  const selected = competitors.find(item => item.name === filter.value);
+  const selected = competitors.find(item => item.name === selectedName);
   const details = el('competitor-details');
   details.hidden = !selected;
   details.replaceChildren();
@@ -198,7 +196,7 @@ function render() {
     card.append(brandIcon(item.website), summary, saveButton);
     return card;
   }));
-  const visible = references.filter(item => !filter.value || item.competitor === filter.value).reverse();
+  const visible = references.filter(item => !selectedName || item.competitor === selectedName).reverse();
   el('references').replaceChildren(...visible.map(item => {
     const card = element('article', '', 'competitor-card research-creative');
     card.append(referencePreview(item));
@@ -218,19 +216,10 @@ function render() {
   if (!visible.length) el('references').append(element('p', 'Save a post or ad to see it here.', 'date'));
 }
 
-filter.addEventListener('change', () => { if (state) render(); });
-el('clear-competitor-search').addEventListener('click', () => {
-  if (!state || busy) return;
-  suggestions = [];
-  status.textContent = '';
-  el('competitor-query').value = '';
-  render();
-  el('competitor-query').focus();
-});
 el('discover').addEventListener('click', () => void run(async () => {
   status.textContent = 'Looking for businesses in your market…';
   ({ suggestions } = await request('POST', { action: 'discover' }));
-  status.textContent = suggestions.length ? '' : 'No competitors found. Search by name or add a website manually.';
+  status.textContent = suggestions.length ? '' : 'No competitors found. Try searching by business name or domain.';
 }));
 el('search-competitors').addEventListener('submit', event => {
   event.preventDefault();
@@ -239,7 +228,7 @@ el('search-competitors').addEventListener('submit', event => {
   void run(async () => {
     status.textContent = 'Searching for ' + query + '…';
     ({ suggestions } = await request('POST', { action: 'search', query }));
-    status.textContent = suggestions.length ? '' : 'No matches found. Try the official domain or add it manually.';
+    status.textContent = suggestions.length ? '' : 'No matches found. Try the official website domain.';
   });
 });
 function bind(form, key) {
@@ -252,7 +241,6 @@ function bind(form, key) {
     });
   });
 }
-bind(addCompetitor, 'competitors');
 bind(addReference, 'references');
 el('copy-brief').addEventListener('click', async () => {
   try {

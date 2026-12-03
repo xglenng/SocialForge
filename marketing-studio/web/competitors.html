@@ -17,21 +17,13 @@
   <section class="research-toolbar" aria-labelledby="watchlist-heading">
     <div class="research-toolbar-head">
       <h2 id="watchlist-heading">Watchlist <span id="watchlist-count" class="date"></span></h2>
-      <button type="button" id="discover" class="secondary" disabled>Auto-find with AI</button>
+      <button type="button" id="discover" class="research-action" disabled>Auto-find with AI</button>
     </div>
     <div id="watchlist" class="research-watchlist"></div>
     <form id="search-competitors" class="research-search" role="search">
       <input type="search" id="competitor-query" aria-label="Search by business name or domain" placeholder="Search by business name or domain…" maxlength="100" required>
-      <button class="secondary" id="clear-competitor-search" type="button">Clear</button>
-      <button class="primary" id="competitor-search-button" type="submit" disabled>Search</button>
+      <button class="research-action" id="competitor-search-button" type="submit" aria-label="Search" disabled>↵</button>
     </form>
-    <details id="add-competitor-panel" class="competitor-card"><summary>Add a competitor manually</summary>
-      <form id="add-competitor" class="form-stack">
-        <label>Business name<input name="name" required maxlength="80"></label>
-        <label>Website<input name="website" type="url" placeholder="https://" required maxlength="700"></label>
-        <button class="secondary" type="submit">Save competitor</button>
-      </form>
-    </details>
   </section>
   <p id="research-status" class="account-status" role="status"></p>
   <section id="suggestions-section" hidden aria-labelledby="suggestions-heading">
@@ -42,9 +34,8 @@
   <section aria-labelledby="references-heading">
     <h2 id="references-heading">Saved posts and ads</h2>
     <p class="date">Find examples in <a href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener noreferrer">Meta Ad Library</a> or <a href="https://ads.tiktok.com/business/creativecenter/" target="_blank" rel="noopener noreferrer">TikTok Creative Center</a>, then save links here.</p>
-    <label class="competitor-filter">Filter by competitor <select id="reference-filter"><option value="">All competitors</option></select></label>
     <div id="references" class="research-gallery" role="region" aria-label="Saved competitor posts and ads" tabindex="0"></div>
-    <details class="competitor-card"><summary>Save a post or ad</summary>
+    <details class="competitor-card"><summary>＋ Save a post or ad</summary>
       <form id="add-reference" class="form-stack">
         <label>Title<input name="title" required maxlength="100"></label>
         <div class="form-grid">
