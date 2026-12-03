@@ -248,6 +248,7 @@ async function initializeStorage() {
     if (!response.ok) throw new Error('Could not open campaign storage');
     const saved = await response.json();
     version = saved.version;
+    postedCalendarDrafts = new Set(saved.posted ?? []);
     if (saved.campaign) setCampaign(saved.campaign);
     else if (campaign.source || campaign.drafts || campaign.scheduled.length || campaign.approved?.length || Object.keys(campaign.edits ?? {}).length) await save(campaign);
     setStorageMode('shared', 'Shared campaign');
@@ -573,26 +574,42 @@ function renderDatedGallery() {
     '<p class="empty-state">No drafts match these filters.</p>';
 }
 
+let postedCalendarDrafts = new Set();
+const calendarStates = { posted: 'Posted', drafted: 'Drafted', expired: 'Expired' };
+
+function markCalendarPosted(index) {
+  if (!assets[index]) return;
+  postedCalendarDrafts.add(assets[index][8] ?? index);
+  if (display === 'calendar') render();
+}
+
 function renderCalendar() {
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
   const offset = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const weekdays = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const entries = items().map(item => ({ ...item, when: eventTime(item.asset,item.index) }))
+  const now = Date.now();
+  const entries = items().map(({ asset, index }) => {
+    const when = eventTime(asset, index);
+    const state = postedCalendarDrafts.has(asset[8] ?? index) ? 'posted'
+      : !isImmediate(index) && when.getTime() < now ? 'expired' : 'drafted';
+    return { asset, index, when, state };
+  })
     .filter(({when}) => when.getFullYear() === year && when.getMonth() === month);
   const days = Array.from({length:Math.ceil((offset + daysInMonth) / 7) * 7}, (_, slot) => {
     const day = slot - offset + 1;
     if (day < 1 || day > daysInMonth) return '<div class="day" aria-hidden="true"></div>';
-    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,channel,title],index}) =>
-      '<button class="' + channel + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + statusLabel(index)) + '">' + safe(title) + channelIcons(index) + '</button>').join('');
+    const posts = entries.filter(({when}) => when.getDate() === day).map(({asset:[,,title],index,state}) =>
+      '<button class="calendar-state calendar-state--' + state + '" data-asset="' + index + '" title="' + safe(title + ' · ' + channelLabel(index) + ' · ' + calendarStates[state]) + '">' + safe(title) + channelIcons(index) + '</button>').join('');
     return '<div class="day"><span>' + day + '</span>' + posts + '</div>';
   });
-  const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index}) =>
+  const agenda = entries.slice().sort((a,b) => a.when - b.when).map(({asset,index,state}) =>
     '<div class="agenda-row"><div><strong>' + safe(asset[2]) + '</strong><small>' + safe(formatDate(asset,index)) + ' · ' +
-      safe(channelLabel(index)) + '</small></div><button class="preview-button" data-asset="' + index +
+      safe(channelLabel(index)) + '</small><span class="calendar-state calendar-state--' + state + '">' + calendarStates[state] + '</span></div><button class="preview-button" data-asset="' + index +
       '" aria-label="Preview ' + safe(asset[2]) + '">Preview</button></div>').join('');
-  return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button></div>' +
+  return '<div class="calendar-actions"><button class="secondary" type="button" data-month="-1">Previous month</button><button class="secondary" type="button" data-month="1">Next month</button><ul class="calendar-legend" aria-label="Calendar status legend">' +
+    Object.entries(calendarStates).map(([state, label]) => '<li class="calendar-state calendar-state--' + state + '">' + label + '</li>').join('') + '</ul></div>' +
     '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div><div class="calendar-agenda">' + (agenda || '<p class="empty-state">No drafts this month.</p>') + '</div>';
 }
 function preview(index, finalReview = false) {
@@ -701,6 +718,7 @@ async function publishInstagramNow(button, index) {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({ index, version:expectedVersion, includeStory })
       });
+      if (result.post === 'published') markCalendarPosted(index);
       if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
         complete = true;
         status.textContent = result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.';
@@ -2819,6 +2837,11 @@ async function initializeWorkspace() {
         }
       }
     }
+    if (storageMode === 'shared') {
+      const pending = sessionStorage.getItem(similarImageKey);
+      if (new URLSearchParams(location.search).get('library') === 'media') void openAssetPage();
+      if (pending) void generateSimilarImage(JSON.parse(pending));
+    }
   } catch {
     setStorageMode('unavailable', 'Workspace unavailable · refresh to retry');
   }
@@ -2826,6 +2849,9 @@ async function initializeWorkspace() {
 const assetPage = el('asset-page');
 const assetGrid = el('asset-grid');
 const assetStatus = el('asset-status');
+const similarImageKey = 'socialforge-similar-image';
+let similarImagePending = false;
+let similarImageError = '';
 let assetPageFiles = [];
 let assetPageRequest = 0;
 const assetPosterObserver = new IntersectionObserver(entries => {
@@ -2849,7 +2875,17 @@ function renderAssetPage() {
   const type = el('asset-filter').value;
   const visible = assetPageFiles.filter(item => type === 'all' || item.type === type);
   assetGrid.replaceChildren();
-  if (!visible.length) {
+  if (similarImagePending && type !== 'video/mp4') {
+    const pending = document.createElement('article');
+    pending.className = 'library-pending';
+    pending.setAttribute('role', 'status');
+    const spinner = document.createElement('span');
+    spinner.className = 'library-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    pending.append(spinner, 'Creating similar image…');
+    assetGrid.append(pending);
+  }
+  if (!visible.length && !assetGrid.childElementCount) {
     const empty = document.createElement('p');
     empty.textContent = 'No matching assets. Upload a file or generate content to get started.';
     assetGrid.append(empty);
@@ -2917,17 +2953,63 @@ async function openAssetPage() {
   el('breadcrumb').textContent = 'Workspace / Media Library';
   el('asset-title').focus();
   assetStatus.textContent = 'Loading assets…';
-  assetGrid.replaceChildren();
+  renderAssetPage();
   try {
     const { items } = await mediaRequest('/api/media');
     if (request !== assetPageRequest) return;
     assetPageFiles = items;
-    assetStatus.textContent = '';
+    assetStatus.textContent = similarImageError;
     renderAssetPage();
   } catch (error) {
     if (request === assetPageRequest) assetStatus.textContent = error.message;
   }
 }
+
+async function generateSimilarImage(pending) {
+  similarImagePending = true;
+  el('asset-nav-progress').hidden = false;
+  if (!assetPage.hidden) renderAssetPage();
+  const post = (path, body) => mediaRequest(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  try {
+    if (!pending.input) {
+      const { brief, brandName } = await post('/api/competitors', pending.reference);
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
+      const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      pending = { key, input: {
+        title: 'Brand ad · ' + (brandName || business()).slice(0, 100),
+        copy: '', brief: [brief, pending.direction].filter(Boolean).join('\n').slice(0, 1200),
+        count: 1, adAdaptation: true, requestId: crypto.randomUUID()
+      } };
+      sessionStorage.setItem(similarImageKey, JSON.stringify(pending));
+    }
+    const path = '/api/image-generation';
+    const query = '?draft=' + pending.key;
+    let { job } = await mediaRequest(path + query);
+    if (!job) ({ job } = await post(path + query, pending.input));
+    while (job.status === 'running') {
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      ({ job } = await mediaRequest(path + '/' + encodeURIComponent(job.id) + query));
+    }
+    if (!job.outputIds.length) throw new Error(job.error || 'The similar image could not be generated.');
+    const { items } = await mediaRequest('/api/media');
+    const outputs = items.filter(item => job.outputIds.includes(item.id));
+    assetPageFiles = [...outputs, ...assetPageFiles.filter(item => !job.outputIds.includes(item.id))];
+    announce('Image saved to the Media Library.', 'success');
+    void loadGenerationUsage();
+  } catch (error) {
+    similarImageError = error.message;
+    if (!assetPage.hidden) assetStatus.textContent = similarImageError;
+    announce(similarImageError);
+  } finally {
+    sessionStorage.removeItem(similarImageKey);
+    similarImagePending = false;
+    el('asset-nav-progress').hidden = true;
+    if (!assetPage.hidden) renderAssetPage();
+  }
+}
+
 el('open-asset-page').addEventListener('click', () => void openAssetPage());
 el('asset-back').addEventListener('click', () => {
   closeAssetPage();

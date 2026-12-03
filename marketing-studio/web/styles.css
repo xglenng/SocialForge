@@ -1033,3 +1033,60 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .research-ad-media .research-preview {width:min(100%, 340px);margin:0;border-radius:0}
 .research-ad-media > img {display:block;max-width:100%;max-height:380px;object-fit:contain}
 .research-ad-footer {justify-content:flex-end}
+
+.research-ad-dialog[open] {
+  display:flex;
+  flex-direction:column;
+  max-height:calc(100dvh - 28px);
+  padding:clamp(12px, 3vw, 22px);
+}
+.research-ad-body {min-height:0;overflow:auto;padding:4px}
+.research-ad-dialog .research-ad-media .research-preview {
+  width:min(100%, 340px, 34dvh);
+}
+.research-ad-footer {
+  flex:none;
+  margin-top:12px;
+  border-top:1px solid var(--line);
+  padding-top:12px;
+  flex-wrap:wrap;
+}
+.research-ad-footer form {margin:0}
+
+.library-spinner {
+  display:inline-block;
+  flex:none;
+  width:1em;
+  height:1em;
+  border:2px solid currentColor;
+  border-right-color:transparent;
+  border-radius:50%;
+  color:var(--accent);
+  animation:library-spin .8s linear infinite;
+}
+.library-spinner[hidden] {display:none}
+#asset-nav-progress {margin-inline-start:auto}
+#asset-grid .library-pending {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  aspect-ratio:4/5;
+  background:var(--soft);
+  color:var(--muted);
+}
+.library-pending .library-spinner {font-size:1.5rem}
+@keyframes library-spin {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce) {.library-spinner {animation:none}}
+
+.calendar-legend {display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.calendar-state {border-radius:6px;padding:4px 8px;font-size:12px}
+:root .calendar-state--posted {--state-bg:#daf2e4;--state-ink:#185638}
+:root .calendar-state--drafted {--state-bg:#e0eaff;--state-ink:#244685}
+:root .calendar-state--expired {--state-bg:#fae4e1;--state-ink:#852f2b}
+:root[data-theme=dark] .calendar-state--posted {--state-bg:#204536;--state-ink:#a4edc6}
+:root[data-theme=dark] .calendar-state--drafted {--state-bg:#243c63;--state-ink:#c2d8ff}
+:root[data-theme=dark] .calendar-state--expired {--state-bg:#532f34;--state-ink:#ffcbc3}
+:root .calendar-state {background-color:var(--state-bg);color:var(--state-ink)}
+.agenda-row .calendar-state {display:inline-block;margin-inline-start:6px}

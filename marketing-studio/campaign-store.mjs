@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { campaignMediaIndices, campaignPeriods, compatibleChannels, canBundle, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
 
 import { appendAutoPostingWeek, upcomingAutoWeeks } from './auto-posting.mjs';
@@ -454,7 +454,16 @@ export async function createCampaignStore(connectionString) {
 
   async function campaignState(request, response, origin, rowKey, profile, prepareMedia) {
     if (request.method === 'GET') {
-      respond(response, 200, await read(rowKey));
+      const saved = await read(rowKey);
+      const { rows } = await pool.query(`SELECT draft_key
+        FROM socialforge_instagram_publications WHERE workspace = $1 AND published`, [rowKey]);
+      const confirmed = new Set(rows.map(row => row.draft_key));
+      const posted = (saved.campaign?.drafts ?? []).flatMap((draft, index) => {
+        const key = createHash('sha256')
+          .update(draft[8] ?? JSON.stringify([draft, saved.campaign.planDates?.[index]])).digest('hex');
+        return confirmed.has(key) ? [draft[8] ?? index] : [];
+      });
+      respond(response, 200, { ...saved, posted });
       return;
     }
     if (request.method !== 'PUT') {

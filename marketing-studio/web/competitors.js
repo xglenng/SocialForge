@@ -403,8 +403,6 @@ function openAdCreator(item, saved) {
   el('adapt-source').textContent = item.title;
   el('adapt-preview').replaceChildren(referencePreview(item));
   el('adapt-status').textContent = '';
-  el('adapt-result').replaceChildren();
-  el('adapt-result').hidden = true;
   el('adapt-generate').textContent = 'Generate 1 image · ' + (state.cost + 5) + ' credits';
   el('adapt-generate').disabled = false;
   document.querySelectorAll('#references video').forEach(video => video.pause());
@@ -419,47 +417,17 @@ adForm.addEventListener('submit', async event => {
   if (event.submitter?.formMethod === 'dialog') return;
   event.preventDefault();
   if (adapting || !adReference) return;
-  adapting = true;
   const { item, saved } = adReference;
-  const direction = adForm.elements.direction.value.trim();
-  const status = el('adapt-status');
-  const generate = el('adapt-generate');
-  const result = el('adapt-result');
-  generate.disabled = true;
-  result.hidden = true;
-  status.textContent = 'Writing a brief for your brand…';
   try {
-    const { brief, brandName } = await request('POST', saved
-      ? { action: 'adapt', reference: item }
-      : { action: 'adapt-ad', url: item.url });
-    status.textContent = 'Generating your ad image…';
-    const path = '/api/image-generation';
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
-    const query = '?draft=' + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-    const input = {
-      title: 'Brand ad · ' + (brandName || 'Your business').slice(0, 100),
-      copy: '', brief: [brief, direction].filter(Boolean).join('\n').slice(0, 1200),
-      count: 1, adAdaptation: true, requestId: crypto.randomUUID()
-    };
-    let { job } = await request('POST', input, query, path);
-    for (let attempt = 0; job.status === 'running' && attempt < 180; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, 4000));
-      ({ job } = await request('GET', undefined, query, path + '/' + encodeURIComponent(job.id)));
-    }
-    if (!job.outputIds.length) throw new Error(job.error || 'The image is still processing. Check the Media Library for the result.');
-    const image = element('img');
-    image.alt = 'Your generated ad';
-    image.src = '/api/media/' + encodeURIComponent(job.outputIds[0]);
-    result.replaceChildren(image);
-    result.hidden = false;
-    status.textContent = 'Image saved to the Media Library.';
-    if (!adDialog.open) setStatus(status.textContent);
+    sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
+      reference: saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url },
+      direction: adForm.elements.direction.value.trim()
+    }));
+    adapting = true;
+    el('adapt-generate').disabled = true;
+    location.assign('/?library=media');
   } catch (error) {
-    status.textContent = error.message;
-    if (!adDialog.open) setStatus(error.message);
-  } finally {
-    adapting = false;
-    generate.disabled = false;
+    el('adapt-status').textContent = error.message;
   }
 });
 
