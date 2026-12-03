@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=platform-publishing';
+import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=calendar-visibility';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -119,6 +119,8 @@ const business = () => profile?.name ?? defaultBusiness;
 const isImmediate = index => isImmediatePost(campaign, index);
 const plannedIndices = () => campaign.scheduled.filter(index => !isImmediate(index));
 const isScheduled = index => !isImmediate(index) && campaign.scheduled.includes(index);
+const isCalendarHidden = index => campaign.calendarHidden?.includes(index) ?? false;
+const restoreCalendarItems = indices => (campaign.calendarHidden ?? []).filter(index => !indices.includes(index));
 const isApproved = index => campaign.approved?.includes(index) ?? false;
 const statusLabel = index => [isApproved(index) ? 'Approved' : 'Draft',
   ...(isImmediate(index) ? ['Ready to post now'] : isScheduled(index)
@@ -205,8 +207,8 @@ function updateControls() {
   el('open-asset-page').disabled = blocked || storageMode !== 'shared';
   el('adapt-ad').disabled = el('create-post').disabled;
   document.querySelectorAll('[data-idea]').forEach(button => { button.disabled = el('create-post').disabled; });
-  el('schedule').disabled = blocked || assets.every((_, index) => isImmediate(index) || isScheduled(index));
-  for (const id of ['schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'review-add-to-plan', 'approve-media', 'asset-media', 'generate-media', 'create-video-reel', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now', 'set-immediate']) {
+  el('schedule').disabled = blocked || assets.every((_, index) => isCalendarHidden(index) || isImmediate(index) || isScheduled(index));
+  for (const id of ['calendar-visibility', 'schedule-asset', 'approve-asset', 'edit-asset', 'save-draft', 'reschedule-asset', 'review-add-to-plan', 'approve-media', 'asset-media', 'generate-media', 'create-video-reel', 'build-reel', 'remove-attachments', 'toggle-bundle', 'save-date', 'post-now', 'set-immediate']) {
     const button = el(id);
     if (button) button.disabled = blocked;
   }
@@ -279,6 +281,11 @@ function announce(message, tone = '') {
   clearTimeout(toastTimer);
   const toast = el('toast');
   const previewDialog = el('preview');
+  const hiddenFromCalendar = isCalendarHidden(index);
+  const calendarAction = view === 'calendar' || hiddenFromCalendar
+    ? `<button type="button" class="secondary" id="calendar-visibility">${hiddenFromCalendar ? 'Restore to calendar' : 'Remove from calendar'}</button>
+       ${!hiddenFromCalendar && scheduled ? '<small class="date">Removing this post also takes it off the schedule.</small>' : ''}`
+    : '';
   const host = previewDialog.open ? previewDialog : document.body;
   if (toast.parentElement !== host) host.append(toast);
   toast.dataset.tone = tone;
@@ -613,7 +620,7 @@ function renderCalendar() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const weekdays = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const now = Date.now();
-  const entries = items().map(({ asset, index }) => {
+  const entries = items().filter(({ index }) => !isCalendarHidden(index)).map(({ asset, index }) => {
     const when = eventTime(asset, index);
     const pendingState = !isImmediate(index) && when.getTime() < now ? 'expired' : 'drafted';
     const state = publishedPlatforms(index).length ? 'posted' : pendingState;
@@ -716,6 +723,7 @@ function preview(index, finalReview = false) {
         </section>` : ''}
       </div>
       <footer class="draft-actions post-preview-footer">
+        ${calendarAction}
         ${finalReview ? `
           <button class="secondary" type="button" id="review-add-to-plan">${icon('calendar')} Add to schedule</button>
           ${canPublish ? ((instagramPosted || isImmediate(index)) ? immediateAction : '<button class="primary" type="button" id="set-immediate">Publish to Instagram</button>')
@@ -912,6 +920,7 @@ function showReschedule(finalReview = false) {
     const saved = await updateCampaign({
       immediate,
       creatorSchedule,
+      calendarHidden: restoreCalendarItems(group),
       scheduled: [...new Set([...campaign.scheduled, ...group])],
       planDates: { ...campaign.planDates, ...Object.fromEntries(group.map(member => [member, date.toISOString()])) }
     });
@@ -1657,6 +1666,21 @@ document.addEventListener('click', async event => {
     const response = await fetch('/api/session', { method: 'DELETE' }).catch(() => null);
     if (response?.ok) location.href = '/account';
     else announce('Could not sign out. Try again.');
+  } else if (button.id === 'calendar-visibility') {
+    const index = activeAsset;
+    const hidden = isCalendarHidden(index);
+    const creatorSchedule = { ...campaign.creatorSchedule };
+    if (!hidden && assets[index]?.[8]) delete creatorSchedule[assets[index][8]];
+    const changes = hidden ? { calendarHidden: restoreCalendarItems([index]) } : {
+      calendarHidden: [...(campaign.calendarHidden ?? []), index],
+      scheduled: campaign.scheduled.filter(member => member !== index),
+      creatorSchedule
+    };
+    if (await updateCampaign(changes)) {
+      if (el('preview').open && activeAsset === index) el('preview').close();
+      if (!hidden && view === 'calendar') document.querySelector('[data-month="-1"]')?.focus();
+      announce(hidden ? 'Restored to the calendar.' : 'Removed from the calendar. The post is still in the Content Library.', 'success');
+    }
   } else if (button.id === 'schedule-asset') {
     const scheduled = isScheduled(activeAsset);
     const index = activeAsset;
@@ -1664,7 +1688,7 @@ document.addEventListener('click', async event => {
     const next = scheduled ? campaign.scheduled.filter(item => !group.includes(item)) : [...new Set([...campaign.scheduled, ...group])];
     const immediate = { ...campaign.immediate };
     if (!scheduled) for (const member of group) delete immediate[member];
-    if (!await updateCampaign({ scheduled: next, immediate })) return;
+    if (!await updateCampaign({ scheduled: next, immediate, calendarHidden: scheduled ? campaign.calendarHidden : restoreCalendarItems(group) })) return;
     if (el('preview').open && activeAsset === index) {
       preview(index);
       el('schedule-asset').focus();
@@ -1673,7 +1697,7 @@ document.addEventListener('click', async event => {
   } else if (button.id === 'export') {
     exportCalendar();
   } else if (button.id === 'schedule') {
-    const scheduled = assets.flatMap((_, index) => isImmediate(index) ? [] : [index]);
+    const scheduled = assets.flatMap((_, index) => isCalendarHidden(index) || isImmediate(index) ? [] : [index]);
     const count = scheduled.length - plannedIndices().length;
     if (await updateCampaign({ scheduled })) {
       announce(count + ' items added to the campaign plan.');
