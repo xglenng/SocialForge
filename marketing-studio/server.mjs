@@ -1,3 +1,4 @@
+import { createMetaAdConnection } from './meta-ad-connection.mjs';
 import { handleCompetitors } from './competitors.mjs';
 import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
 import { createServer } from 'node:http';
@@ -37,6 +38,13 @@ const instagram = createInstagram(campaignStore, {
 const facebook = createFacebook(campaignStore, {
   appId: META_FACEBOOK_APP_ID, appSecret: META_FACEBOOK_APP_SECRET, configId: META_FACEBOOK_CONFIG_ID,
   publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL
+});
+
+const metaAdConnection = createMetaAdConnection(campaignStore, {
+  appId: process.env.META_AD_LIBRARY_APP_ID || META_FACEBOOK_APP_ID,
+  appSecret: process.env.META_AD_LIBRARY_APP_SECRET || META_FACEBOOK_APP_SECRET,
+  publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL,
+  fallbackToken: process.env.META_AD_LIBRARY_ACCESS_TOKEN
 });
 
 const tiktok = createTikTok(campaignStore, {
@@ -168,8 +176,11 @@ createServer(async (request, response) => {
       response.writeHead(401, { 'Cache-Control': 'no-store' }).end('This workspace is unavailable.');
       return;
     }
+    if (['/api/meta-ad-library', '/api/meta-ad-library/start', '/api/meta-ad-library/callback'].includes(url.pathname)) {
+      return await metaAdConnection.handle(request, response, url, workspace);
+    }
     if (url.pathname === '/api/competitors') {
-      return await handleCompetitors(request, response, url, workspace, profile, campaignStore, OPENAI_API_KEY);
+      return await handleCompetitors(request, response, url, workspace, profile, campaignStore, OPENAI_API_KEY, metaAdConnection.token);
     }
     if (url.pathname === '/api/auto-posting') {
       if (!campaignStore || !profile) return respond(response, 503, { error: 'Auto Posting requires a saved business profile and shared storage.' });

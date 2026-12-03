@@ -86,7 +86,7 @@ function cachedAds(advertiser, apiKey) {
   return pending;
 }
 
-export async function readForeplayAds(workspace, apiKey, watchlist = {}, competitorName = '') {
+export async function readForeplayAds(workspace, apiKey, watchlist = {}, competitorName = '', metaToken) {
   const selected = watchlist.competitors ?? [];
   const legacy = workspace === 'maia' ? maiaAdvertisers.filter(advertiser =>
     !selected.some(item => domainOf(item.website) === domainOf(advertiser.website)) &&
@@ -99,7 +99,7 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}, competi
     const requiresImage = /^(?:tinkera?\.ai)$/.test(domainOf(website));
     const brandId = id ?? verifiedBrands.get(domainOf(website));
     const [meta, provider] = await Promise.all([
-      readMetaAds(website),
+      readMetaAds(website, metaToken),
       apiKey ? cachedAds({ website, id: brandId }, apiKey) : null
     ]);
     const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta

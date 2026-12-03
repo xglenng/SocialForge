@@ -73,13 +73,13 @@ async function write(apiKey, instructions, context, research, thumbnail) {
   return JSON.parse(output.text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
 }
 
-export async function handleCompetitors(request, response, url, workspace, profile, store, apiKey) {
+export async function handleCompetitors(request, response, url, workspace, profile, store, apiKey, getMetaToken = () => undefined) {
   if (!store || !profile) return respond(response, 503, { error: 'Competitor research requires a saved business profile and shared storage.' });
   if (request.method === 'GET' && url.searchParams.get('feed') === 'inspiration') {
-    return respond(response, 200, await readMetaInspiration(profile));
+    return respond(response, 200, await readMetaInspiration(profile, await getMetaToken()));
   }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
-    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, text(url.searchParams.get('competitor'), 80)));
+    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, text(url.searchParams.get('competitor'), 80), await getMetaToken()));
   }
   if (request.method === 'GET') {
     const saved = await store.readCompetitors(workspace);
@@ -150,8 +150,8 @@ export async function handleCompetitors(request, response, url, workspace, profi
     }
   }
   if (input?.action === 'adapt-ad') {
-    const feed = input.source === 'inspiration' ? await readMetaInspiration(profile)
-      : await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data);
+    const feed = input.source === 'inspiration' ? await readMetaInspiration(profile, await getMetaToken())
+      : await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, '', await getMetaToken());
     const ads = feed.ads ?? [...feed.ideas, ...feed.inspiration];
     const ad = ads.find(item => item.url === input.url);
     if (!ad) return respond(response, 404, { error: 'This ad is no longer in the feed. Refresh and choose another ad.' });

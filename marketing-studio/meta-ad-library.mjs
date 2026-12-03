@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 const pageIds = new Map([
   ['tinkera.ai', '878795501974650'],
   ['tinker.ai', '878795501974650'],
@@ -49,7 +51,9 @@ async function fetchAds(token, search, pageId) {
   return { ads: [...ads.values()], status: ads.size ? 'ready' : 'empty' };
 }
 
-function cachedAds(key, token, search, pageId) {
+function cachedAds(query, token, search, pageId) {
+  const key = createHash('sha256').update(token).digest('hex') + ':' + query;
+  for (const [entry, value] of cache) if (value.expires <= Date.now()) cache.delete(entry);
   const entry = cache.get(key);
   if (entry?.expires > Date.now()) return entry.result;
   const result = fetchAds(token, search, pageId).catch(() => ({ ads: [], status: 'error' })).then(value => {
@@ -60,16 +64,20 @@ function cachedAds(key, token, search, pageId) {
   return result;
 }
 
-export function readMetaAds(website) {
+export function readMetaAds(website, token = process.env.META_AD_LIBRARY_ACCESS_TOKEN) {
   const site = new URL(website).hostname.replace(/^www\./, '');
-  const token = process.env.META_AD_LIBRARY_ACCESS_TOKEN;
   const pageId = pageIds.get(site);
   if (!token || !pageId) return null;
   return cachedAds('page:' + pageId, token, { search_page_ids: JSON.stringify([pageId]) }, pageId);
 }
 
-export async function readMetaInspiration(profile) {
-  const token = process.env.META_AD_LIBRARY_ACCESS_TOKEN;
+export async function verifyTinkeraAccess(token) {
+  const pageId = pageIds.get('tinkera.ai');
+  const { ads } = await fetchAds(token, { search_page_ids: JSON.stringify([pageId]) }, pageId);
+  return ads.length;
+}
+
+export async function readMetaInspiration(profile, token = process.env.META_AD_LIBRARY_ACCESS_TOKEN) {
   if (!token) return { ideas: [], inspiration: [] };
   const context = [profile.name, profile.offer, profile.themes, profile.website].join(' ');
   const relevant = /salon|bookings?|tattoo|appointments?|maia|reception/i.test(context) ? topics.booking

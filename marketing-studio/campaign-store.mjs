@@ -119,6 +119,14 @@ export async function createCampaignStore(connectionString) {
         campaign jsonb NOT NULL
       )
     `);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_ad_connection (
+      id boolean PRIMARY KEY CHECK (id), credential bytea NOT NULL,
+      expires_at timestamptz NOT NULL, verified_ads integer NOT NULL
+    )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_ad_state (
+      id boolean PRIMARY KEY CHECK (id), state_hash text NOT NULL,
+      expires_at timestamptz NOT NULL, claimed boolean NOT NULL DEFAULT false
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_competitor_research (
       workspace text PRIMARY KEY, version integer NOT NULL, data jsonb NOT NULL
     )`);
@@ -993,6 +1001,30 @@ export async function createCampaignStore(connectionString) {
     async clearRejectedFacebookPublication(workspace, draftKey) {
       await pool.query(`DELETE FROM socialforge_facebook_publications
         WHERE workspace = $1 AND draft_key = $2 AND post_id IS NULL`, [workspace, draftKey]);
+    },
+    async readMetaAdConnection() {
+      const { rows: [record] } = await pool.query('SELECT credential, expires_at, verified_ads FROM socialforge_meta_ad_connection WHERE id');
+      return record;
+    },
+    async startMetaAdState(hash) {
+      await pool.query(`INSERT INTO socialforge_meta_ad_state (id, state_hash, expires_at)
+        VALUES (true, $1, now() + interval '10 minutes') ON CONFLICT (id) DO UPDATE
+        SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false`, [hash]);
+    },
+    async claimMetaAdState(hash) {
+      const result = await pool.query(`UPDATE socialforge_meta_ad_state SET claimed = true
+        WHERE id AND state_hash = $1 AND expires_at > now() AND NOT claimed`, [hash]);
+      return result.rowCount === 1;
+    },
+    async saveMetaAdConnection(hash, credential, expiresAt, verifiedAds) {
+      const result = await pool.query(`WITH pending AS (
+        DELETE FROM socialforge_meta_ad_state WHERE id AND state_hash = $1 AND claimed AND expires_at > now() RETURNING id
+      )
+      INSERT INTO socialforge_meta_ad_connection (id, credential, expires_at, verified_ads)
+        SELECT id, $2, $3, $4 FROM pending ON CONFLICT (id) DO UPDATE SET
+        credential = EXCLUDED.credential, expires_at = EXCLUDED.expires_at, verified_ads = EXCLUDED.verified_ads`,
+      [hash, credential, expiresAt, verifiedAds]);
+      return result.rowCount === 1;
     },
     async readCompetitors(workspace) {
       const { rows: [result] } = await pool.query('SELECT version, data FROM socialforge_competitor_research WHERE workspace = $1', [workspace]);
