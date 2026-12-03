@@ -28,6 +28,7 @@ async function fetchAds(token, search) {
     if (!/^\d{1,30}$/.test(ad.id) || (search.search_page_ids && String(ad.page_id) !== tinkeraPageId)) continue;
     const copy = [ad.ad_creative_link_titles, ad.ad_creative_bodies, ad.ad_creative_link_descriptions]
       .flatMap(values => Array.isArray(values) ? values.filter(value => typeof value === 'string' && value.trim()) : []);
+    if (copy.some(value => /(?:account or page we later disabled|not following our advertising standards|this ad was removed|this ad is no longer available)/i.test(value))) continue;
     ads.set(ad.id, {
       url: 'https://www.facebook.com/ads/library/?id=' + ad.id,
       source: 'Meta Ad Library',
@@ -72,7 +73,7 @@ export async function readMetaInspiration(profile) {
   const results = new Map(await Promise.all(queries.map(async term =>
     [term, (await cachedAds(term, token, { search_terms: term })).ads])));
   function shelf(terms) {
-    const ads = new Map(terms.flatMap(term => results.get(term)).filter(ad => ad.reach).map(ad => [ad.url, ad]));
+    const ads = new Map(terms.flatMap(term => results.get(term)).filter(ad => ad.reach && ad.thumbnailUrl).map(ad => [ad.url, ad]));
     const advertisers = new Set();
     return [...ads.values()].sort((a, b) => b.reach - a.reach || Date.parse(b.date) - Date.parse(a.date))
       .filter(ad => {

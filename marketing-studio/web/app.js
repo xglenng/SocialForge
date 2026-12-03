@@ -381,7 +381,8 @@ async function loadMetaInspiration() {
       shelf.className = 'dashboard-topic';
       shelf.innerHTML = '<h3 id="' + heading + '">Recent high-reach Meta ads</h3>' +
         '<div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + heading + '">' +
-        ads.map(ad => '<article class="idea-card"><div class="idea-copy"><h3>' + safe(ad.title) +
+        ads.map(ad => '<article class="idea-card"><div class="idea-visual"><img src="' +
+          safe(ad.thumbnailUrl) + '" alt="" loading="lazy"></div><div class="idea-copy"><h3>' + safe(ad.title) +
           '</h3><p>' + safe(ad.advertiser) + ' · ' + new Intl.NumberFormat().format(ad.reach) +
           ' EU reach</p><p>' + safe(ad.notes) + '</p><a class="secondary" href="' + safe(ad.url) +
           '" target="_blank" rel="noopener noreferrer">View creative on Meta</a> ' +
@@ -3156,13 +3157,13 @@ async function generateSimilarImage(pending) {
   });
   try {
     if (!pending.input) {
-      const { brief, brandName } = await post('/api/competitors', pending.reference);
+      const { brief, brandName, referenceId } = await post('/api/competitors', pending.reference);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
       const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
       pending = { key, input: {
         title: 'Brand ad · ' + (brandName || business()).slice(0, 100),
         copy: '', brief: [brief, pending.direction].filter(Boolean).join('\n').slice(0, 1200),
-        count: 1, adAdaptation: true, requestId: crypto.randomUUID()
+        count: 1, adAdaptation: true, referenceId, requestId: crypto.randomUUID()
       } };
       sessionStorage.setItem(similarImageKey, JSON.stringify(pending));
     }
