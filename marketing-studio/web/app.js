@@ -3277,6 +3277,7 @@ const creationPresetOptions = {
   ]
 };
 const creationPage = el('creation-page');
+const creationStoryDestination = 'instagram-story';
 const creationSocials = el('creation-socials');
 const creationPrompt = el('creation-prompt');
 const creationReview = el('creation-review');
@@ -3351,21 +3352,23 @@ async function chooseCreationSocials(refresh = false) {
     session.connectionProvider = null;
   }
   options.replaceChildren();
-  for (const { provider, connection:account, configured, ready } of accounts) {
+  const destinations = accounts.flatMap(account => account.provider === 'instagram'
+    ? [account, { ...account, story: true }] : [account]);
+  for (const { provider, connection:account, configured, ready, story } of destinations) {
     const row = document.createElement('div');
     row.className = 'create-channel-row';
     const label = document.createElement('label');
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.name = 'destination';
-    check.value = provider;
-    check.checked = selected.includes(provider);
+    check.value = story ? creationStoryDestination : provider;
+    check.checked = selected.includes(check.value);
     const platform = document.createElement('span');
     platform.className = 'connection-icon ' + provider;
     platform.setAttribute('aria-hidden', 'true');
-    platform.innerHTML = icon(provider);
+    platform.innerHTML = icon(story ? 'story' : provider);
     const name = document.createElement('strong');
-    name.textContent = channels[provider][0];
+    name.textContent = story ? labels.story : channels[provider][0];
     const identity = document.createElement('small');
     identity.className = 'creation-account';
     const handle = account?.username ? '@' + account.username.replace(/^@/, '') : account?.name;
@@ -3373,9 +3376,13 @@ async function chooseCreationSocials(refresh = false) {
       const avatar = document.createElement('span');
       avatar.className = 'connection-avatar';
       avatar.setAttribute('aria-hidden', 'true');
-      if (workspace === 'maia' && ['@get.maia', 'maia front desk'].includes(handle.toLowerCase())) {
+      const accountName = handle.trim().toLowerCase();
+      const avatarPath = ['@get.maia', 'maia front desk'].includes(accountName) ? '/maia-account-avatar.png'
+        : accountName === '@get.socialforge' || (provider === 'facebook' && accountName === 'socialforge' && business().toLowerCase() === 'socialforge')
+          ? '/socialforge-icon.svg' : '';
+      if (avatarPath) {
         const image = document.createElement('img');
-        image.src = '/maia-account-avatar.png';
+        image.src = avatarPath;
         image.alt = '';
         avatar.append(image);
       } else {
@@ -3393,7 +3400,7 @@ async function chooseCreationSocials(refresh = false) {
     text.append(name, identity);
     label.append(platform, text, check);
     row.append(label);
-    if (!ready) {
+    if (!ready && !story) {
       const action = document.createElement(configured ? 'button' : 'a');
       action.className = 'secondary create-channel-connect';
       action.textContent = configured ? (account ? 'Reconnect' : 'Connect') : 'Manage';
@@ -3765,7 +3772,7 @@ function updateCreationTiming() {
   if (creation?.step !== 3) return;
   el('creation-preview-post').disabled = creation.working;
   el('creation-review-destinations').textContent = 'Selected socials: ' +
-    creation.destinations.map(destination => channels[destination][0]).join(', ');
+    creation.destinations.map(destination => destination === creationStoryDestination ? labels.story : channels[destination][0]).join(', ');
 }
 
 el('creation-suggest').addEventListener('click', async () => {
@@ -3778,7 +3785,9 @@ el('creation-suggest').addEventListener('click', async () => {
     const result = await mediaRequest('/api/post-draft', {
       method:'POST', headers:{ 'Content-Type':'application/json' },
       body: JSON.stringify({
-        format: session.type === 'video' ? 'reel' : 'graphic', channels:session.destinations,
+        format: session.destinations.every(destination => destination === creationStoryDestination)
+          ? 'story' : session.type === 'video' ? 'reel' : 'graphic',
+        channels:[...new Set(session.destinations.map(destination => destination === creationStoryDestination ? 'instagram' : destination))],
         brief:session.brief ?? '', existing:{ title:fields.title.value, copy:fields.caption.value, details:'' }
       })
     });
@@ -3800,27 +3809,39 @@ creationReview.addEventListener('submit', async event => {
   const { title, caption, asset } = Object.fromEntries(new FormData(creationReview));
   const openPreview = event.submitter?.value === 'preview';
   const drafts = originalDrafts();
-  if (drafts.length >= maxCampaignDrafts) {
+  const channels = session.destinations.filter(destination => destination !== creationStoryDestination);
+  const includeStory = session.destinations.includes(creationStoryDestination);
+  const companionStory = includeStory && channels.includes('instagram');
+  const index = drafts.length;
+  const additions = [];
+  const destinations = { ...campaign.destinations };
+  const media = { ...campaign.media };
+  const draftBriefs = { ...campaign.draftBriefs };
+  const instagramStories = { ...campaign.instagramStories };
+  const source = campaign.source ?? (profile ? { kind:'business', source:profile.website, links:{ website:profile.ctaUrl } }
+    : { source:'https://www.embellishedstudios.com/', links:studioLinks, checkedAt:null });
+  function addDraft(draftChannels, format, draftTitle) {
+    const id = crypto.randomUUID();
+    const position = index + additions.length;
+    additions.push([1, draftChannels[0], draftTitle, caption.trim(), '', profile ? 'website' : 'tattoo', format, 'manual', id]);
+    destinations[position] = draftChannels;
+    media[position] = { format:session.type === 'video' ? 'reel' : 'photo', ids:[asset], approved:true };
+    draftBriefs[position] = session.brief ?? '';
+    return id;
+  }
+  if (channels.length) addDraft(channels, session.type === 'video' ? 'reel' : 'graphic', title.trim());
+  if (includeStory) {
+    const storyId = addDraft(['instagram'], 'story', channels.length ? ('Story: ' + title.trim()).slice(0, 150) : title.trim());
+    if (companionStory) instagramStories[index] = storyId;
+  }
+  if (index + additions.length > maxCampaignDrafts) {
     creationStatus.textContent = 'Your campaign is full. The asset is still in the Media Library.';
     return;
   }
-  if (!title.trim() || !caption.trim() || !session.assets.some(item => item.id === asset)) {
-    creationStatus.textContent = 'Choose an asset and add a title and caption.';
-    return;
-  }
-  const index = drafts.length;
-  const id = crypto.randomUUID();
-  const format = session.type === 'video' ? 'reel' : 'graphic';
-  const source = campaign.source ?? (profile ? { kind:'business', source:profile.website, links:{ website:profile.ctaUrl } }
-    : { source:'https://www.embellishedstudios.com/', links:studioLinks, checkedAt:null });
-  const row = [1, session.destinations[0], title.trim(), caption.trim(), '', profile ? 'website' : 'tattoo', format, 'manual', id];
   setCreationWorking(true);
   try {
     const saved = await updateCampaign({
-      source, drafts:[...drafts, row],
-      destinations:{ ...campaign.destinations, [index]:session.destinations },
-      media:{ ...campaign.media, [index]:{ format:format === 'reel' ? 'reel' : 'photo', ids:[asset], approved:true } },
-      draftBriefs:{ ...campaign.draftBriefs, [index]:session.brief ?? '' }
+      source, drafts:[...drafts, ...additions], destinations, media, draftBriefs, instagramStories
     });
     if (!saved) {
       creationStatus.textContent = 'Could not save the post. Your media is still in the library. Try again.';
