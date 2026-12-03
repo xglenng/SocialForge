@@ -232,10 +232,8 @@ async function removeCompetitor(item) {
 function render() {
   const { competitors, references } = state.data;
   el('discover').disabled = busy || discovering || !state.ai;
-  el('discover').textContent = discovering ? 'Searching…' : 'Search competitors';
-  el('dialog-discover').disabled = el('discover').disabled;
-  el('dialog-discover').textContent = el('discover').textContent;
-  el('competitor-search-button').disabled = searchInput.value.trim().length < 2;
+  el('discover').textContent = discovering ? 'Searching…' : 'Find current competitors';
+  updateSearchButton();
   el('watchlist-count').textContent = competitors.length + ' of 5';
   addReference.querySelector('button').disabled = busy || references.length >= 30;
   const renderOptions = (select, first, names) => {
@@ -441,15 +439,23 @@ function renderDialogWatchlist() {
   el('dialog-watchlist').replaceChildren(...rows);
 }
 
+function updateSearchButton() {
+  const query = searchInput.value.trim();
+  const submit = el('competitor-search-button');
+  submit.disabled = !state || busy || discovering ||
+    (query.length < 2 && (Boolean(query) || !state.ai));
+  submit.textContent = discovering ? 'Searching…' : 'Find current competitors';
+}
+
 function autocomplete() {
   if (!state) return;
   renderDialogWatchlist();
   const query = searchInput.value.trim();
-  el('competitor-search-button').disabled = query.length < 2;
+  updateSearchButton();
   suggestions = searchDirectory(query);
   const { competitors } = state.data;
   renderSuggestions(competitors);
-  setStatus(!suggestions.length && searchInput.value.trim().length >= 2 ? 'No directory matches. Try the business’s website domain.' : '');
+  setStatus('');
 }
 
 searchInput.addEventListener('input', autocomplete);
@@ -458,37 +464,53 @@ searchDialog.addEventListener('close', () => {
     el('watchlist').lastElementChild?.focus();
   }
 });
-el('dialog-discover').addEventListener('click', () => el('discover').click());
-el('discover').addEventListener('click', async () => {
-  if (!state?.ai || discovering || busy) return;
-  discovering = true;
-  openSearch(false);
-  const progress = el('competitor-discovery-progress');
-  progress.hidden = false;
-  searchInput.value = '';
+async function findCompetitors() {
+  if (!state || discovering || busy) return;
+  const query = searchInput.value.trim();
+  if (query && query.length < 2) return;
   autocomplete();
-  render();
-  try {
-    const result = await request('POST', { action: 'discover' });
-    if (!searchInput.value.trim()) {
-      suggestions = result.suggestions;
-      setStatus(suggestions.length ? '' : 'No similar businesses found. Try searching by business name or website.');
+  if (!suggestions.length) {
+    if (!state.ai) {
+      setStatus('No directory matches. Try the business’s website domain.');
+      return;
     }
-  } catch (error) {
-    setStatus(error.message);
-  } finally {
-    discovering = false;
-    progress.hidden = true;
+    discovering = true;
+    const progress = el('competitor-discovery-progress');
+    progress.hidden = false;
     render();
+    const isCurrentSearch = () => searchDialog.open && searchInput.value.trim() === query;
+    try {
+      const result = await request('POST', { action: 'discover', query });
+      if (!isCurrentSearch()) return;
+      suggestions = result.suggestions;
+      setStatus(suggestions.length ? '' : query
+        ? 'No businesses found for this search. Try the business’s website domain.'
+        : 'No competitors found. Try entering a business name or website.');
+    } catch (error) {
+      if (isCurrentSearch()) setStatus(error.message);
+      return;
+    } finally {
+      discovering = false;
+      progress.hidden = true;
+      render();
+    }
   }
+  if (suggestions.length && searchDialog.open) {
+    searchInput.blur();
+    el('suggestions-heading').scrollIntoView({ block: 'nearest' });
+    el('suggestions-heading').focus({ preventScroll: true });
+  }
+}
+
+el('discover').addEventListener('click', () => {
+  if (!state?.ai || discovering || busy) return;
+  searchInput.value = '';
+  openSearch(false);
+  void findCompetitors();
 });
 el('search-competitors').addEventListener('submit', event => {
   event.preventDefault();
-  autocomplete();
-  if (!suggestions.length) return;
-  searchInput.blur();
-  el('suggestions-heading').scrollIntoView({ block: 'nearest' });
-  el('suggestions-heading').focus({ preventScroll: true });
+  void findCompetitors();
 });
 function bind(form, key) {
   form.addEventListener('submit', event => {
