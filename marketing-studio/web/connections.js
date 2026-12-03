@@ -13,7 +13,7 @@ const notices = {
 };
 let current;
 const workspace = request('/api/session').then(session => {
-  if (session.canInvite) void setupMetaAdLibrary();
+  if (session.canManageMetaAdLibrary) void setupMetaAdLibrary();
   if (session.profile?.name) el('workspace-name').textContent = 'Manage the social accounts linked to ' + session.profile.name + '.';
   return session.profile;
 });

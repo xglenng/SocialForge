@@ -1,5 +1,4 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
-import { ownerWorkspace } from './accounts.mjs';
 import { respond } from './campaign-store.mjs';
 import { verifyTinkeraAccess } from './meta-ad-library.mjs';
 
@@ -18,7 +17,7 @@ async function graphRequest(path, params, authorization) {
   return response.json();
 }
 
-export function createMetaAdConnection(store, { appId, appSecret, publicUrl, fallbackToken }) {
+export function createMetaAdConnection(store, { appId, appSecret, publicUrl, fallbackToken, canManage }) {
   let callback;
   try {
     const origin = new URL(publicUrl);
@@ -46,7 +45,7 @@ export function createMetaAdConnection(store, { appId, appSecret, publicUrl, fal
   }
 
   async function handle(request, response, url, workspace) {
-    if (workspace !== ownerWorkspace) return respond(response, workspace ? 403 : 401, { error: 'Sign in as the SocialForge owner to manage Ad Library access.' });
+    if (!await canManage(request, workspace)) return respond(response, workspace ? 403 : 401, { error: 'Sign in with a SocialForge Ad Library admin account.' });
     const ready = configured && url.origin === callback.origin;
     if (url.pathname === route && request.method === 'GET') {
       const record = await store?.readMetaAdConnection();

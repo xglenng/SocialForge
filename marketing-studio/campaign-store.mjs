@@ -1278,6 +1278,10 @@ export async function createCampaignStore(connectionString) {
         return result;
       });
     },
+    async businessEmailMatches(workspace, email) {
+      const result = await pool.query('SELECT 1 FROM socialforge_business_accounts WHERE workspace = $1 AND email = $2', [workspace, email]);
+      return result.rowCount === 1;
+    },
     async readBusinessLogin(email) {
       const result = await pool.query("SELECT workspace, salt, password_hash FROM socialforge_business_accounts WHERE email = $1 UNION ALL SELECT 'maia', salt, password_hash FROM socialforge_maia_logins WHERE email = $1", [email]);
       return result.rows[0];

@@ -28,7 +28,7 @@ const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : n
 
 const signupBilling = createSignupBilling(campaignStore, process.env);
 campaignStore?.setCreditPlanResolver(signupBilling.creditPlan);
-const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, billingEnabled: signupBilling.enabled, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
+const accounts = createAccounts(campaignStore, SOCIALFORGE_USERNAME, SOCIALFORGE_PASSWORD, localSetup, { key: RESEND_API_KEY, from: RESEND_FROM_EMAIL, metaAdAdminEmail: process.env.META_AD_LIBRARY_ADMIN_EMAIL, billingEnabled: signupBilling.enabled, publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL });
 
 const instagram = createInstagram(campaignStore, {
   appId: INSTAGRAM_APP_ID, appSecret: INSTAGRAM_APP_SECRET, callbackUrl: INSTAGRAM_REDIRECT_URL,
@@ -44,7 +44,8 @@ const metaAdConnection = createMetaAdConnection(campaignStore, {
   appId: process.env.META_AD_LIBRARY_APP_ID || META_FACEBOOK_APP_ID,
   appSecret: process.env.META_AD_LIBRARY_APP_SECRET || META_FACEBOOK_APP_SECRET,
   publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL,
-  fallbackToken: process.env.META_AD_LIBRARY_ACCESS_TOKEN
+  fallbackToken: process.env.META_AD_LIBRARY_ACCESS_TOKEN,
+  canManage: accounts.canManageMetaAdLibrary
 });
 
 const tiktok = createTikTok(campaignStore, {
