@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Competitors · SocialForge</title>
   <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
-  <link rel="stylesheet" href="/styles.css?v=library-progress">
+  <link rel="stylesheet" href="/styles.css?v=discovery-loading">
   <script src="/theme.js"></script>
-  <script type="module" src="/competitors.js?v=library-progress"></script>
+  <script type="module" src="/competitors.js?v=discovery-loading"></script>
 </head>
 <body class="account-page">
 <main class="competitor-page">
@@ -29,16 +29,17 @@
       <form method="dialog"><button class="research-action" aria-label="Close search">×</button></form>
     </div>
     <form id="search-competitors" class="research-search" role="search">
-      <input type="search" id="competitor-query" aria-label="Search by business name or domain" placeholder="Search by business name or domain…" maxlength="100" required>
+      <input type="search" id="competitor-query" aria-label="Search by business name or domain" placeholder="Business name or website" maxlength="100" required>
       <button class="research-action" id="competitor-search-button" type="submit" aria-label="Search" disabled>↵</button>
     </form>
+    <button type="button" id="dialog-discover" class="research-action" disabled>Find similar businesses</button>
+    <p id="competitor-discovery-progress" class="research-discovery-progress account-status" role="status" hidden><span class="library-spinner" aria-hidden="true"></span>Looking for similar businesses…</p>
     <p id="competitor-search-status" class="account-status" role="status"></p>
     <div id="dialog-watchlist" class="research-results"></div>
   <section id="suggestions-section" hidden aria-labelledby="suggestions-heading">
     <h2 id="suggestions-heading">Search results</h2>
     <div id="suggestions" class="research-results"></div>
   </section>
-    <button type="button" id="dialog-discover" class="research-action" disabled>Find similar businesses</button>
   </dialog>
   <section id="competitor-details" class="competitor-card" tabindex="-1" hidden></section>
   <section aria-labelledby="references-heading">

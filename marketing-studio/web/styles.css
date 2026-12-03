@@ -1110,3 +1110,17 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .calendar-media-key li {display:flex;align-items:center;gap:3px}
 .day button .calendar-media-icon svg,.calendar-media-key svg {width:13px;height:13px}
 @media(max-width:700px) {.calendar-media-key {display:none}}
+
+#competitor-search-dialog .research-dialog-head form {margin:0;flex:none}
+#competitor-search-dialog .research-search {display:flex;flex-flow:row nowrap;gap:0}
+#competitor-query {flex:1 1 auto;width:100%;height:46px;font-size:16px}
+#competitor-search-dialog .research-search .research-action {bottom:4px}
+#dialog-discover {min-height:44px;margin-bottom:8px}
+.research-discovery-progress {display:flex;align-items:center;gap:9px;margin:0 0 12px}
+#suggestions-section:not([hidden]),#dialog-watchlist:not(:empty) {margin-top:12px}
+@media(max-width:700px) {
+  #competitor-search-dialog {max-height:calc(100dvh - 28px);padding:16px}
+  #competitor-search-heading {font-size:1.25rem}
+  #competitor-search-dialog .research-dialog-head button {min-width:44px;min-height:44px}
+  #competitor-search-dialog .research-result {padding:10px;gap:8px}
+}

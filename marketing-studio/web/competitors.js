@@ -8,11 +8,11 @@ function setStatus(message) {
   el(searchDialog.open ? 'competitor-search-status' : 'research-status').textContent = message;
 }
 
-function openSearch() {
+function openSearch(focusInput = true) {
   if (searchDialog.open) return;
   el('competitor-search-status').textContent = '';
   searchDialog.showModal();
-  searchInput.focus();
+  if (focusInput !== false) searchInput.focus();
 }
 const addReference = el('add-reference');
 let selectedName = '';
@@ -228,7 +228,7 @@ function render() {
       wrapper.append(tile(item.name, brandIcon(item.website), selectedName === item.name, () => select(item.name)), remove);
       return wrapper;
     }),
-    tile('Add', brandIcon(null, '+'), null, openSearch)
+    tile('Add', brandIcon(null, '+'), null, () => openSearch())
   );
   renderDialogWatchlist();
   const selected = competitors.find(item => item.name === selectedName);
@@ -361,19 +361,23 @@ el('dialog-discover').addEventListener('click', () => el('discover').click());
 el('discover').addEventListener('click', async () => {
   if (!state?.ai || discovering || busy) return;
   discovering = true;
-  openSearch();
+  openSearch(false);
+  const progress = el('competitor-discovery-progress');
+  progress.hidden = false;
   searchInput.value = '';
   autocomplete();
   render();
-  setStatus('Looking for websites that match your brand…');
   try {
     const result = await request('POST', { action: 'discover' });
-    if (!searchInput.value.trim()) suggestions = result.suggestions;
-    setStatus(result.suggestions.length ? '' : 'No similar websites found.');
+    if (!searchInput.value.trim()) {
+      suggestions = result.suggestions;
+      setStatus(suggestions.length ? '' : 'No similar businesses found. Try searching by business name or website.');
+    }
   } catch (error) {
     setStatus(error.message);
   } finally {
     discovering = false;
+    progress.hidden = true;
     render();
   }
 });
