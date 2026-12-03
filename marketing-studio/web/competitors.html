@@ -12,18 +12,19 @@
 <main class="competitor-page">
   <a href="/">← Back to workspace</a>
   <header class="competitor-header">
-    <div><h1>Competitors</h1><p class="date">Find businesses in your market and save posts or ads to guide your next creative brief.</p></div>
-    <button type="button" id="discover" class="primary" disabled>Find competitors with AI</button>
+    <div><h1>Competitors</h1><p class="date">Find businesses in your market and save creative examples.</p></div>
   </header>
-  <p id="research-status" class="account-status" role="status"></p>
-  <section id="suggestions-section" hidden aria-labelledby="suggestions-heading">
-    <h2 id="suggestions-heading">Suggested competitors</h2>
-    <div id="suggestions" class="competitor-grid"></div>
-  </section>
-  <section aria-labelledby="watchlist-heading">
-    <h2 id="watchlist-heading">Watchlist <span id="watchlist-count" class="date"></span></h2>
-    <div id="watchlist" class="competitor-grid"></div>
-    <details class="competitor-card"><summary>Add a competitor</summary>
+  <section class="research-toolbar" aria-labelledby="watchlist-heading">
+    <div class="research-toolbar-head">
+      <h2 id="watchlist-heading">Watchlist <span id="watchlist-count" class="date"></span></h2>
+      <button type="button" id="discover" class="secondary" disabled>Auto-find with AI</button>
+    </div>
+    <div id="watchlist" class="research-watchlist"></div>
+    <form id="search-competitors" class="research-search" role="search">
+      <input type="search" id="competitor-query" aria-label="Search by business name or domain" placeholder="Search by business name or domain…" maxlength="100" required>
+      <button class="primary" id="competitor-search-button" type="submit" disabled>Search</button>
+    </form>
+    <details id="add-competitor-panel" class="competitor-card"><summary>Add a competitor manually</summary>
       <form id="add-competitor" class="form-stack">
         <label>Business name<input name="name" required maxlength="80"></label>
         <label>Website<input name="website" type="url" placeholder="https://" required maxlength="700"></label>
@@ -31,6 +32,12 @@
       </form>
     </details>
   </section>
+  <p id="research-status" class="account-status" role="status"></p>
+  <section id="suggestions-section" hidden aria-labelledby="suggestions-heading">
+    <h2 id="suggestions-heading">Search results</h2>
+    <div id="suggestions" class="research-results"></div>
+  </section>
+  <section id="competitor-details" class="competitor-card" hidden></section>
   <section aria-labelledby="references-heading">
     <h2 id="references-heading">Saved posts and ads</h2>
     <p class="date">Find examples in <a href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener noreferrer">Meta Ad Library</a> or <a href="https://ads.tiktok.com/business/creativecenter/" target="_blank" rel="noopener noreferrer">TikTok Creative Center</a>, then save links here.</p>

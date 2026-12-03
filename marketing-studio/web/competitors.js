@@ -57,7 +57,9 @@ async function run(action) {
 function render() {
   const { competitors, references } = state.data;
   el('discover').disabled = busy || !state.ai;
-  el('discover').textContent = 'Find competitors with AI · ' + state.cost + ' credits';
+  el('discover').textContent = 'Auto-find with AI · ' + state.cost + ' credits';
+  el('competitor-search-button').disabled = busy || !state.ai;
+  el('competitor-search-button').textContent = 'Search · ' + state.cost + ' credits';
   el('watchlist-count').textContent = competitors.length + ' of 5';
   addCompetitor.querySelector('button').disabled = busy || competitors.length >= 5;
   addReference.querySelector('button').disabled = busy || references.length >= 30;
@@ -70,22 +72,40 @@ function render() {
   renderOptions(addReference.elements.competitor, 'Unassigned', names);
   renderOptions(filter, 'All competitors', [...new Set([...names, ...references.map(item => item.competitor).filter(Boolean)])]);
 
-  el('watchlist').replaceChildren(...competitors.map(item => {
-    const card = element('article', '', 'competitor-card');
+  function tile(label, mark, selected, action) {
+    const item = element('button', '', 'research-tile');
+    item.type = 'button';
+    item.setAttribute('aria-pressed', String(selected));
+    item.append(element('span', mark, 'research-avatar'), element('span', label));
+    item.addEventListener('click', action);
+    return item;
+  }
+  const select = name => { filter.value = name; render(); };
+  el('watchlist').replaceChildren(
+    tile('All', '▦', !filter.value, () => select('')),
+    ...competitors.map(item => tile(item.name, item.name.slice(0, 2).toUpperCase(),
+      filter.value === item.name, () => select(item.name))),
+    tile('Add', '+', false, () => { el('add-competitor-panel').open = true; addCompetitor.elements.name.focus(); })
+  );
+  const selected = competitors.find(item => item.name === filter.value);
+  const details = el('competitor-details');
+  details.hidden = !selected;
+  details.replaceChildren();
+  if (selected) {
     const adLibrary = new URL('https://www.facebook.com/ads/library/');
-    adLibrary.search = new URLSearchParams({ active_status: 'active', ad_type: 'all', country: 'ALL', q: item.name });
-    card.append(element('h3', item.name), element('p', item.reason, 'date'),
-      link('Website', item.website), link('Search Meta ads', adLibrary.href),
-      button('Remove ' + item.name, () => save({ competitors: competitors.filter(other => other !== item), references }), busy));
-    return card;
-  }));
-  if (!competitors.length) el('watchlist').append(element('p', 'Add a business or find competitors with AI.', 'date'));
+    adLibrary.search = new URLSearchParams({ active_status: 'active', ad_type: 'all', country: 'ALL', q: selected.name });
+    details.append(element('h3', selected.name), element('p', selected.reason, 'date'),
+      link('Website', selected.website), link('Search Meta ads', adLibrary.href),
+      button('Remove ' + selected.name, () => save({ competitors: competitors.filter(item => item !== selected), references }), busy));
+  }
 
   el('suggestions-section').hidden = !suggestions.length;
   el('suggestions').replaceChildren(...suggestions.map(item => {
-    const card = element('article', '', 'competitor-card');
+    const card = element('article', '', 'research-result');
     const saved = names.some(name => name.toLowerCase() === item.name.toLowerCase());
-    card.append(element('h3', item.name), element('p', item.reason, 'date'), link('Verify website', item.website),
+    const summary = element('div', '', 'research-result-copy');
+    summary.append(element('h3', item.name), element('p', item.reason, 'date'), link(new URL(item.website).hostname, item.website));
+    card.append(element('span', item.name.slice(0, 2).toUpperCase(), 'research-avatar'), summary,
       button(saved ? 'Saved' : 'Add to watchlist', () => save({ competitors: [...competitors, item], references }),
         busy || saved || competitors.length >= 5));
     return card;
@@ -115,6 +135,16 @@ el('discover').addEventListener('click', () => void run(async () => {
   ({ suggestions } = await request('POST', { action: 'discover' }));
   status.textContent = 'Review the suggestions before adding them.';
 }));
+el('search-competitors').addEventListener('submit', event => {
+  event.preventDefault();
+  const query = el('competitor-query').value.trim();
+  if (!query) return;
+  void run(async () => {
+    status.textContent = 'Searching for ' + query + '…';
+    ({ suggestions } = await request('POST', { action: 'search', query }));
+    status.textContent = 'Review the matches before adding them.';
+  });
+});
 function bind(form, key) {
   form.addEventListener('submit', event => {
     event.preventDefault();
