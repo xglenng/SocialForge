@@ -50,7 +50,10 @@ function brandIcon(website, symbol = '◇') {
     image.src = new URL('/apple-touch-icon.png', url.origin).href;
   }, { once: true });
   badge.append(image);
-  image.src = new URL('/favicon.ico', url.origin).href;
+  const officialIcon = url.hostname.replace(/^www\./, '') === 'glossgenius.com'
+    ? 'https://cdn.prod.website-files.com/6292053974c40677f3ec8971/6931ecc523961c04e423951f_Webclip.jpg'
+    : '';
+  image.src = officialIcon || new URL('/favicon.ico', url.origin).href;
   return badge;
 }
 
