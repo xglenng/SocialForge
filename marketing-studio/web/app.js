@@ -281,11 +281,6 @@ function announce(message, tone = '') {
   clearTimeout(toastTimer);
   const toast = el('toast');
   const previewDialog = el('preview');
-  const hiddenFromCalendar = isCalendarHidden(index);
-  const calendarAction = view === 'calendar' || hiddenFromCalendar
-    ? `<button type="button" class="secondary" id="calendar-visibility">${hiddenFromCalendar ? 'Restore to calendar' : 'Remove from calendar'}</button>
-       ${!hiddenFromCalendar && scheduled ? '<small class="date">Removing this post also takes it off the schedule.</small>' : ''}`
-    : '';
   const host = previewDialog.open ? previewDialog : document.body;
   if (toast.parentElement !== host) host.append(toast);
   toast.dataset.tone = tone;
@@ -658,6 +653,11 @@ function preview(index, finalReview = false) {
   finalReview ||= imageReview;
   const scheduled = isScheduled(index);
   const previewDialog = el('preview');
+  const hiddenFromCalendar = isCalendarHidden(index);
+  const calendarAction = view === 'calendar' || hiddenFromCalendar
+    ? `<button type="button" class="secondary" id="calendar-visibility">${hiddenFromCalendar ? 'Restore to calendar' : 'Remove from calendar'}</button>
+       ${!hiddenFromCalendar && scheduled ? '<small class="date">Removing this post also takes it off the schedule.</small>' : ''}`
+    : '';
   const hasStory = Boolean(campaign.instagramStories?.[index]);
   const campaignDraft = Boolean(campaign.drafts?.[index]) && assets[index][7] !== 'manual';
   const storyParent = instagramStoryParent(campaign, index);
