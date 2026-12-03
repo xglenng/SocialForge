@@ -774,7 +774,8 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   border-radius:8px;
   background:var(--soft);
 }
-.research-preview > a {position:absolute;inset:0;display:grid;place-items:center}
+.research-preview > img {position:absolute;inset:0}
+.research-preview-fallback {padding:12px;color:var(--muted);text-align:center}
 .research-preview :is(img,video) {width:100%;height:100%;object-fit:contain}
 .research-preview video {position:absolute;inset:0;pointer-events:none;background:var(--soft)}
 .research-preview .research-play {

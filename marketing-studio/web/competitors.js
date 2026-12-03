@@ -126,18 +126,18 @@ function referencePreview(item) {
   const videoUrl = item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : '');
   const thumbnailUrl = item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '');
   const preview = element('div', '', 'research-preview');
-  const original = link(thumbnailUrl ? '' : 'Open original', item.url);
-  original.setAttribute('aria-label', 'Open original: ' + item.title);
-  preview.append(original);
+  const fallback = element('span', 'Preview unavailable', 'research-preview-fallback');
+  fallback.hidden = Boolean(thumbnailUrl || videoUrl);
+  preview.append(fallback);
 
   if (thumbnailUrl) {
     const image = element('img');
-    image.alt = '';
+    image.alt = item.title;
     image.loading = 'lazy';
     image.referrerPolicy = 'no-referrer';
-    image.addEventListener('error', () => { original.textContent = 'Open original'; });
+    image.addEventListener('error', () => { image.remove(); fallback.hidden = false; });
     image.src = thumbnailUrl;
-    original.append(image);
+    preview.append(image);
   }
 
   if (videoUrl) {
@@ -162,7 +162,7 @@ function referencePreview(item) {
     };
     video.addEventListener('play', () => { toggle.textContent = 'Pause preview'; });
     video.addEventListener('pause', () => { toggle.textContent = 'Play preview'; });
-    video.addEventListener('error', () => { video.remove(); toggle.remove(); });
+    video.addEventListener('error', () => { video.remove(); toggle.remove(); fallback.hidden = Boolean(preview.querySelector('img')); });
     preview.addEventListener('pointerenter', event => {
       if (event.pointerType === 'mouse' && !matchMedia('(prefers-reduced-motion: reduce)').matches) play();
     });
@@ -439,7 +439,7 @@ adForm.addEventListener('submit', async event => {
     const input = {
       title: 'Ad inspired by ' + (item.competitor || item.title).slice(0, 100),
       copy: '', brief: [brief, direction].filter(Boolean).join('\n').slice(0, 1200),
-      count: 1, requestId: crypto.randomUUID()
+      count: 1, adAdaptation: true, requestId: crypto.randomUUID()
     };
     let { job } = await request('POST', input, query, path);
     for (let attempt = 0; job.status === 'running' && attempt < 180; attempt++) {

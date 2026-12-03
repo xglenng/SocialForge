@@ -25,7 +25,7 @@ const slideIdeas = [
   'Finish with an uncluttered visual that can accompany the call to action.'
 ];
 
-function promptFor({ brief, title, copy, details, profile, count, index, direction, alternate, variants, channel = 'instagram' }) {
+function promptFor({ brief, title, copy, details, profile, count, index, direction, alternate, variants, adAdaptation, channel = 'instagram' }) {
   const brand = profile ? [profile.name, profile.website, profile.offer, profile.audience, profile.voice].filter(Boolean).join(' | ')
     : 'Embellished Studios, a tattoo and piercing studio in St. George, Utah.';
   return [
@@ -38,7 +38,9 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
     'Draft caption for context (do not print it): ' + copy,
     details ? 'Storyboard for context (do not print it): ' + details : '',
     'Make the main subject, setting, and composition specific to this draft. Keep recurring brand elements and avoid generic brand imagery that could fit any post.',
-    'When consistent with the brief, compose this image as ' + direction + '.',
+    adAdaptation
+      ? 'Follow the creative brief’s layout, visual hierarchy, text treatment, and image-versus-type balance. Use its specified brand display copy. Keep text-only designs typographic.'
+      : 'When consistent with the brief, compose this image as ' + direction + '.',
     alternate ? 'This is a regeneration. Keep the message and brand voice, but treat the storyboard’s visual layout as inspiration and make a distinctly different image. Change the subject framing, composition, and visual treatment. New art direction: ' + alternate : '',
     'Creative brief: ' + (brief || 'Create an editorial illustration that supports the caption.'),
     variants ? 'Create a standalone concept, not a carousel slide. Use this distinct art direction while respecting the brief and reference: ' + alternateConcepts[index] : '',
@@ -236,7 +238,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, variants: input.variants === true, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
+    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, variants: input.variants === true, adAdaptation: input.adAdaptation === true, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }
