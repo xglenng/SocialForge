@@ -736,3 +736,6 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 #create-post:disabled::after {animation:none}
 @keyframes create-post-glimmer {0%, 55% {transform:translateX(-105%)} 84%, 100% {transform:translateX(105%)}}
 @media(prefers-reduced-motion:reduce) {#create-post::after {animation:none}}
+
+:root .toast[data-tone="success"] {background:#176344;color:#fff}
+:root .toast[data-tone="error"] {background:#922d34;color:#fff}

@@ -93,8 +93,8 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
         await checkpoint();
         return 'media-error';
       }
+      if (status === 'IN_PROGRESS' || (job.publish_requested && status === 'FINISHED')) return 'processing';
       if (job.publish_requested) return 'check-instagram';
-      if (status === 'IN_PROGRESS') return 'processing';
       if (status !== 'FINISHED') {
         console.warn('Instagram container status unrecognized', { part:part.story ? 'story' : 'post' });
         return 'failed';
@@ -105,12 +105,12 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
       try {
         result = await call(account.user_id + '/media_publish', { creation_id:job.container_id });
       } catch (error) {
-        if (!error.rejected) return 'check-instagram';
+        if (!error.rejected) return 'processing';
         job.publish_requested = false;
         await checkpoint();
         throw error;
       }
-      if (!digits(result.id)) return 'check-instagram';
+      if (!digits(result.id)) return 'processing';
       job.media_id = result.id;
       job.published = true;
       await checkpoint();

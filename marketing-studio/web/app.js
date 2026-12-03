@@ -273,10 +273,15 @@ async function updateCampaign(changes) {
     updateControls();
   }
 }
-function announce(message) {
+function announce(message, tone = '') {
   clearTimeout(toastTimer);
-  el('toast').textContent = message;
-  toastTimer = setTimeout(() => el('toast').textContent = '', 3600);
+  const toast = el('toast');
+  const previewDialog = el('preview');
+  const host = previewDialog.open ? previewDialog : document.body;
+  if (toast.parentElement !== host) host.append(toast);
+  toast.dataset.tone = tone;
+  toast.textContent = message;
+  toastTimer = setTimeout(() => { toast.textContent = ''; }, tone ? 6500 : 3600);
 }
 const ideaTemplates = [
   { format: 'reel', title: 'Show the process', goal: 'work', preview: ['process', 'A florist trimming greenery'], hook: 'Ever wondered how it works? Here’s a quick look behind the scenes.',
@@ -698,8 +703,9 @@ async function publishInstagramNow(button, index) {
       });
       if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
         complete = true;
-        if (button.isConnected && el('preview').open) el('preview').close();
-        announce(result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.');
+        status.textContent = result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.';
+        button.textContent = 'Published';
+        announce(status.textContent, 'success');
         break;
       }
       processingStory = result.post === 'published';
@@ -713,11 +719,13 @@ async function publishInstagramNow(button, index) {
           'media-error':'Meta could not process the attachment. Check the format and try again.',
           failed:'Instagram could not publish this media. Check the account and attachment.'
         }[outcome] ?? 'Could not publish.');
+        announce(status.textContent, outcome === 'check-instagram' ? '' : 'error');
         break;
       }
       if (attempt === 11) {
         status.textContent = prefix + 'Meta is still processing. Select Check publishing to continue.';
         button.textContent = 'Check publishing';
+        announce(status.textContent);
         break;
       }
       status.textContent = prefix + 'Meta is processing the ' + (processingStory ? 'Story' : 'post') + '…';
@@ -725,6 +733,7 @@ async function publishInstagramNow(button, index) {
     }
   } catch (error) {
     status.textContent = error.message;
+    announce(status.textContent, 'error');
   } finally {
     progress.hidden = true;
     if (!complete) {
@@ -786,14 +795,16 @@ function showReschedule(finalReview = false) {
     }
     for (const member of group) delete immediate[member];
     const date = new Date(form.elements.when.value);
-    if (!Number.isFinite(date.getTime()) || localInputValue(date) !== form.elements.when.value) {
-      announce('Choose a valid local date and time.');
+    if (!Number.isFinite(date.getTime()) || (finalReview && date.getTime() <= Date.now()) || localInputValue(date) !== form.elements.when.value) {
+      announce(finalReview ? 'Choose a valid future date and time.' : 'Choose a valid local date and time.', 'error');
       return;
     }
     const creatorSchedule = { ...campaign.creatorSchedule };
     for (const member of group) {
       const id = assets[member]?.[8];
-      if (creatorSchedule[id]) creatorSchedule[id] = { ...creatorSchedule[id], at:date.toISOString() };
+      if (id && (creatorSchedule[id] || (finalReview && postChannels(member).includes('instagram')))) {
+        creatorSchedule[id] = { ...creatorSchedule[id], at:date.toISOString() };
+      }
     }
     const saved = await updateCampaign({
       immediate,
@@ -806,7 +817,9 @@ function showReschedule(finalReview = false) {
       render();
       if (finalReview) el('preview').close();
       else preview(index);
-      announce('Plan date saved.');
+      announce(finalReview && postChannels(index).includes('instagram') ? 'Instagram post scheduled.' : 'Plan date saved.', 'success');
+    } else if (!saved) {
+      announce('Could not save the schedule. Try again.', 'error');
     }
   });
   updateControls();
@@ -3050,7 +3063,6 @@ async function chooseCreationSocials(refresh = false) {
     session.connectionProvider = null;
   }
   options.replaceChildren();
-  session.instagramReady = accounts[0].ready;
   for (const { provider, connection:account, configured, ready } of accounts) {
     const row = document.createElement('div');
     row.className = 'create-channel-row';
@@ -3431,23 +3443,10 @@ function showCreationReview() {
 
 function updateCreationTiming() {
   if (creation?.step !== 3) return;
-  const instagram = creation.destinations.includes('instagram') && creation.instagramReady;
-  el('creation-post-now').hidden = !instagram;
-  el('creation-post-now').disabled = !instagram || creation.working;
+  el('creation-preview-post').disabled = creation.working;
   el('creation-review-destinations').textContent = 'Selected socials: ' +
     creation.destinations.map(destination => channels[destination][0]).join(', ');
-  const manual = creation.destinations.some(destination => destination !== 'instagram');
-  el('creation-publish-note').textContent = instagram
-    ? (manual ? 'Instagram can publish directly. Other selected socials are saved for manual posting.' : 'Schedule a time or publish to your connected Instagram account now.')
-    : 'Schedule a calendar date for manual posting. Connect Instagram and select it to publish directly.';
-  el('creation-date').hidden = !creation.scheduleOpen;
-  el('creation-show-schedule').setAttribute('aria-expanded', String(Boolean(creation.scheduleOpen)));
 }
-el('creation-show-schedule').addEventListener('click', () => {
-  creation.scheduleOpen = !creation.scheduleOpen;
-  updateCreationTiming();
-  if (creation.scheduleOpen) creationReview.elements.when.focus();
-});
 
 el('creation-suggest').addEventListener('click', async () => {
   const session = creation;
@@ -3478,16 +3477,11 @@ creationReview.addEventListener('submit', async event => {
   event.preventDefault();
   const session = creation;
   if (session.working) return;
-  const { title, caption, asset, when } = Object.fromEntries(new FormData(creationReview));
-  const timing = event.submitter?.value || 'draft';
+  const { title, caption, asset } = Object.fromEntries(new FormData(creationReview));
+  const openPreview = event.submitter?.value === 'preview';
   const drafts = originalDrafts();
   if (drafts.length >= maxCampaignDrafts) {
     creationStatus.textContent = 'Your campaign is full. The asset is still in the Media Library.';
-    return;
-  }
-  const date = timing === 'scheduled' ? new Date(when) : null;
-  if (date && (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now() || localInputValue(date) !== when)) {
-    creationStatus.textContent = 'Choose a valid future date and time.';
     return;
   }
   if (!title.trim() || !caption.trim() || !session.assets.some(item => item.id === asset)) {
@@ -3496,39 +3490,26 @@ creationReview.addEventListener('submit', async event => {
   }
   const index = drafts.length;
   const id = crypto.randomUUID();
-  const instagram = session.destinations.includes('instagram') && session.instagramReady;
   const format = session.type === 'video' ? 'reel' : 'graphic';
   const source = campaign.source ?? (profile ? { kind:'business', source:profile.website, links:{ website:profile.ctaUrl } }
     : { source:'https://www.embellishedstudios.com/', links:studioLinks, checkedAt:null });
-  const row = [date?.getDate() ?? 1, session.destinations[0], title.trim(), caption.trim(), '', profile ? 'website' : 'tattoo', format, 'manual', id];
+  const row = [1, session.destinations[0], title.trim(), caption.trim(), '', profile ? 'website' : 'tattoo', format, 'manual', id];
   setCreationWorking(true);
   try {
     const saved = await updateCampaign({
       source, drafts:[...drafts, row],
       destinations:{ ...campaign.destinations, [index]:session.destinations },
       media:{ ...campaign.media, [index]:{ format:format === 'reel' ? 'reel' : 'photo', ids:[asset], approved:true } },
-      draftBriefs:{ ...campaign.draftBriefs, [index]:session.brief ?? '' },
-      scheduled:date ? [...campaign.scheduled, index] : campaign.scheduled,
-      planDates:date ? { ...campaign.planDates, [index]:date.toISOString() } : campaign.planDates,
-      creatorSchedule:date && instagram ? { ...campaign.creatorSchedule, [id]:{ at:date.toISOString() } } : campaign.creatorSchedule,
-      immediate:timing === 'now' && instagram ? { ...campaign.immediate, [index]:true } : campaign.immediate
+      draftBriefs:{ ...campaign.draftBriefs, [index]:session.brief ?? '' }
     });
     if (!saved) {
       creationStatus.textContent = 'Could not save the post. Your media is still in the library. Try again.';
       return;
     }
     closeCreation();
-    if (timing === 'now' && instagram) {
-      preview(index, format === 'reel');
-      await publishInstagramNow(el('post-now'), index);
-    } else {
-      document.querySelector('[data-view="' + (date ? 'calendar' : 'library') + '"]').click();
-      if (date) {
-        calendarDate = new Date(date.getFullYear(), date.getMonth(), 1);
-        render();
-      }
-      announce(date ? (instagram ? 'Instagram post scheduled.' : 'Added to the content calendar.') : 'Draft saved.');
-    }
+    document.querySelector('[data-view="library"]').click();
+    if (openPreview) preview(index, true);
+    else announce('Draft saved.');
   } finally {
     if (creation === session) setCreationWorking(false);
   }
