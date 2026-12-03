@@ -62,15 +62,25 @@
       </form>
     </details>
   </section>
-  <section id="adaptation" class="competitor-card form-stack" hidden aria-labelledby="adapt-heading">
-    <h2 id="adapt-heading">Your creative brief</h2>
-    <label>Review and use this brief in Create post<textarea id="adapted-brief" rows="5" maxlength="600"></textarea></label>
-    <p id="adapt-status" class="account-status" role="status"></p>
-    <div class="draft-actions">
-      <button type="button" id="open-ad-creation" class="primary">Open in Create post</button>
-      <button type="button" id="copy-brief" class="secondary">Copy brief</button>
+  <dialog id="adaptation" class="research-dialog research-ad-dialog" aria-labelledby="adapt-heading">
+    <div class="research-dialog-head">
+      <h2 id="adapt-heading">Create a similar ad</h2>
+      <form method="dialog"><button class="research-action" aria-label="Close ad creator">×</button></form>
     </div>
-  </section>
+    <p id="adapt-source" class="date"></p>
+    <div id="adapt-preview" class="research-ad-media"></div>
+    <form id="adapt-form" class="form-stack">
+      <label>Creative direction <span class="date">(optional)</span>
+        <textarea name="direction" rows="3" maxlength="550" placeholder="Describe the scene, mood, or message for your brand"></textarea>
+      </label>
+      <p id="adapt-status" class="account-status" role="status"></p>
+      <div id="adapt-result" class="research-ad-media" hidden></div>
+      <div class="draft-actions research-ad-footer">
+        <button type="submit" formmethod="dialog" class="secondary">Close</button>
+        <button type="submit" id="adapt-generate" class="primary">Generate 1 image</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 </body>
 </html>

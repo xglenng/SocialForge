@@ -20,6 +20,8 @@ let state;
 let suggestions = [];
 let busy = false;
 let discovering = false;
+let adapting = false;
+let adReference;
 let foreplay = { advertisers: [], ads: [], unavailable: false };
 
 function element(tag, value, className) {
@@ -74,19 +76,40 @@ function button(label, action, disabled = false) {
   return node;
 }
 
-async function request(method = 'GET', body, query = '') {
-  const response = await fetch('/api/competitors' + query, {
+async function request(method = 'GET', body, query = '', path = '/api/competitors') {
+  const response = await fetch(path + query, {
     method, cache: 'no-store',
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error ?? 'Could not open competitor research.');
+  if (!response.ok) {
+    const error = new Error(data.error ?? 'Could not open competitor research.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
 async function save(next) {
-  Object.assign(state, await request('POST', { ...state.data, ...next, action: 'save', version: state.version }));
+  const update = () => request('POST', {
+    ...state.data,
+    ...(typeof next === 'function' ? next(state.data) : next),
+    action: 'save', version: state.version
+  });
+  try {
+    Object.assign(state, await update());
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    Object.assign(state, await request());
+    if (typeof next !== 'function') throw new Error('Watchlist refreshed. Try your change again.');
+    Object.assign(state, await update());
+  }
   setStatus('Research saved.');
+}
+
+function sameCompetitor(first, second) {
+  return first.name.toLowerCase() === second.name.toLowerCase() ||
+    new URL(first.website).hostname.replace(/^www\./, '') === new URL(second.website).hostname.replace(/^www\./, '');
 }
 
 async function run(action) {
@@ -222,20 +245,18 @@ function render() {
       button('Remove ' + selected.name, () => removeCompetitor(selected), busy));
   }
 
-  renderSuggestions(competitors, references);
+  renderSuggestions(competitors);
   const savedUrls = new Set(references.map(item => item.url));
   const visible = [...foreplay.ads.filter(item => !savedUrls.has(item.url) && !(state.data.hiddenAdvertisers ?? []).includes(item.competitor)), ...references.toReversed()]
     .filter(item => !selectedName || item.competitor === selectedName);
   renderReferences(visible, competitors, references);
 }
 
-function renderSuggestions(competitors, references) {
+function renderSuggestions(competitors) {
   el('suggestions-section').hidden = !suggestions.length;
   el('suggestions').replaceChildren(...suggestions.map(item => {
     const card = element('article', '', 'research-result');
-    const saved = competitors.find(competitor =>
-      competitor.name.toLowerCase() === item.name.toLowerCase() ||
-      new URL(competitor.website).hostname.replace(/^www\./, '') === new URL(item.website).hostname.replace(/^www\./, ''));
+    const saved = competitors.find(competitor => sameCompetitor(competitor, item));
     const summary = element('div', '', 'research-result-copy');
     summary.append(element('h3', item.name), element('p', item.reason, 'date'), link(new URL(item.website).hostname, item.website));
     const imported = foreplay.advertisers.find(advertiser => new URL(advertiser.website).hostname === new URL(item.website).hostname);
@@ -244,7 +265,11 @@ function renderSuggestions(competitors, references) {
     const saveButton = button(listed ? 'Remove competitor' : 'Save competitor', async () => {
       if (listed) await removeCompetitor(listed);
       else if (imported) await save({ hiddenAdvertisers: hidden.filter(name => name !== imported.name) });
-      else await save({ competitors: [...competitors, item], references });
+      else await save(({ competitors: latest }) => {
+        if (latest.some(competitor => sameCompetitor(competitor, item))) return {};
+        if (latest.length >= 5) throw new Error('Your watchlist is full. Remove a competitor to free a slot.');
+        return { competitors: [...latest, item] };
+      });
     }, busy || (!listed && !imported && competitors.length >= 5));
     if (!listed) saveButton.className = 'primary';
     card.append(brandIcon(item.website), summary, saveButton);
@@ -271,31 +296,10 @@ function renderReferences(visible, competitors, references) {
     const externalIcon = element('span', '↗');
     externalIcon.setAttribute('aria-hidden', 'true');
     original.append(externalIcon);
-    const adapt = button('Create a similar ad', async () => {
-      const section = el('adaptation');
-      const briefField = el('adapted-brief');
-      const create = el('open-ad-creation');
-      section.hidden = false;
-      briefField.value = '';
-      create.disabled = true;
-      el('copy-brief').disabled = true;
-      section.scrollIntoView({ block: 'nearest' });
-      el('adapt-status').textContent = 'Writing a brief for your brand…';
-      try {
-        const { brief } = await request('POST', saved
-          ? { action: 'adapt', reference: item }
-          : { action: 'adapt-ad', url: item.url });
-        briefField.value = brief;
-        el('adapt-status').textContent = '';
-        create.disabled = false;
-        el('copy-brief').disabled = false;
-        briefField.focus();
-      } catch (error) {
-        el('adapt-status').textContent = error.message;
-      }
-    }, busy || !state.ai || (saved && !item.notes));
-    adapt.className = 'research-adapt';
-    adapt.append(element('span', state.cost + ' credits', 'research-adapt-cost'));
+    const adapt = element('button', 'Create a similar ad', 'research-adapt');
+    adapt.type = 'button';
+    adapt.disabled = adapting || !state.ai || (saved && !item.notes);
+    adapt.addEventListener('click', () => openAdCreator(item, saved));
     const actions = element('div', '', 'research-creative-actions');
     actions.append(adapt, original);
     content.append(actions);
@@ -304,7 +308,12 @@ function renderReferences(visible, competitors, references) {
     card.append(button('Remove reference', () => save({ competitors, references: references.filter(other => other !== item) }), busy));
     return card;
   }));
-  if (!visible.length) el('references').append(element('p', 'Save a post or ad to see it here.', 'date'));
+  if (!visible.length) {
+    const message = selectedName
+      ? 'No imported ads or saved posts for ' + selectedName + ' yet.'
+      : 'Save a post or ad to see it here.';
+    el('references').append(element('p', message, 'date'));
+  }
 }
 
 function renderDialogWatchlist() {
@@ -337,8 +346,8 @@ function autocomplete() {
   if (!state) return;
   renderDialogWatchlist();
   suggestions = searchDirectory(searchInput.value);
-  const { competitors, references } = state.data;
-  renderSuggestions(competitors, references);
+  const { competitors } = state.data;
+  renderSuggestions(competitors);
   setStatus(!suggestions.length && searchInput.value.trim().length >= 2 ? 'No directory matches. Try the business’s website domain.' : '');
 }
 
@@ -384,19 +393,73 @@ function bind(form, key) {
   });
 }
 bind(addReference, 'references');
-el('open-ad-creation').addEventListener('click', () => {
-  const brief = el('adapted-brief').value.trim();
-  if (!brief) return;
-  sessionStorage.setItem('socialforge-competitor-brief', brief);
-  location.assign('/?create=competitor-ad');
+const adDialog = el('adaptation');
+const adForm = el('adapt-form');
+
+function openAdCreator(item, saved) {
+  if (adapting) return;
+  adReference = { item, saved };
+  adForm.reset();
+  el('adapt-source').textContent = item.title;
+  el('adapt-preview').replaceChildren(referencePreview(item));
+  el('adapt-status').textContent = '';
+  el('adapt-result').replaceChildren();
+  el('adapt-result').hidden = true;
+  el('adapt-generate').textContent = 'Generate 1 image · ' + (state.cost + 5) + ' credits';
+  el('adapt-generate').disabled = false;
+  document.querySelectorAll('#references video').forEach(video => video.pause());
+  adDialog.showModal();
+}
+
+adDialog.addEventListener('close', () => {
+  el('adapt-preview').querySelector('video')?.pause();
 });
-el('copy-brief').addEventListener('click', async () => {
+
+adForm.addEventListener('submit', async event => {
+  if (event.submitter?.formMethod === 'dialog') return;
+  event.preventDefault();
+  if (adapting || !adReference) return;
+  adapting = true;
+  const { item, saved } = adReference;
+  const direction = adForm.elements.direction.value.trim();
+  const status = el('adapt-status');
+  const generate = el('adapt-generate');
+  const result = el('adapt-result');
+  generate.disabled = true;
+  result.hidden = true;
+  status.textContent = 'Writing a brief for your brand…';
   try {
-    await navigator.clipboard.writeText(el('adapted-brief').value);
-    setStatus('Brief copied.');
-  } catch {
-    el('adapted-brief').select();
-    setStatus('Select and copy the brief.');
+    const { brief } = await request('POST', saved
+      ? { action: 'adapt', reference: item }
+      : { action: 'adapt-ad', url: item.url });
+    status.textContent = 'Generating your ad image…';
+    const path = '/api/image-generation';
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
+    const query = '?draft=' + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    const input = {
+      title: 'Ad inspired by ' + (item.competitor || item.title).slice(0, 100),
+      copy: '', brief: [brief, direction].filter(Boolean).join('\n').slice(0, 1200),
+      count: 1, requestId: crypto.randomUUID()
+    };
+    let { job } = await request('POST', input, query, path);
+    for (let attempt = 0; job.status === 'running' && attempt < 180; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      ({ job } = await request('GET', undefined, query, path + '/' + encodeURIComponent(job.id)));
+    }
+    if (!job.outputIds.length) throw new Error(job.error || 'The image is still processing. Check the Media Library for the result.');
+    const image = element('img');
+    image.alt = 'Your generated ad';
+    image.src = '/api/media/' + encodeURIComponent(job.outputIds[0]);
+    result.replaceChildren(image);
+    result.hidden = false;
+    status.textContent = 'Image saved to the Media Library.';
+    if (!adDialog.open) setStatus(status.textContent);
+  } catch (error) {
+    status.textContent = error.message;
+    if (!adDialog.open) setStatus(error.message);
+  } finally {
+    adapting = false;
+    generate.disabled = false;
   }
 });
 

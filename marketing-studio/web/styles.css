@@ -1017,3 +1017,18 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 }
 .research-tile-remove:is(:hover,:focus-visible) {color:var(--ink);border-color:var(--muted)}
 .research-tile-remove:disabled {opacity:.5;cursor:default}
+
+.research-ad-dialog {width:min(720px, calc(100% - 28px))}
+.research-ad-dialog .research-ad-media {
+  display:grid;
+  place-items:center;
+  margin:16px 0;
+  overflow:hidden;
+  background:var(--soft);
+  border:1px solid var(--line);
+  border-radius:12px;
+}
+.research-ad-dialog .research-ad-media[hidden] {display:none}
+.research-ad-media .research-preview {width:min(100%, 340px);margin:0;border-radius:0}
+.research-ad-media > img {display:block;max-width:100%;max-height:380px;object-fit:contain}
+.research-ad-footer {justify-content:flex-end}
