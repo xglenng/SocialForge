@@ -84,7 +84,7 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
         'debug_token', { input_token: token }, appId + '|' + appSecret
       )).data;
       const longLived = grant => grant?.is_valid && grant.type === 'USER' &&
-        String(grant.app_id) === appId && Number.isSafeInteger(grant.expires_at) &&
+        String(grant.app_id) === appId && Number.isSafeInteger(Number(grant.expires_at)) &&
         grant.expires_at * 1000 > Date.now() + 86_400_000;
 
       stage = 'inspect';
@@ -99,7 +99,16 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
         accessToken = long.access_token;
         stage = 'inspect';
         grant = await inspect(accessToken);
-        if (!longLived(grant)) throw new Error('Extended token did not pass validation');
+        if (!longLived(grant)) {
+          console.warn('Meta Ad Library token validation:', JSON.stringify({
+            valid: grant?.is_valid === true,
+            type: ['USER', 'PAGE', 'SYSTEM_USER', 'APP'].includes(grant?.type) ? grant.type : 'other',
+            appMatches: String(grant?.app_id) === appId,
+            expiresAt: Number(grant?.expires_at) || 0,
+            expiresIn: Number(long.expires_in) || 0
+          }));
+          throw new Error('Extended token did not pass validation');
+        }
       }
       const expiresAt = grant.expires_at * 1000;
       stage = 'access';
