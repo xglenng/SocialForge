@@ -368,6 +368,33 @@ function templateGenerationBrief(title, direction, photo, context, limit = 1200)
   ].filter(Boolean).join('\n').slice(0, limit);
 }
 
+let metaInspirationRequested = false;
+async function loadMetaInspiration() {
+  if (metaInspirationRequested) return;
+  metaInspirationRequested = true;
+  try {
+    const { ideas, inspiration } = await mediaRequest('/api/competitors?feed=inspiration');
+    for (const [id, ads] of [['meta-business-ideas', ideas], ['meta-inspiration', inspiration]]) {
+      if (!ads.length) continue;
+      const shelf = el(id);
+      const heading = id + '-heading';
+      shelf.className = 'dashboard-topic';
+      shelf.innerHTML = '<h3 id="' + heading + '">Recent high-reach Meta ads</h3>' +
+        '<div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + heading + '">' +
+        ads.map(ad => '<article class="idea-card"><div class="idea-copy"><h3>' + safe(ad.title) +
+          '</h3><p>' + safe(ad.advertiser) + ' · ' + new Intl.NumberFormat().format(ad.reach) +
+          ' EU reach</p><p>' + safe(ad.notes) + '</p><a class="secondary" href="' + safe(ad.url) +
+          '" target="_blank" rel="noopener noreferrer">View creative on Meta</a> ' +
+          '<a class="secondary" href="/competitors?reference=' + encodeURIComponent(ad.url) +
+          '">Create a similar ad</a></div></article>').join('') + '</div>';
+      shelf.closest('.overview-panel').hidden = false;
+      shelf.hidden = false;
+    }
+  } catch {
+    metaInspirationRequested = false;
+  }
+}
+
 function renderDashboard() {
   el('overview-dashboard').hidden = view !== 'overview';
   el('creative-dashboard').hidden = view !== 'overview' || !recipes.length;
@@ -449,7 +476,8 @@ function renderDashboard() {
     return card(idea, index);
   }).join('');
   el('business-ideas').innerHTML = businessCards;
-  el('business-ideas').closest('.overview-panel').hidden = !businessCards;
+  el('business-ideas').closest('.overview-panel').hidden = !businessCards && el('meta-business-ideas').hidden;
+  if (view === 'overview' && profile) void loadMetaInspiration();
   renderCreativeLibrary(displayedPhotos);
   if (view === 'inspiration') {
     const format = el('template-format').value;

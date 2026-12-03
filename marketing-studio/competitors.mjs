@@ -1,3 +1,4 @@
+import { readMetaInspiration } from './meta-ad-library.mjs';
 import { readForeplayAds } from './foreplay.mjs';
 import { searchDirectory } from './web/competitor-directory.js';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
@@ -72,6 +73,9 @@ async function write(apiKey, instructions, context, research, thumbnail) {
 
 export async function handleCompetitors(request, response, url, workspace, profile, store, apiKey) {
   if (!store || !profile) return respond(response, 503, { error: 'Competitor research requires a saved business profile and shared storage.' });
+  if (request.method === 'GET' && url.searchParams.get('feed') === 'inspiration') {
+    return respond(response, 200, await readMetaInspiration(profile));
+  }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
     return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data));
   }
@@ -132,13 +136,15 @@ export async function handleCompetitors(request, response, url, workspace, profi
   let thumbnail;
   let example = input?.action === 'adapt' ? reference(input.reference) : null;
   if (input?.action === 'adapt-ad') {
-    const feed = await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data);
-    const ad = feed.ads.find(item => item.url === input.url);
+    const feed = input.source === 'inspiration' ? await readMetaInspiration(profile)
+      : await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data);
+    const ads = feed.ads ?? [...feed.ideas, ...feed.inspiration];
+    const ad = ads.find(item => item.url === input.url);
     if (!ad) return respond(response, 404, { error: 'This ad is no longer in the feed. Refresh and choose another ad.' });
     if (ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co') thumbnail = ad.thumbnailUrl;
     example = {
-      kind: ad.videoUrl ? 'Video ad poster' : 'Image ad',
-      notes: ad.technique || 'Use the source format as inspiration.'
+      kind: ad.source === 'Meta Ad Library' ? 'Ad copy' : ad.videoUrl ? 'Video ad poster' : 'Image ad',
+      notes: ad.technique || (ad.source === 'Meta Ad Library' ? 'Create a branded concept using the creative direction supplied by the user.' : 'Use the source format as inspiration.')
     };
   }
   if (!example?.notes) return respond(response, 400, { error: 'Describe the example before adapting it.' });

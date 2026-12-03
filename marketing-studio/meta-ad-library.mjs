@@ -1,0 +1,85 @@
+const tinkeraPageId = '878795501974650';
+const countries = 'GB DE FR IE NL ES IT SE PL AT BE PT FI DK CZ GR RO HU SK SI HR BG CY EE LV LT LU MT'.split(' ');
+const cache = new Map();
+const topics = {
+  booking: ['appointment booking', 'salon booking'],
+  social: ['social media scheduling', 'content creation'],
+  inspiration: ['small business', 'social media scheduling', 'appointment booking']
+};
+
+async function fetchAds(token, search) {
+  const url = new URL('https://graph.facebook.com/v27.0/ads_archive');
+  url.search = new URLSearchParams({
+    access_token: token,
+    ...search,
+    ad_reached_countries: JSON.stringify(countries),
+    ad_type: 'ALL',
+    ad_active_status: 'ALL',
+    ad_delivery_date_min: new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10),
+    fields: 'id,page_id,page_name,eu_total_reach,ad_delivery_start_time,ad_creative_bodies,ad_creative_link_titles,ad_creative_link_descriptions,publisher_platforms',
+    limit: '100'
+  });
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error('Meta Ads Archive request failed');
+  const result = await response.json();
+  if (!Array.isArray(result.data)) throw new Error('Invalid Meta Ads Archive response');
+  const ads = new Map();
+  for (const ad of result.data) {
+    if (!/^\d{1,30}$/.test(ad.id) || (search.search_page_ids && String(ad.page_id) !== tinkeraPageId)) continue;
+    const copy = [ad.ad_creative_link_titles, ad.ad_creative_bodies, ad.ad_creative_link_descriptions]
+      .flatMap(values => Array.isArray(values) ? values.filter(value => typeof value === 'string' && value.trim()) : []);
+    ads.set(ad.id, {
+      url: 'https://www.facebook.com/ads/library/?id=' + ad.id,
+      source: 'Meta Ad Library',
+      kind: 'Ad',
+      title: (copy[0] || ad.page_name || 'Meta ad').slice(0, 100),
+      advertiser: String(ad.page_name || '').slice(0, 100),
+      reach: Number.isSafeInteger(ad.eu_total_reach) && ad.eu_total_reach > 0 ? ad.eu_total_reach : null,
+      notes: (typeof ad.ad_creative_bodies?.[0] === 'string' ? ad.ad_creative_bodies[0] : '').slice(0, 300),
+      technique: [...new Set(copy)].join('\n').slice(0, 1800),
+      date: ad.ad_delivery_start_time,
+      platforms: Array.isArray(ad.publisher_platforms) ? ad.publisher_platforms.filter(value => typeof value === 'string') : []
+    });
+  }
+  return { ads: [...ads.values()], status: ads.size ? 'ready' : 'empty' };
+}
+
+function cachedAds(key, token, search) {
+  const entry = cache.get(key);
+  if (entry?.expires > Date.now()) return entry.result;
+  const result = fetchAds(token, search).catch(() => ({ ads: [], status: 'error' })).then(value => {
+    cache.set(key, { result: value, expires: Date.now() + (value.status === 'error' ? 5 : 60) * 60_000 });
+    return value;
+  });
+  cache.set(key, { result, expires: Infinity });
+  return result;
+}
+
+export function readMetaAds(website) {
+  const site = new URL(website).hostname.replace(/^www\./, '');
+  const token = process.env.META_AD_LIBRARY_ACCESS_TOKEN;
+  if (!token || !['tinkera.ai', 'tinker.ai'].includes(site)) return null;
+  return cachedAds('tinkera', token, { search_page_ids: JSON.stringify([tinkeraPageId]) });
+}
+
+export async function readMetaInspiration(profile) {
+  const token = process.env.META_AD_LIBRARY_ACCESS_TOKEN;
+  if (!token) return { ideas: [], inspiration: [] };
+  const context = [profile.name, profile.offer, profile.themes, profile.website].join(' ');
+  const relevant = /salon|bookings?|tattoo|appointments?|maia|reception/i.test(context) ? topics.booking
+    : /social|content|marketing/i.test(context) ? topics.social : ['small business'];
+  const queries = [...new Set([...relevant, ...topics.inspiration])];
+  const results = new Map(await Promise.all(queries.map(async term =>
+    [term, (await cachedAds(term, token, { search_terms: term })).ads])));
+  function shelf(terms) {
+    const ads = new Map(terms.flatMap(term => results.get(term)).filter(ad => ad.reach).map(ad => [ad.url, ad]));
+    const advertisers = new Set();
+    return [...ads.values()].sort((a, b) => b.reach - a.reach || Date.parse(b.date) - Date.parse(a.date))
+      .filter(ad => {
+        if (advertisers.has(ad.advertiser)) return false;
+        advertisers.add(ad.advertiser);
+        return true;
+      }).slice(0, 6);
+  }
+  return { ideas: shelf(relevant), inspiration: shelf(topics.inspiration) };
+}

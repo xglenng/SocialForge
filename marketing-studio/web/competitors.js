@@ -146,7 +146,7 @@ function referenceSources(item) {
     const key = platform.toLowerCase().replace(/[- ]/g, '_');
     return Object.hasOwn(publisherNames, key) ? publisherNames[key] : platform.replace(/[_-]/g, ' ');
   });
-  if (platforms.length) return [...new Set(platforms)];
+  if (item.source || platforms.length) return [...new Set([item.source, ...platforms].filter(Boolean))];
   const host = new URL(item.url).hostname.replace(/^www\./, '');
   const publisher = Object.entries(publisherNames).find(([key]) =>
     host === key + '.com' || host.endsWith('.' + key + '.com'));
@@ -165,7 +165,7 @@ function referenceDate(item) {
 function referencePreview(item) {
   const { videoUrl, thumbnailUrl } = referenceMedia(item);
   const preview = element('div', '', 'research-preview');
-  const fallback = element('span', 'Preview unavailable', 'research-preview-fallback');
+  const fallback = element('span', item.source === 'Meta Ad Library' ? 'View creative on Meta' : 'Preview unavailable', 'research-preview-fallback');
   fallback.hidden = Boolean(thumbnailUrl || videoUrl);
   preview.append(fallback);
 
@@ -361,7 +361,8 @@ function renderReferences(visible, competitors, references, filtered) {
     if (item.title.trim().toLowerCase() !== item.competitor?.trim().toLowerCase()) {
       content.append(element('h3', item.title));
     }
-    content.append(element('p', item.notes));
+    if (item.notes) content.append(element('p', item.notes));
+    if (item.source === 'Meta Ad Library') content.append(element('p', 'Similar ads use the available ad copy.', 'date'));
     const original = link('Open original', item.url);
     original.className = 'research-original';
     const externalIcon = element('span', '↗');
@@ -476,9 +477,9 @@ bind(addReference, 'references');
 const adDialog = el('adaptation');
 const adForm = el('adapt-form');
 
-function openAdCreator(item, saved) {
+function openAdCreator(item, saved, source) {
   if (adapting) return;
-  adReference = { item, saved };
+  adReference = { item, saved, source };
   adForm.reset();
   el('adapt-source').textContent = item.title;
   el('adapt-preview').replaceChildren(referencePreview(item));
@@ -497,10 +498,10 @@ adForm.addEventListener('submit', async event => {
   if (event.submitter?.formMethod === 'dialog') return;
   event.preventDefault();
   if (adapting || !adReference) return;
-  const { item, saved } = adReference;
+  const { item, saved, source } = adReference;
   try {
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
-      reference: saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url },
+      reference: saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source },
       direction: adForm.elements.direction.value.trim()
     }));
     adapting = true;
@@ -531,7 +532,13 @@ async function refreshForeplay() {
   }
 }
 
-request().then(data => {
+request().then(async data => {
   state = data;
   void refreshForeplay();
+  const referenceUrl = new URLSearchParams(location.search).get('reference');
+  if (!referenceUrl || !state.ai) return;
+  const { ideas, inspiration } = await request('GET', undefined, '?feed=inspiration');
+  const reference = [...ideas, ...inspiration].find(ad => ad.url === referenceUrl);
+  if (reference) openAdCreator(reference, false, 'inspiration');
+  else setStatus('This Meta ad is no longer in the inspiration feed.');
 }).catch(error => { setStatus(error.message); });

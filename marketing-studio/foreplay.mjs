@@ -1,3 +1,5 @@
+import { readMetaAds } from './meta-ad-library.mjs';
+
 const maiaAdvertisers = [
   { id: 'HuTeCXgjiL1nfJdHdAeM', name: 'GlossGenius', website: 'https://glossgenius.com/' },
   { id: '5YasoW82xDp9XZjvhCSz', name: 'Venue Ink', website: 'https://venue.ink/' }
@@ -91,7 +93,10 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}) {
     ...item, id: maiaAdvertisers.find(advertiser => domainOf(advertiser.website) === domainOf(item.website))?.id
   })), ...legacy];
   const results = await Promise.all(advertisers.map(async ({ name, website, id }) => {
-    const result = apiKey ? await cachedAds({ website, id }, apiKey) : { ads: [], status: 'unconfigured' };
+    const meta = await readMetaAds(website);
+    const result = meta?.status === 'ready' ? meta : apiKey
+      ? await cachedAds({ website, id }, apiKey)
+      : meta ?? { ads: [], status: 'unconfigured' };
     return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, ads: result.ads.map(ad => ({
       ...ad, competitor: name, title: ad.title || name + ' ad'
     })) };
