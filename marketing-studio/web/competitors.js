@@ -19,6 +19,7 @@ let selectedName = '';
 let state;
 let suggestions = [];
 let busy = false;
+let foreplay = { advertisers: [], ads: [], unavailable: false };
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -69,8 +70,8 @@ function button(label, action, disabled = false) {
   return node;
 }
 
-async function request(method = 'GET', body) {
-  const response = await fetch('/api/competitors', {
+async function request(method = 'GET', body, query = '') {
+  const response = await fetch('/api/competitors' + query, {
     method, cache: 'no-store',
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
   });
@@ -162,7 +163,8 @@ function render() {
   };
   const names = competitors.map(item => item.name);
   renderOptions(addReference.elements.competitor, 'Unassigned', names);
-  if (!names.includes(selectedName)) selectedName = '';
+  const filters = [...competitors, ...foreplay.advertisers.filter(item => !names.includes(item.name))];
+  if (!filters.some(item => item.name === selectedName)) selectedName = '';
 
   function tile(label, icon, selected, action) {
     const item = element('button', '', 'research-tile');
@@ -175,7 +177,7 @@ function render() {
   const select = name => { selectedName = name; render(); };
   el('watchlist').replaceChildren(
     tile('All', brandIcon(null, '▦'), !selectedName, () => select('')),
-    ...competitors.map(item => tile(item.name, brandIcon(item.website),
+    ...filters.map(item => tile(item.name, brandIcon(item.website),
       selectedName === item.name, () => select(item.name))),
     tile('Add', brandIcon(null, '+'), null, openSearch)
   );
@@ -195,7 +197,9 @@ function render() {
   }
 
   renderSuggestions(competitors, references);
-  const visible = references.filter(item => !selectedName || item.competitor === selectedName).reverse();
+  const savedUrls = new Set(references.map(item => item.url));
+  const visible = [...foreplay.ads.filter(item => !savedUrls.has(item.url)), ...references.toReversed()]
+    .filter(item => !selectedName || item.competitor === selectedName);
   renderReferences(visible, competitors, references);
 }
 
@@ -226,6 +230,7 @@ function renderReferences(visible, competitors, references) {
     card.append(referencePreview(item));
     card.append(element('p', [item.kind, item.competitor, new URL(item.url).hostname].filter(Boolean).join(' · '), 'date'),
       element('h3', item.title), element('p', item.notes), link('Open original', item.url));
+    if (!references.includes(item)) return card;
     card.append(button('Adapt for my brand · ' + state.cost + ' credits', async () => {
       setStatus('Writing an original creative brief…');
       const { brief } = await request('POST', { action: 'adapt', reference: item });
@@ -309,4 +314,14 @@ el('copy-brief').addEventListener('click', async () => {
   }
 });
 
-request().then(data => { state = data; render(); }).catch(error => { setStatus(error.message); });
+request().then(async data => {
+  state = data;
+  render();
+  try {
+    foreplay = await request('GET', undefined, '?feed=foreplay');
+    render();
+    if (foreplay.unavailable) el('foreplay-status').textContent = 'Some Foreplay ads are temporarily unavailable.';
+  } catch {
+    el('foreplay-status').textContent = 'Foreplay ads are temporarily unavailable.';
+  }
+}).catch(error => { setStatus(error.message); });

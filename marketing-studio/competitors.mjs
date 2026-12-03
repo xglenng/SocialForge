@@ -1,3 +1,4 @@
+import { readForeplayAds } from './foreplay.mjs';
 import { searchDirectory } from './web/competitor-directory.js';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
@@ -68,6 +69,9 @@ async function write(apiKey, instructions, context, research) {
 
 export async function handleCompetitors(request, response, url, workspace, profile, store, apiKey) {
   if (!store || !profile) return respond(response, 503, { error: 'Competitor research requires a saved business profile and shared storage.' });
+  if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
+    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY));
+  }
   if (request.method === 'GET') {
     const saved = await store.readCompetitors(workspace);
     return respond(response, 200, { ...(saved ?? { version: 0, data: empty }), ai: Boolean(apiKey), cost: creditCosts.post });
