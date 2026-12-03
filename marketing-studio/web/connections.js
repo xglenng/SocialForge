@@ -299,12 +299,15 @@ async function setupMetaAdLibrary() {
   if (Object.hasOwn(outcomes, metaAdResult)) message.textContent = outcomes[metaAdResult];
   try {
     const { configured, expiresAt, verifiedAds, hasRenderToken } = await request('/api/meta-ad-library');
-    const active = Date.parse(expiresAt) > Date.now();
+    const stored = verifiedAds !== null;
+    const active = stored && (!expiresAt || Date.parse(expiresAt) > Date.now());
     state.textContent = active ? 'Connected' : expiresAt ? 'Expired' : hasRenderToken ? 'Render token configured' : 'Not connected';
     state.classList.toggle('scheduled', active);
     if (expiresAt) {
       detail.textContent = (active ? 'Expires ' : 'Expired ') + new Date(expiresAt).toLocaleDateString() +
         (verifiedAds === null ? '' : ' · Last verification returned ' + verifiedAds + ' Tinkera ads.');
+    } else if (stored) {
+      detail.textContent = 'Meta reports no scheduled token expiry · Last verification returned ' + verifiedAds + ' Tinkera ads.';
     } else {
       detail.textContent = 'Sign in with the Facebook account approved for Ad Library access.';
     }

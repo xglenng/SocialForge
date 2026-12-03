@@ -121,8 +121,9 @@ export async function createCampaignStore(connectionString) {
     `);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_ad_connection (
       id boolean PRIMARY KEY CHECK (id), credential bytea NOT NULL,
-      expires_at timestamptz NOT NULL, verified_ads integer NOT NULL
+      expires_at timestamptz, verified_ads integer NOT NULL
     )`);
+    await client.query('ALTER TABLE socialforge_meta_ad_connection ALTER COLUMN expires_at DROP NOT NULL');
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_ad_state (
       id boolean PRIMARY KEY CHECK (id), state_hash text NOT NULL,
       expires_at timestamptz NOT NULL, claimed boolean NOT NULL DEFAULT false

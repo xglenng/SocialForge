@@ -40,7 +40,7 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
 
   async function token() {
     const record = await store?.readMetaAdConnection();
-    if (!record || new Date(record.expires_at).getTime() <= Date.now()) return fallbackToken;
+    if (!record || (record.expires_at !== null && new Date(record.expires_at).getTime() <= Date.now())) return fallbackToken;
     try {
       const { credential } = record;
       const decrypt = createDecipheriv('aes-256-gcm', key, credential.subarray(0, 12));
@@ -84,8 +84,9 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
         'debug_token', { input_token: token }, appId + '|' + appSecret
       )).data;
       const longLived = grant => grant?.is_valid && grant.type === 'USER' &&
-        String(grant.app_id) === appId && Number.isSafeInteger(Number(grant.expires_at)) &&
-        grant.expires_at * 1000 > Date.now() + 86_400_000;
+        String(grant.app_id) === appId && grant.expires_at != null &&
+        Number.isSafeInteger(Number(grant.expires_at)) &&
+        (Number(grant.expires_at) === 0 || grant.expires_at * 1000 > Date.now() + 86_400_000);
 
       stage = 'inspect';
       let accessToken = issued.access_token;
@@ -110,7 +111,7 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
           throw new Error('Extended token did not pass validation');
         }
       }
-      const expiresAt = grant.expires_at * 1000;
+      const expiresAt = Number(grant.expires_at) === 0 ? null : new Date(grant.expires_at * 1000);
       stage = 'access';
       const verifiedAds = await verifyTinkeraAccess(accessToken);
       stage = 'save';
@@ -118,7 +119,7 @@ export function createMetaAdConnection(store, { appId, appSecret, configId, publ
       const cipher = createCipheriv('aes-256-gcm', key, iv);
       const encrypted = Buffer.concat([cipher.update(accessToken, 'utf8'), cipher.final()]);
       const credential = Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
-      const saved = await store.saveMetaAdConnection(hash(state), credential, new Date(expiresAt), verifiedAds);
+      const saved = await store.saveMetaAdConnection(hash(state), credential, expiresAt, verifiedAds);
       return redirect(response, saved ? 'connected' : 'expired');
     } catch (error) {
       console.warn('Meta Ad Library reconnect failed:', {
