@@ -44,8 +44,7 @@ function reference(value) {
   const url = publicLink(value?.url);
   return title && url && ['Post', 'Ad'].includes(value.kind)
     ? { title, url, kind: value.kind, thumbnailUrl: publicLink(value.thumbnailUrl), videoUrl: publicLink(value.videoUrl), notes: text(value.notes, 1200),
-        ...(value.source === 'Meta Ad Library' && /^[0-9a-f-]{36}$/i.test(value.referenceId)
-          ? { source: value.source, referenceId: value.referenceId } : {}), competitor: text(value.competitor, 80) } : null;
+ competitor: text(value.competitor, 80) } : null;
 }
 
 async function write(apiKey, instructions, context, research, thumbnail) {
@@ -136,7 +135,6 @@ export async function handleCompetitors(request, response, url, workspace, profi
     }
   }
   let thumbnail;
-  let referenceId;
   let requiresImage = false;
   let example = input?.action === 'adapt' ? reference(input.reference) : null;
   if (input?.action === 'adapt-ad') {
@@ -145,24 +143,14 @@ export async function handleCompetitors(request, response, url, workspace, profi
     const ads = feed.ads ?? [...feed.ideas, ...feed.inspiration];
     const ad = ads.find(item => item.url === input.url);
     if (!ad) return respond(response, 404, { error: 'This ad is no longer in the feed. Refresh and choose another ad.' });
-    requiresImage = ad.source === 'Meta Ad Library';
+    requiresImage = ad.source === 'Meta Ad Library' || ad.requiresImage;
     if (ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co') thumbnail = ad.thumbnailUrl;
-    if (requiresImage && /^[0-9a-f-]{36}$/i.test(input.referenceId)) {
-      try {
-        const asset = await store.readMedia(workspace, input.referenceId);
-        if (asset?.type !== 'image/jpeg' || !Buffer.isBuffer(asset.bytes)) throw new Error('Image required');
-        thumbnail = 'data:image/jpeg;base64,' + asset.bytes.toString('base64');
-        referenceId = input.referenceId;
-      } catch {
-        return respond(response, 400, { error: 'Choose an available reference image from this Media Library.' });
-      }
-    }
     example = {
       kind: requiresImage ? 'Ad image' : ad.videoUrl ? 'Video ad poster' : 'Image ad',
       notes: ad.technique || (ad.source === 'Meta Ad Library' ? 'Create a branded concept using the creative direction supplied by the user.' : 'Use the source format as inspiration.')
     };
   }
-  if (requiresImage && !thumbnail) return respond(response, 400, { error: 'Add a reference image before creating a similar Meta ad.' });
+  if (requiresImage && !thumbnail) return respond(response, 400, { error: 'This ad has no usable source image.' });
   if (!example?.notes) return respond(response, 400, { error: 'Describe the example before adapting it.' });
   const reservation = await store.reserveGeneration(workspace, creditCosts.post);
   if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.post + ' credits for this request.' });
@@ -176,7 +164,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
     const brief = text(result?.brief, 850);
     if (!brief) throw new Error('Empty research result');
     await store.settleGeneration(workspace, reservation, creditCosts.post);
-    return respond(response, 200, { brief, brandName: brand.name, referenceId });
+    return respond(response, 200, { brief, brandName: brand.name });
   } catch (error) {
     await store.settleGeneration(workspace, reservation, 0);
     console.warn('Competitor research failed:', error.name);

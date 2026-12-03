@@ -93,12 +93,13 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}) {
     ...item, id: maiaAdvertisers.find(advertiser => domainOf(advertiser.website) === domainOf(item.website))?.id
   })), ...legacy];
   const results = await Promise.all(advertisers.map(async ({ name, website, id }) => {
+    const requiresImage = /^(?:tinkera?\.ai)$/.test(domainOf(website));
     const meta = await readMetaAds(website);
-    const result = meta?.status === 'ready' ? meta : apiKey
+    const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta : apiKey
       ? await cachedAds({ website, id }, apiKey)
       : meta ?? { ads: [], status: 'unconfigured' };
-    return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, ads: result.ads.map(ad => ({
-      ...ad, competitor: name, title: ad.title || name + ' ad'
+    return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, ads: result.ads.filter(ad => !requiresImage || ad.thumbnailUrl).map(ad => ({
+      ...ad, requiresImage, visualReference: Boolean(ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co'), competitor: name, title: ad.title || name + ' ad'
     })) };
   }));
   return {

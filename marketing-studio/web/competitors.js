@@ -131,7 +131,7 @@ function referenceMedia(item) {
   const source = new URL(item.url);
   return {
     videoUrl: item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : ''),
-    thumbnailUrl: (item.referenceId ? '/api/media/' + encodeURIComponent(item.referenceId) : item.thumbnailUrl) || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
+    thumbnailUrl: item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
   };
 }
 
@@ -348,16 +348,17 @@ for (const id of ['research-sort', 'research-media-filter', 'research-source-fil
   el(id).addEventListener('change', () => render());
 }
 
+function isTinkera(item, competitors) {
+  const advertiser = competitors.find(source => source.name === item.competitor);
+  return /^(tinkera?|tinkera?\.ai)$/i.test(item.competitor || '') ||
+    Boolean(advertiser && /^(?:www\.)?tinkera?\.ai$/.test(new URL(advertiser.website).hostname));
+}
+
 function renderReferences(visible, competitors, references, filtered) {
-  const missing = visible.filter(item => item.source === 'Meta Ad Library' && !referenceMedia(item).thumbnailUrl);
-  const unpreviewable = el('meta-unavailable');
-  unpreviewable.hidden = !missing.length;
-  el('meta-unavailable-list').replaceChildren(...missing.map(item => {
-    const row = element('li');
-    row.append(link(item.title, item.url), ' ', button('Attach reference image', () => openAdCreator(item, false), busy || !state.ai));
-    return row;
-  }));
-  visible = visible.filter(item => !missing.includes(item));
+  visible = visible.filter(item => {
+    const requiresThumbnail = item.source === 'Meta Ad Library' || isTinkera(item, competitors);
+    return !requiresThumbnail || Boolean(referenceMedia(item).thumbnailUrl);
+  });
   el('references').replaceChildren(...visible.map(item => {
     const card = element('article', '', 'competitor-card research-creative');
     const saved = references.includes(item);
@@ -382,7 +383,20 @@ function renderReferences(visible, competitors, references, filtered) {
     adapt.disabled = adapting || !state.ai || (saved && !item.notes && item.source !== 'Meta Ad Library');
     adapt.addEventListener('click', () => openAdCreator(item, saved));
     const actions = element('div', '', 'research-creative-actions');
-    actions.append(adapt, original);
+    const requiresImage = item.source === 'Meta Ad Library' || isTinkera(item, competitors);
+    if (!requiresImage) actions.append(adapt);
+    else if (!saved && item.visualReference) {
+      const image = preview.querySelector('img');
+      if (image?.complete && image.naturalWidth) actions.append(adapt);
+      else image?.addEventListener('load', () => actions.prepend(adapt), { once: true });
+    }
+    actions.append(original);
+    if (requiresImage) preview.querySelector('img')?.addEventListener('error', () => {
+      card.remove();
+      if (!el('references').querySelector('.research-creative')) {
+        el('references').append(element('p', 'No ads with usable previews yet.', 'empty-state'));
+      }
+    });
     content.append(actions);
     card.append(preview, content);
     if (!saved) return card;
@@ -390,8 +404,8 @@ function renderReferences(visible, competitors, references, filtered) {
     return card;
   }));
   if (!visible.length) {
-    const message = missing.length ? 'No ads with thumbnails. Open Meta ads without thumbnails to attach a reference image.' : filtered ? 'No ads or saved posts match these filters.' : selectedName
-      ? 'No imported ads or saved posts for ' + selectedName + ' yet.'
+    const message = filtered ? 'No ads or saved posts match these filters.' : selectedName
+      ? 'No ads with usable previews for ' + selectedName + ' yet.'
       : 'Save a post or ad to see it here.';
     el('references').append(element('p', message, 'date'));
   }
@@ -486,45 +500,18 @@ bind(addReference, 'references');
 const adDialog = el('adaptation');
 const adForm = el('adapt-form');
 
-async function openAdCreator(item, saved, source) {
+function openAdCreator(item, saved, source) {
   if (adapting) return;
   adReference = { item, saved, source };
   adForm.reset();
   el('adapt-source').textContent = item.title;
-  const needsImage = item.source === 'Meta Ad Library';
-  const chooser = el('adapt-reference-image');
-  el('adapt-reference-field').hidden = !needsImage;
-  chooser.required = needsImage;
-  el('adapt-save-thumbnail').hidden = !needsImage || source === 'inspiration';
-  chooser.replaceChildren(new Option('Choose an image', ''));
-  el('adapt-preview').replaceChildren(...(needsImage && !item.referenceId ? [] : [referencePreview(item)]));
+  el('adapt-preview').replaceChildren(referencePreview(item));
   el('adapt-status').textContent = '';
   el('adapt-generate').textContent = 'Generate 1 image · ' + (state.cost + 5) + ' credits';
-  el('adapt-generate').disabled = needsImage;
-  el('adapt-save-thumbnail').disabled = true;
+  el('adapt-generate').disabled = false;
   document.querySelectorAll('#references video').forEach(video => video.pause());
   adDialog.showModal();
-  if (!needsImage) return;
-  try {
-    const { items } = await request('GET', undefined, '', '/api/media');
-    if (adReference?.item !== item || !adDialog.open) return;
-    chooser.append(...items.filter(asset => asset.type === 'image/jpeg').map(asset => new Option(asset.name, asset.id)));
-    chooser.value = item.referenceId || '';
-    updateAdReferencePreview();
-    if (chooser.options.length === 1) el('adapt-status').textContent = 'Upload the ad image to the Media Library, then select it here.';
-  } catch (error) {
-    el('adapt-status').textContent = error.message;
-  }
 }
-
-function updateAdReferencePreview() {
-  const referenceId = el('adapt-reference-image').value;
-  el('adapt-preview').replaceChildren(...(referenceId ? [referencePreview({ ...adReference.item, referenceId })] : []));
-  el('adapt-generate').disabled = !referenceId;
-  el('adapt-save-thumbnail').disabled = !referenceId || referenceId === adReference.item.referenceId;
-}
-
-el('adapt-reference-image').addEventListener('change', updateAdReferencePreview);
 
 adDialog.addEventListener('close', () => {
   el('adapt-preview').querySelector('video')?.pause();
@@ -538,29 +525,15 @@ adForm.addEventListener('submit', async event => {
   try {
     adapting = true;
     el('adapt-generate').disabled = true;
-    el('adapt-save-thumbnail').disabled = true;
-    const isMeta = item.source === 'Meta Ad Library';
-    const referenceId = adForm.elements.referenceId.value;
-    if (isMeta && !referenceId) throw new Error('Choose a reference image first.');
-    if (isMeta && source !== 'inspiration' && item.referenceId !== referenceId) {
-      const reference = { ...item, referenceId };
-      await save(data => ({ references: [...data.references.filter(ad => ad.url !== item.url), reference] }));
-    }
-    if (event.submitter?.id === 'adapt-save-thumbnail') {
-      adapting = false;
-      adDialog.close();
-      return;
-    }
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
-      reference: saved && !isMeta ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source, referenceId },
+      reference: saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source },
       direction: adForm.elements.direction.value.trim()
     }));
     location.assign('/?library=media');
   } catch (error) {
     el('adapt-status').textContent = error.message;
     adapting = false;
-    if (adReference.item.source === 'Meta Ad Library') updateAdReferencePreview();
-    else el('adapt-generate').disabled = false;
+    el('adapt-generate').disabled = false;
   }
 });
 
