@@ -154,7 +154,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
     const brief = text(result?.brief, 850);
     if (!brief) throw new Error('Empty research result');
     await store.settleGeneration(workspace, reservation, creditCosts.post);
-    return respond(response, 200, { brief });
+    return respond(response, 200, { brief, brandName: brand.name });
   } catch (error) {
     await store.settleGeneration(workspace, reservation, 0);
     console.warn('Competitor research failed:', error.name);

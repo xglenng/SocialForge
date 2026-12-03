@@ -3451,9 +3451,15 @@ function showCreationReview() {
   });
   el('creation-saved').textContent = (session.existing ? 'This asset is in the Media Library.' : 'All finished assets were saved to the Media Library.') +
     (session.generationNote ? ' ' + session.generationNote : '');
-  const title = session.title || session.assets[0].name.replace(/\.[a-z0-9]+$/i, '');
+  const filename = session.assets[0].name.replace(/\.[a-z0-9]+$/i, '');
+  const recreatedAd = /^AI\s*·\s*(?:Ad inspired by\s|Brand ad\s*·)/i.test(filename);
+  const title = session.title || (recreatedAd ? business() : filename);
+  const caption = recreatedAd
+    ? ['Meet ' + business() + '.', profile?.offer?.trim(), profile?.cta?.trim(), profile?.ctaUrl || profile?.website]
+      .filter(Boolean).join('\n\n')
+    : title;
   if (!creationReview.elements.title.value) creationReview.elements.title.value = title.slice(0, 150);
-  if (!creationReview.elements.caption.value) creationReview.elements.caption.value = title.slice(0, 150);
+  if (!creationReview.elements.caption.value) creationReview.elements.caption.value = caption.slice(0, 1500);
   updateCreationTiming();
 }
 

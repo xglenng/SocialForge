@@ -429,7 +429,7 @@ adForm.addEventListener('submit', async event => {
   result.hidden = true;
   status.textContent = 'Writing a brief for your brand…';
   try {
-    const { brief } = await request('POST', saved
+    const { brief, brandName } = await request('POST', saved
       ? { action: 'adapt', reference: item }
       : { action: 'adapt-ad', url: item.url });
     status.textContent = 'Generating your ad image…';
@@ -437,7 +437,7 @@ adForm.addEventListener('submit', async event => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
     const query = '?draft=' + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
     const input = {
-      title: 'Ad inspired by ' + (item.competitor || item.title).slice(0, 100),
+      title: 'Brand ad · ' + (brandName || 'Your business').slice(0, 100),
       copy: '', brief: [brief, direction].filter(Boolean).join('\n').slice(0, 1200),
       count: 1, adAdaptation: true, requestId: crypto.randomUUID()
     };
