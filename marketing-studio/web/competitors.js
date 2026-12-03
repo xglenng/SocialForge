@@ -166,7 +166,7 @@ function referenceDate(item) {
 function referencePreview(item) {
   const { videoUrl, thumbnailUrl } = referenceMedia(item);
   const preview = element('div', '', 'research-preview');
-  const fallback = element('span', item.source === 'Meta Ad Library' ? 'View creative on Meta' : 'Preview unavailable', 'research-preview-fallback');
+  const fallback = element('span', 'Preview unavailable', 'research-preview-fallback');
   fallback.hidden = Boolean(thumbnailUrl || videoUrl);
   preview.append(fallback);
 
@@ -256,16 +256,15 @@ function render() {
     item.addEventListener('click', action);
     return item;
   }
-  const select = name => { selectedName = name; render(); };
   el('watchlist').replaceChildren(
-    tile('All', brandIcon(null, '▦'), !selectedName, () => select('')),
+    tile('All', brandIcon(null, '▦'), !selectedName, () => selectCompetitor('')),
     ...filters.map(item => {
       const wrapper = element('div', '', 'research-tile-wrapper');
       const remove = button('×', () => removeCompetitor(item), busy);
       remove.className = 'research-tile-remove';
       remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.title = 'Remove ' + item.name;
-      wrapper.append(tile(item.name, brandIcon(item.website), selectedName === item.name, () => select(item.name)), remove);
+      wrapper.append(tile(item.name, brandIcon(item.website), selectedName === item.name, () => selectCompetitor(item.name)), remove);
       return wrapper;
     }),
     tile('Add', brandIcon(null, '+'), null, () => openSearch())
@@ -276,12 +275,10 @@ function render() {
   details.hidden = !selected;
   details.replaceChildren();
   if (selected) {
-    const adLibrary = new URL('https://www.facebook.com/ads/library/');
-    adLibrary.search = new URLSearchParams({ active_status: 'active', ad_type: 'all', country: 'ALL', q: selected.name });
     const identity = element('div', '', 'research-identity');
     identity.append(brandIcon(selected.website), element('h3', selected.name));
     details.append(identity, element('p', selected.reason, 'date'),
-      link('Website', selected.website), link('Search Meta ads', adLibrary.href),
+      ...(!isMetaLink(selected.website) ? [link('Website', selected.website)] : []),
       button('Remove ' + selected.name, () => removeCompetitor(selected), busy));
   }
 
@@ -292,7 +289,7 @@ function render() {
     .filter(item => !selectedName || item.competitor === selectedName);
   renderFilteredReferences(visible, competitors, references);
   const availability = foreplay.advertisers.find(advertiser => advertiser.name === selectedName)?.status;
-  el('foreplay-status').textContent = foreplayLoading ? 'Loading competitor ads…'
+  el('foreplay-status').textContent = foreplayLoading ? (selectedName ? 'Searching ads for ' + selectedName + '…' : 'Loading competitor ads…')
     : availability === 'unmatched' ? 'Foreplay has no advertiser match for this website.'
     : availability === 'empty' ? 'Foreplay returned no ads with previews for this competitor.'
     : foreplay.unavailable ? 'Some Foreplay ads are temporarily unavailable.' : '';
@@ -349,6 +346,10 @@ for (const id of ['research-sort', 'research-media-filter', 'research-source-fil
   el(id).addEventListener('change', () => render());
 }
 
+function isMetaLink(value) {
+  return /(^|\.)(facebook\.com|fb\.com|fb\.me|instagram\.com|threads\.(?:net|com)|meta\.com|fbcdn\.net)$/.test(new URL(value).hostname);
+}
+
 function isTinkera(item, competitors) {
   const advertiser = competitors.find(source => source.name === item.competitor);
   return /^(tinkera?|tinkera?\.ai)$/i.test(item.competitor || '') ||
@@ -374,11 +375,6 @@ function renderReferences(visible, competitors, references, filtered) {
     }
     if (item.notes) content.append(element('p', item.notes));
 
-    const original = link('Open original', item.url);
-    original.className = 'research-original';
-    const externalIcon = element('span', '↗');
-    externalIcon.setAttribute('aria-hidden', 'true');
-    original.append(externalIcon);
     const adapt = element('button', 'Create a similar ad', 'research-adapt');
     adapt.type = 'button';
     const savedMetaImage = saved && isSavedMetaAdImage(item);
@@ -392,7 +388,14 @@ function renderReferences(visible, competitors, references, filtered) {
       if (image?.complete && image.naturalWidth) actions.append(adapt);
       else image?.addEventListener('load', () => actions.prepend(adapt), { once: true });
     }
-    actions.append(original);
+    if (!isMetaLink(item.url)) {
+      const original = link('Open original', item.url);
+      original.className = 'research-original';
+      const externalIcon = element('span', '↗');
+      externalIcon.setAttribute('aria-hidden', 'true');
+      original.append(externalIcon);
+      actions.append(original);
+    }
     if (requiresImage) preview.querySelector('img')?.addEventListener('error', () => {
       card.remove();
       if (!el('references').querySelector('.research-creative')) {
@@ -405,7 +408,7 @@ function renderReferences(visible, competitors, references, filtered) {
     card.append(button('Remove reference', () => save({ competitors, references: references.filter(other => other !== item) }), busy));
     return card;
   }));
-  if (!visible.length) {
+  if (!visible.length && !foreplayLoading) {
     const message = filtered ? 'No ads or saved posts match these filters.' : selectedName
       ? 'No ads with usable previews for ' + selectedName + ' yet.'
       : 'Save a post or ad to see it here.';
@@ -425,9 +428,8 @@ function renderDialogWatchlist() {
     open.type = 'button';
     open.append(brandIcon(item.website), element('span', item.name));
     open.addEventListener('click', () => {
-      selectedName = item.name;
       searchDialog.close();
-      render();
+      selectCompetitor(item.name);
       (el('competitor-details').hidden ? el('references') : el('competitor-details')).focus();
     });
     const remove = button('Remove', () => removeCompetitor(item), busy);
@@ -542,14 +544,24 @@ adForm.addEventListener('submit', async event => {
 
 let foreplayRequest = 0;
 let foreplayLoading = false;
-async function refreshForeplay() {
+function selectCompetitor(name) {
+  selectedName = name;
+  void refreshForeplay(name);
+}
+
+async function refreshForeplay(name = '') {
   const current = ++foreplayRequest;
-  foreplay = { advertisers: [], ads: [], unavailable: false };
   foreplayLoading = true;
   render();
   try {
-    const feed = await request('GET', undefined, '?feed=foreplay');
-    if (current === foreplayRequest) foreplay = feed;
+    const query = '?feed=foreplay' + (name ? '&competitor=' + encodeURIComponent(name) : '');
+    const feed = await request('GET', undefined, query);
+    if (current !== foreplayRequest) return;
+    foreplay = name ? {
+      advertisers: [...foreplay.advertisers.filter(item => item.name !== name), ...feed.advertisers],
+      ads: [...foreplay.ads.filter(item => item.competitor !== name), ...feed.ads],
+      unavailable: feed.unavailable
+    } : feed;
   } catch {
     if (current === foreplayRequest) foreplay.unavailable = true;
   } finally {

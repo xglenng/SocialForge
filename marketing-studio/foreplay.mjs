@@ -4,6 +4,9 @@ const maiaAdvertisers = [
   { id: 'HuTeCXgjiL1nfJdHdAeM', name: 'GlossGenius', website: 'https://glossgenius.com/' },
   { id: '5YasoW82xDp9XZjvhCSz', name: 'Venue Ink', website: 'https://venue.ink/' }
 ];
+const verifiedBrands = new Map([
+  ['vagaro.com', 'lrZholyhjLE51OK84b92']
+]);
 const cache = new Map();
 const day = 86_400_000;
 
@@ -71,7 +74,7 @@ function cachedAds(advertiser, apiKey) {
   if (entry?.expires > now) return Promise.resolve(entry.value);
   for (const [key, cached] of cache) if (cached.expires <= now) cache.delete(key);
   const pending = fetchAds(domain, advertiser.id, apiKey).then(value => {
-    cache.set(cacheKey, { expires: Date.now() + day, value });
+    cache.set(cacheKey, { expires: Date.now() + (value.status === 'ready' ? day : 300_000), value });
     return value;
   }).catch(error => {
     console.warn('Foreplay competitor ads:', domain, error.message);
@@ -83,7 +86,7 @@ function cachedAds(advertiser, apiKey) {
   return pending;
 }
 
-export async function readForeplayAds(workspace, apiKey, watchlist = {}) {
+export async function readForeplayAds(workspace, apiKey, watchlist = {}, competitorName = '') {
   const selected = watchlist.competitors ?? [];
   const legacy = workspace === 'maia' ? maiaAdvertisers.filter(advertiser =>
     !selected.some(item => domainOf(item.website) === domainOf(advertiser.website)) &&
@@ -92,12 +95,15 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}) {
   const advertisers = [...selected.map(item => ({
     ...item, id: maiaAdvertisers.find(advertiser => domainOf(advertiser.website) === domainOf(item.website))?.id
   })), ...legacy];
-  const results = await Promise.all(advertisers.map(async ({ name, website, id }) => {
+  const results = await Promise.all(advertisers.filter(advertiser => !competitorName || advertiser.name === competitorName).map(async ({ name, website, id }) => {
     const requiresImage = /^(?:tinkera?\.ai)$/.test(domainOf(website));
-    const meta = await readMetaAds(website);
-    const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta : apiKey
-      ? await cachedAds({ website, id }, apiKey)
-      : meta ?? { ads: [], status: 'unconfigured' };
+    const brandId = id ?? verifiedBrands.get(domainOf(website));
+    const [meta, provider] = await Promise.all([
+      readMetaAds(website),
+      apiKey ? cachedAds({ website, id: brandId }, apiKey) : null
+    ]);
+    const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta
+      : provider ?? meta ?? { ads: [], status: 'unconfigured' };
     return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, ads: result.ads.filter(ad => !requiresImage || ad.thumbnailUrl).map(ad => ({
       ...ad, requiresImage, visualReference: Boolean(ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co'), competitor: name, title: ad.title || name + ' ad'
     })) };

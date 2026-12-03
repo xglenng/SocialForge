@@ -79,7 +79,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
     return respond(response, 200, await readMetaInspiration(profile));
   }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
-    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data));
+    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, text(url.searchParams.get('competitor'), 80)));
   }
   if (request.method === 'GET') {
     const saved = await store.readCompetitors(workspace);

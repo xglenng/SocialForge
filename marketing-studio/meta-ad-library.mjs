@@ -1,4 +1,8 @@
-const tinkeraPageId = '878795501974650';
+const pageIds = new Map([
+  ['tinkera.ai', '878795501974650'],
+  ['tinker.ai', '878795501974650'],
+  ['vagaro.com', '162377876093']
+]);
 const countries = 'GB DE FR IE NL ES IT SE PL AT BE PT FI DK CZ GR RO HU SK SI HR BG CY EE LV LT LU MT'.split(' ');
 const cache = new Map();
 const topics = {
@@ -7,7 +11,7 @@ const topics = {
   inspiration: ['small business', 'social media scheduling', 'appointment booking']
 };
 
-async function fetchAds(token, search) {
+async function fetchAds(token, search, pageId) {
   const url = new URL('https://graph.facebook.com/v27.0/ads_archive');
   url.search = new URLSearchParams({
     access_token: token,
@@ -25,7 +29,7 @@ async function fetchAds(token, search) {
   if (!Array.isArray(result.data)) throw new Error('Invalid Meta Ads Archive response');
   const ads = new Map();
   for (const ad of result.data) {
-    if (!/^\d{1,30}$/.test(ad.id) || (search.search_page_ids && String(ad.page_id) !== tinkeraPageId)) continue;
+    if (!/^\d{1,30}$/.test(ad.id) || (pageId && String(ad.page_id) !== pageId)) continue;
     const copy = [ad.ad_creative_link_titles, ad.ad_creative_bodies, ad.ad_creative_link_descriptions]
       .flatMap(values => Array.isArray(values) ? values.filter(value => typeof value === 'string' && value.trim()) : []);
     if (copy.some(value => /(?:account or page we later disabled|not following our advertising standards|this ad was removed|this ad is no longer available)/i.test(value))) continue;
@@ -45,10 +49,10 @@ async function fetchAds(token, search) {
   return { ads: [...ads.values()], status: ads.size ? 'ready' : 'empty' };
 }
 
-function cachedAds(key, token, search) {
+function cachedAds(key, token, search, pageId) {
   const entry = cache.get(key);
   if (entry?.expires > Date.now()) return entry.result;
-  const result = fetchAds(token, search).catch(() => ({ ads: [], status: 'error' })).then(value => {
+  const result = fetchAds(token, search, pageId).catch(() => ({ ads: [], status: 'error' })).then(value => {
     cache.set(key, { result: value, expires: Date.now() + (value.status === 'error' ? 5 : 60) * 60_000 });
     return value;
   });
@@ -59,8 +63,9 @@ function cachedAds(key, token, search) {
 export function readMetaAds(website) {
   const site = new URL(website).hostname.replace(/^www\./, '');
   const token = process.env.META_AD_LIBRARY_ACCESS_TOKEN;
-  if (!token || !['tinkera.ai', 'tinker.ai'].includes(site)) return null;
-  return cachedAds('tinkera', token, { search_page_ids: JSON.stringify([tinkeraPageId]) });
+  const pageId = pageIds.get(site);
+  if (!token || !pageId) return null;
+  return cachedAds('page:' + pageId, token, { search_page_ids: JSON.stringify([pageId]) }, pageId);
 }
 
 export async function readMetaInspiration(profile) {
