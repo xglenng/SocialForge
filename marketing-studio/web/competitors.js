@@ -78,7 +78,7 @@ async function request(method = 'GET', body) {
 }
 
 async function save(next) {
-  Object.assign(state, await request('PUT', { ...next, version: state.version }));
+  Object.assign(state, await request('POST', { ...next, action: 'save', version: state.version }));
   setStatus('Research saved.');
 }
 
@@ -197,17 +197,17 @@ function render() {
   el('suggestions-section').hidden = !suggestions.length;
   el('suggestions').replaceChildren(...suggestions.map(item => {
     const card = element('article', '', 'research-result');
-    const saved = names.some(name => name.toLowerCase() === item.name.toLowerCase());
+    const saved = competitors.find(competitor =>
+      competitor.name.toLowerCase() === item.name.toLowerCase() ||
+      new URL(competitor.website).hostname.replace(/^www\./, '') === new URL(item.website).hostname.replace(/^www\./, ''));
     const summary = element('div', '', 'research-result-copy');
     summary.append(element('h3', item.name), element('p', item.reason, 'date'), link(new URL(item.website).hostname, item.website));
-    const saveButton = button(saved ? 'Saved' : 'Save competitor', async () => {
-      await save({ competitors: [...competitors, item], references });
-      suggestions = suggestions.filter(result => result !== item);
-      render();
-      searchDialog.close();
-      select(state.data.competitors.find(competitor => competitor.website === item.website)?.name ?? item.name);
-      el('competitor-details').focus();
-    }, busy || saved || competitors.length >= 5);
+    const saveButton = button(saved ? 'Remove competitor' : 'Save competitor', async () => {
+      await save({
+        competitors: saved ? competitors.filter(competitor => competitor !== saved) : [...competitors, item],
+        references
+      });
+    }, busy || (!saved && competitors.length >= 5));
     if (!saved) saveButton.className = 'primary';
     card.append(brandIcon(item.website), summary, saveButton);
     return card;

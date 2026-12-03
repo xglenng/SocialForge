@@ -76,7 +76,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
   try { input = await readJson(request); }
   catch { return respond(response, 400, { error: 'Invalid competitor research request.' }); }
 
-  if (request.method === 'PUT') {
+  if (request.method === 'PUT' || (request.method === 'POST' && input?.action === 'save')) {
     if (!Number.isSafeInteger(input?.version) || input.version < 0 || !Array.isArray(input.competitors) ||
         input.competitors.length > 5 || !Array.isArray(input.references) || input.references.length > 30) {
       return respond(response, 400, { error: 'Save up to five competitors and 30 references.' });
