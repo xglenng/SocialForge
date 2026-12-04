@@ -200,6 +200,11 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     const overlayInputs = [];
     let videoOutput = 'out';
     const isAd = Array.isArray(overlay?.dashboardRows);
+    if (isAd) {
+      // Replace the entire graphics region so generated marks cannot show between overlays.
+      filters.push('[out]drawbox=x=0:y=0:w=iw:h=680:color=0xEEE9DF:t=fill[clean]');
+      videoOutput = 'clean';
+    }
     for (const {text,top,fontSize,width,timing,dashboard} of [
       {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
       ...(isAd && overlay.dashboardTitle ? [{

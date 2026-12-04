@@ -131,7 +131,7 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
         const task = overlay
           ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:false,
             promptText:('One continuous uncut shot for the entire video. Locked-off camera with no zoom or reframing. ' +
-              'Maintain the subject and laptop positions. Leave the upper frame clear for graphics added later. No letters, symbols, interface graphics, or end cards. ' +
+              'Keep the entire person and laptop below the upper 53 percent of the frame. Leave that upper area clear for graphics added later. No letters, symbols, interface graphics, or end cards. ' +
               input.prompt.trim()).slice(0,1000)})
           : await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
         if (!uuid.test(task.id ?? '')) throw new Error('Generation did not confirm the recipe task.');
