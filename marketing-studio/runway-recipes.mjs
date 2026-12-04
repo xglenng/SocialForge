@@ -44,7 +44,7 @@ async function checkRecipe(store,key,workspace,recipe,job) {
       const type = recipe.duration ? 'video/mp4' : 'image/jpeg';
       if (recipe.duration) {
         if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Generation returned an invalid MP4.');
-        if (job.overlay) bytes = await assembleStoryClips([{ bytes }], null, job.overlay, recipe.duration, [recipe.duration]);
+        bytes = await assembleStoryClips([{ bytes }], null, job.overlay, recipe.duration, [recipe.duration]);
       } else {
         bytes = await recipeImageJpeg(bytes);
         if (bytes.length > 8 * 1024 * 1024) throw new Error('The generated image exceeds 8 MB.');

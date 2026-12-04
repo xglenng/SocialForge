@@ -1,3 +1,4 @@
+import { videoSoundtrack } from './video-soundtrack.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -62,6 +63,8 @@ export async function renderReel(item, { hook, caption, closing, seconds }) {
         : new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280"/>').render().asPng()),
       writeFile(closingPath, titleCard(closing, { background: true, top: 590, fontSize: 51, width: 19 }))
     ]);
+    const soundtrack = join(directory, 'soundtrack.wav');
+    await writeFile(soundtrack, videoSoundtrack(seconds).bytes);
     const end = seconds - 3;
     const filter = [
       `[0:v]scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=0x15543e,setsar=1,fps=24,tpad=stop_mode=clone:stop_duration=${end},trim=duration=${end},setpts=PTS-STARTPTS[base]`,
@@ -76,7 +79,8 @@ export async function renderReel(item, { hook, caption, closing, seconds }) {
       '-threads', '1', '-protocol_whitelist', 'file', '-f', still ? 'image2' : 'mov',
       ...(still ? frameInput(source) : ['-i', source]),
       ...frameInput(hookPath), ...frameInput(captionPath), ...frameInput(closingPath),
-      '-filter_complex', filter, '-map', '[out]', '-map_metadata', '-1', '-an', '-t', String(seconds),
+      '-protocol_whitelist', 'file', '-f', 'wav', '-i', soundtrack,
+      '-filter_complex', filter, '-map', '[out]', '-map_metadata', '-1', '-map', '4:a:0', '-c:a', 'aac', '-t', String(seconds),
       '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '22', '-maxrate', '3M', '-bufsize', '6M',
       '-movflags', '+faststart', output
     ], { timeout: 65000, maxBuffer: 128 * 1024 });
@@ -173,21 +177,23 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     const inputs = clips.map((_, slot) => join(directory, slot + '.mp4'));
     await Promise.all(inputs.map((path, slot) => writeFile(path, clips[slot].bytes)));
     const audioPath = join(directory,'soundtrack');
-    if (audio) await writeFile(audioPath,audio.bytes);
     const output = join(directory, 'reel.mp4');
     const filters = inputs.map((_, slot) =>
       `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${durations[slot]},trim=duration=${durations[slot]},setpts=PTS-STARTPTS[v${slot}]`);
     const hasAudio = audio ? [] : await Promise.all(inputs.map(async path => {
       try {
-        await run(ffmpeg,['-hide_banner','-nostdin','-protocol_whitelist','file','-f','mov','-i',path,
-          '-map','0:a:0','-t','0','-f','null','-'], { timeout:5000 });
-        return true;
+        const { stderr } = await run(ffmpeg,['-hide_banner','-nostdin','-protocol_whitelist','file','-f','mov','-i',path,
+          '-map','0:a:0','-af','volumedetect','-f','null','-'], { timeout:5000 });
+        const peak = stderr.match(/max_volume: (-?[\d.]+) dB/);
+        return Boolean(peak && Number(peak[1]) > -60);
       } catch (error) {
         if (error.stderr?.includes('matches no streams')) return false;
         throw error;
       }
     }));
     const nativeAudio = hasAudio.some(Boolean);
+    if (!audio && !nativeAudio) audio = videoSoundtrack(seconds);
+    if (audio) await writeFile(audioPath,audio.bytes);
     if (nativeAudio) {
       for (const [slot, present] of hasAudio.entries()) {
         const source = present ? `[${slot}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad` : 'anullsrc=r=48000:cl=stereo';
@@ -227,7 +233,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     const encodeAudio = ['-c:a','aac','-b:a','160k','-ac','2'];
     const audioOutput = audio
       ? ['-map',inputs.length + ':a:0','-af',`aresample=48000,apad=whole_dur=${seconds},atrim=duration=${seconds}`,...encodeAudio]
-      : nativeAudio ? ['-map','[sound]',...encodeAudio] : ['-an'];
+      : ['-map','[sound]',...encodeAudio];
     await run(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-max_alloc', '67108864', '-filter_complex_threads', '1',
       ...inputs.flatMap(path => ['-threads','1','-protocol_whitelist','file','-f','mov','-i',path]),
