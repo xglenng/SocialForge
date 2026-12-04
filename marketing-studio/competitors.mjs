@@ -1,3 +1,4 @@
+import { similarVideoRenderCost } from './runway-recipes.mjs';
 import { referenceFrame } from './reels.mjs';
 import { readSavedMetaAdImage } from './ad-reference.mjs';
 import { readMetaInspiration } from './meta-ad-library.mjs';
@@ -216,6 +217,13 @@ export async function handleCompetitors(request, response, url, workspace, profi
   if (requiresImage && !thumbnail) return respond(response, 400, { error: 'This ad has no usable source image.' });
   if (video && example && !example.notes) example.notes = 'Use the visible reference composition as inspiration for an original branded video.';
   if (!example?.notes) return respond(response, 400, { error: 'Describe the example before adapting it.' });
+  if (video) {
+    const cost = similarVideoRenderCost + creditCosts.post;
+    const { creditsRemaining } = await store.currentUsage(workspace);
+    if (creditsRemaining < cost) {
+      return respond(response, 429, { error: 'You need ' + cost + ' credits to create a similar video.' });
+    }
+  }
   const reservation = await store.reserveGeneration(workspace, creditCosts.post);
   if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.post + ' credits for this request.' });
   try {

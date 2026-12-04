@@ -547,14 +547,25 @@ async function openAdCreator(item, saved, source) {
   adDialog.showModal();
   if (video) {
     try {
-      const response = await fetch('/api/creative-recipes');
-      if (!response.ok) throw new Error();
-      const { enabled, recipes } = await response.json();
+      const [recipeResponse, usageResponse] = await Promise.all([
+        fetch('/api/creative-recipes'),
+        fetch('/api/generation-usage', { cache: 'no-store' })
+      ]);
+      if (!recipeResponse.ok || !usageResponse.ok) throw new Error();
+      const [{ enabled, recipes }, { creditsRemaining }] = await Promise.all([
+        recipeResponse.json(), usageResponse.json()
+      ]);
       const recipe = recipes.find(item => item.id === 'multi_shot_video');
       if (!enabled || !recipe) throw new Error();
       if (adReference !== reference || !adDialog.open) return;
+      const cost = recipe.cost + state.cost;
+      el('adapt-generate').textContent = 'Generate video · ' + cost + ' credits';
+      if (!Number.isFinite(creditsRemaining)) throw new Error();
+      if (creditsRemaining < cost) {
+        el('adapt-status').textContent = 'You need ' + (cost - creditsRemaining) + ' more credits (' + creditsRemaining + ' available).';
+        return;
+      }
       reference.recipe = recipe;
-      el('adapt-generate').textContent = 'Generate video · ' + (recipe.cost + state.cost) + ' credits';
       el('adapt-generate').disabled = false;
     } catch {
       if (adReference === reference && adDialog.open) el('adapt-status').textContent = 'Video generation is currently unavailable.';

@@ -3,9 +3,11 @@ import { respond } from './campaign-store.mjs';
 import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
 import { downloadRunwayAsset, runway } from './video-reels.mjs';
 
+export const similarVideoRenderCost = 130;
+
 const recipes = [
   {id:'product_ad',name:'Product Ad Reel',description:'Turn a product photo into a short vertical promo.',cost:236,duration:5,reference:true,outputs:1},
-  {id:'multi_shot_video',name:'Multi-Shot Reel',description:'Turn one story prompt into a vertical video with multiple scenes.',cost:130,duration:10,reference:false,outputs:1},
+  {id:'multi_shot_video',name:'Multi-Shot Reel',description:'Turn one story prompt into a vertical video with multiple scenes.',cost:similarVideoRenderCost,duration:10,reference:false,outputs:1},
   {id:'product_campaign_image',name:'Product Campaign Image',description:'Create four campaign images from a product photo.',cost:144,reference:true,outputs:4}
 ];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
