@@ -51,6 +51,12 @@ export async function runway(key, path, input) {
     ...(input ? { body: JSON.stringify(input) } : {})
   });
   if (!response.ok) {
+    const details = await response.json().catch(() => null);
+    if (details?.error === 'You do not have enough credits to run this task.') {
+      const error = new Error('Runway is out of credits. Add credits in Runway and try again.');
+      error.code = 'RUNWAY_INSUFFICIENT_CREDITS';
+      throw error;
+    }
     const error = new Error(response.status === 401 || response.status === 403
       ? 'Generation is temporarily unavailable. Try again later.'
       : response.status === 429 ? 'Generation is busy. Try again shortly.'

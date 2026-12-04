@@ -143,7 +143,10 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
         await store.recordRecipeTask(workspace,input.requestId,task.id);
       } catch (error) {
         await store.finishRecipe(workspace,input.requestId,[],error.message);
-        return respond(response,502,{error:'Generation could not start this recipe. SocialForge credits were released.'});
+        const message = error.code === 'RUNWAY_INSUFFICIENT_CREDITS'
+          ? error.message + ' SocialForge render credits were released.'
+          : 'Generation could not start this recipe. SocialForge credits were released.';
+        return respond(response,502,{error:message});
       }
     }
     return respond(response,202,{});
