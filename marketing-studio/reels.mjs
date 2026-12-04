@@ -216,9 +216,9 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     const presenterDemo = overlay?.layout === 'presenter_demo';
     const graphics = presenterDemo ? [
       {text:overlay.dashboardRows?.[0] || 'Start with an idea',top:135,fontSize:34,width:27,timing:'gte(t,0.5)*lt(t,2.8)'},
-      {text:overlay.dashboardRows?.[1] || 'Plan your next posts',top:135,fontSize:34,width:27,timing:'gte(t,2.8)*lt(t,6)'},
-      {demo:'create',timing:'gte(t,6)*lt(t,7.25)'},
-      {demo:'review',timing:'gte(t,7.25)*lt(t,8.5)'}
+      {text:overlay.dashboardRows?.[1] || 'Plan your next posts',top:135,fontSize:34,width:27,timing:'gte(t,2.8)*lt(t,4.5)'},
+      {demo:'create',timing:'gte(t,4.5)*lt(t,5.75)'},
+      {demo:'review',timing:'gte(t,5.75)*lt(t,7)'}
     ] : [];
     for (const {text,top,fontSize,width,timing,dashboard,demo} of [
       {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.layout === 'full_frame' || presenterDemo ? 950 : 190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
@@ -226,7 +226,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
         text:overlay.dashboardTitle,dashboard:true,timing:`gte(t,4)*lt(t,${seconds - 2})`
       }] : []),
       ...graphics,
-      {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:presenterDemo ? 'gte(t,8.5)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
+      {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:presenterDemo ? 'gte(t,7)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end}) =>
         ({text,top:760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {

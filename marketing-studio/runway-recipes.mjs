@@ -136,7 +136,11 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
             promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Keep the footage free of lettering and logos. ' +
               (overlay.layout === 'upper_dashboard' ? 'Keep the upper half clear for a separate overlay and keep the subject below it. ' : '') +
               (overlay.layout === 'presenter_demo'
-                ? 'One continuous centered, direct-to-camera chest-up shot of an original presenter. Match the reference energy and lighting, with room above their head. Show the presenter throughout. All cards and screen cutaways will be edited in separately.'
+                ? 'One continuous centered, direct-to-camera chest-up shot of an original presenter. Keep space above their head. ' +
+                  'Deliver only these two short lines, without ad-libs. Start speaking immediately: "' +
+                  overlay.headline.split(/\s+/).slice(0, 7).join(' ') + '." Pause briefly, then say: "' +
+                  overlay.cta.split(/\s+/).slice(0, 6).join(' ') + '." Finish speaking by second 8, close your mouth naturally, and hold eye contact through the end. ' +
+                  'Match the lighting and energy described here: ' + input.prompt.trim().slice(0,220)
                 : input.prompt.trim())).slice(0,1000)})
           : await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
         if (!uuid.test(task.id ?? '')) throw new Error('Generation did not confirm the recipe task.');
