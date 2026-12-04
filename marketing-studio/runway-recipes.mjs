@@ -122,7 +122,7 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
       const { brand, headline, dashboardTitle, dashboardRows, cta } = input.overlay;
       overlay = { layout: input.overlay.layout === 'upper_dashboard' && clean(dashboardTitle,30)
-        ? 'upper_dashboard' : 'full_frame', brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
+        ? 'upper_dashboard' : input.overlay.layout === 'presenter_demo' ? 'presenter_demo' : 'full_frame', brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
         dashboardTitle:clean(dashboardTitle,30), dashboardRows:Array.isArray(dashboardRows)
           ? dashboardRows.slice(0,3).map(row=>clean(row,24)).filter(Boolean) : [] };
       if (!overlay.headline || !overlay.cta) return respond(response,400,{error:'The video is missing its overlay copy.'});
@@ -135,7 +135,9 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
           ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:true,
             promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Keep the footage free of lettering and logos. ' +
               (overlay.layout === 'upper_dashboard' ? 'Keep the upper half clear for a separate overlay and keep the subject below it. ' : '') +
-              input.prompt.trim()).slice(0,1000)})
+              (overlay.layout === 'presenter_demo'
+                ? 'One continuous centered, direct-to-camera chest-up shot of an original presenter. Match the reference energy and lighting, with room above their head. Show the presenter throughout. All cards and screen cutaways will be edited in separately.'
+                : input.prompt.trim())).slice(0,1000)})
           : await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
         if (!uuid.test(task.id ?? '')) throw new Error('Generation did not confirm the recipe task.');
         await store.recordRecipeTask(workspace,input.requestId,task.id);

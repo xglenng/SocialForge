@@ -1,3 +1,4 @@
+import { socialForgeDemoFrame } from './product-demo-frames.mjs';
 import { videoSoundtrack } from './video-soundtrack.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -212,18 +213,27 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
       filters.push('[out]drawbox=x=0:y=0:w=iw:h=680:color=0xEEE9DF:t=fill[clean]');
       videoOutput = 'clean';
     }
-    for (const {text,top,fontSize,width,timing,dashboard} of [
-      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.layout === 'full_frame' ? 950 : 190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
+    const presenterDemo = overlay?.layout === 'presenter_demo';
+    const graphics = presenterDemo ? [
+      {text:overlay.dashboardRows?.[0] || 'Start with an idea',top:135,fontSize:34,width:27,timing:'gte(t,0.5)*lt(t,2.8)'},
+      {text:overlay.dashboardRows?.[1] || 'Plan your next posts',top:135,fontSize:34,width:27,timing:'gte(t,2.8)*lt(t,6)'},
+      {demo:'create',timing:'gte(t,6)*lt(t,7.25)'},
+      {demo:'review',timing:'gte(t,7.25)*lt(t,8.5)'}
+    ] : [];
+    for (const {text,top,fontSize,width,timing,dashboard,demo} of [
+      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.layout === 'full_frame' || presenterDemo ? 950 : 190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
       ...(upperDashboard && overlay.dashboardTitle ? [{
         text:overlay.dashboardTitle,dashboard:true,timing:`gte(t,4)*lt(t,${seconds - 2})`
       }] : []),
-      {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
+      ...graphics,
+      {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:presenterDemo ? 'gte(t,8.5)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end}) =>
         ({text,top:760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {
-      if (!text) continue;
+      if (!text && !demo) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');
-      await writeFile(path,dashboard ? dashboardOverlay(text, overlay.dashboardRows) : titleCard(text,{top,fontSize,width}));
+      await writeFile(path,demo ? socialForgeDemoFrame(demo === 'review') :
+        dashboard ? dashboardOverlay(text, overlay.dashboardRows) : titleCard(text,{top,fontSize,width}));
       const inputIndex = inputs.length + Number(Boolean(audio)) + overlayInputs.length;
       const next = 'overlay' + overlayInputs.length;
       filters.push(`[${videoOutput}][${inputIndex}:v]overlay=enable='${timing}'[${next}]`);
