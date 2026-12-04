@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=video-direction">
-<script type="module" src="app.js?v=distinct-video-styles"></script>
+<link rel="stylesheet" href="styles.css?v=gallery-selects">
+<script type="module" src="app.js?v=similar-video-sort"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -63,6 +63,7 @@
   <header class="creation-heading"><h1 id="asset-title" tabindex="-1">Media Library</h1></header>
   <div class="asset-toolbar">
     <label>Media type<select id="asset-filter"><option value="all">All assets</option><option value="image/jpeg">Images</option><option value="video/mp4">Videos</option></select></label>
+    <label>Date created<select id="asset-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
     <div class="asset-upload-control">
       <input id="asset-upload" type="file" accept="image/jpeg,video/mp4" multiple aria-label="Upload files" aria-describedby="asset-upload-help">
       <label class="primary" for="asset-upload"><span data-icon="upload"></span>Upload files</label>

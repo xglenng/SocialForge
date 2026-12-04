@@ -3058,7 +3058,7 @@ const assetPage = el('asset-page');
 const assetGrid = el('asset-grid');
 const assetStatus = el('asset-status');
 const similarImageKey = 'socialforge-similar-image';
-let similarImagePending = false;
+let similarImagePending = '';
 let similarImageError = '';
 let assetPageFiles = [];
 let assetPageRequest = 0;
@@ -3081,16 +3081,21 @@ function closeAssetPage() {
 function renderAssetPage() {
   assetPosterObserver.disconnect();
   const type = el('asset-filter').value;
-  const visible = assetPageFiles.filter(item => type === 'all' || item.type === type);
+  const oldest = el('asset-sort').value === 'oldest';
+  const visible = assetPageFiles.filter(item => type === 'all' || item.type === type).sort((a, b) => {
+    const left = Date.parse(a.created_at) || 0;
+    const right = Date.parse(b.created_at) || 0;
+    return oldest ? left - right : right - left;
+  });
   assetGrid.replaceChildren();
-  if (similarImagePending && type !== 'video/mp4') {
+  if (similarImagePending && (type === 'all' || type === similarImagePending)) {
     const pending = document.createElement('article');
     pending.className = 'library-pending';
     pending.setAttribute('role', 'status');
     const spinner = document.createElement('span');
     spinner.className = 'library-spinner';
     spinner.setAttribute('aria-hidden', 'true');
-    pending.append(spinner, 'Creating similar image…');
+    pending.append(spinner, similarImagePending === 'video/mp4' ? 'Creating similar video…' : 'Creating similar image…');
     assetGrid.append(pending);
   }
   if (!visible.length && !assetGrid.childElementCount) {
@@ -3174,13 +3179,39 @@ async function openAssetPage() {
 }
 
 async function generateSimilarImage(pending) {
-  similarImagePending = true;
+  similarImagePending = pending.recipe ? 'video/mp4' : 'image/jpeg';
   el('asset-nav-progress').hidden = false;
   if (!assetPage.hidden) renderAssetPage();
   const post = (path, body) => mediaRequest(path, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
   try {
+    if (pending.recipe) {
+      const path = recipePath({ recipe: pending.recipe, requestId: pending.requestId });
+      let { job } = await mediaRequest(path);
+      if (!job) {
+        if (!pending.prompt) {
+          const { brief } = await post('/api/competitors', {
+            ...pending.reference, output: 'video', direction: pending.direction
+          });
+          pending.prompt = brief;
+          sessionStorage.setItem(similarImageKey, JSON.stringify(pending));
+        }
+        await post(path, { requestId: pending.requestId, quotedCost: pending.recipe.cost, prompt: pending.prompt });
+      }
+      ({ job } = await mediaRequest(path));
+      while (job?.status === 'running') {
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        ({ job } = await mediaRequest(path));
+      }
+      const ids = new Set(job?.outputs?.map(item => item.id));
+      if (!ids.size) throw new Error(job?.error || 'The similar video could not be generated.');
+      const { items } = await mediaRequest('/api/media');
+      assetPageFiles = [...items.filter(item => ids.has(item.id)), ...assetPageFiles.filter(item => !ids.has(item.id))];
+      announce('Video saved to the Media Library.', 'success');
+      void loadGenerationUsage();
+      return;
+    }
     if (!pending.input) {
       const { brief, brandName, savedAdUrl } = await post('/api/competitors', pending.reference);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
@@ -3212,7 +3243,7 @@ async function generateSimilarImage(pending) {
     announce(similarImageError);
   } finally {
     sessionStorage.removeItem(similarImageKey);
-    similarImagePending = false;
+    similarImagePending = '';
     el('asset-nav-progress').hidden = true;
     if (!assetPage.hidden) renderAssetPage();
   }
@@ -3224,6 +3255,7 @@ el('asset-back').addEventListener('click', () => {
   el('open-asset-page').focus();
 });
 el('asset-filter').addEventListener('change', renderAssetPage);
+el('asset-sort').addEventListener('change', renderAssetPage);
 
 function uploadLibraryFile(file) {
   return mediaRequest('/api/media', {

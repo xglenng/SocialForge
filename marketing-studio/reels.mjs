@@ -252,7 +252,7 @@ export async function readReferenceRequest(request) {
   return {...input,reference:{type:file.type,bytes}};
 }
 
-export async function referenceFrame(item, portrait = false) {
+export async function referenceFrame(item, portrait = false, timestamp = 0) {
   if (!item || !['image/jpeg','video/mp4'].includes(item.type)) throw new Error('The reference could not be found in your Media Library.');
   if (!portrait && item.type === 'image/jpeg') return item.bytes;
   if (!ffmpeg) throw new Error('Reference processing is unavailable.');
@@ -267,7 +267,7 @@ export async function referenceFrame(item, portrait = false) {
     await run(ffmpeg,[
       '-hide_banner','-loglevel','error','-nostdin','-max_alloc','67108864','-filter_threads','1',
       '-threads','1','-protocol_whitelist','file','-f',item.type === 'video/mp4' ? 'mov' : 'image2','-i',source,
-      '-map','0:v:0','-frames:v','1','-vf',filters,'-c:v','mjpeg','-threads','1','-q:v','3','-update','1',output
+      ...(timestamp ? ['-ss', String(timestamp)] : []),'-map','0:v:0','-frames:v','1','-vf',filters,'-c:v','mjpeg','-threads','1','-q:v','3','-update','1',output
     ],{timeout:12000,maxBuffer:128*1024});
     return await readFile(output);
   } catch {

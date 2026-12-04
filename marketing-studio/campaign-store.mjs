@@ -441,7 +441,7 @@ export async function createCampaignStore(connectionString) {
     const usage = await mediaUsage(client, workspace);
     if (usage.count >= maxMediaAssets || usage.size + item.bytes.length > maxMediaBytes) return null;
     const { rows } = await client.query(`INSERT INTO socialforge_media (workspace, id, name, type, bytes, size)
-      VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, type, size`, [workspace, id, item.name, item.type, item.bytes, item.bytes.length]);
+      VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, type, size, created_at`, [workspace, id, item.name, item.type, item.bytes, item.bytes.length]);
     return rows[0];
   }
 
@@ -893,7 +893,7 @@ export async function createCampaignStore(connectionString) {
       return usage.count < maxMediaAssets && usage.size < maxMediaBytes;
     },
     async listMedia(workspace) {
-      const result = await pool.query('SELECT id, name, type, size FROM socialforge_media WHERE workspace = $1 ORDER BY created_at DESC', [workspace]);
+      const result = await pool.query('SELECT id, name, type, size, created_at FROM socialforge_media WHERE workspace = $1 ORDER BY created_at DESC, id', [workspace]);
       return result.rows;
     },
     async readMedia(workspace, id) {

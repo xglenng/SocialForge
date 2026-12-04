@@ -1223,3 +1223,19 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .is-video #creation-styles small {display:block;font-weight:400;color:var(--muted);margin-top:3px}
 @media(max-width:760px) {#creation-prompt.is-video {grid-template-columns:minmax(0,1fr)}}
 @media(max-width:375px) {.is-video #creation-styles {grid-template-columns:minmax(0,1fr)}}
+
+:is(.asset-toolbar, .research-gallery-filters) select {
+  border:1px solid var(--line);border-radius:10px;min-height:44px;
+  padding:9px 34px 9px 12px;background-color:var(--surface);color:var(--ink);
+}
+@supports (appearance:base-select) {
+  :is(.asset-toolbar, .research-gallery-filters) select,
+  :is(.asset-toolbar, .research-gallery-filters) select::picker(select) {appearance:base-select}
+  :is(.asset-toolbar, .research-gallery-filters) select {padding-inline:12px}
+  :is(.asset-toolbar, .research-gallery-filters) select::picker(select) {
+    margin-top:5px;padding:5px;border:1px solid var(--line);border-radius:12px;
+    background:var(--surface);color:var(--ink);box-shadow:0 8px 24px #0002;
+  }
+  :is(.asset-toolbar, .research-gallery-filters) option {padding:9px 10px;border-radius:7px}
+  :is(.asset-toolbar, .research-gallery-filters) option:is(:hover,:focus,:checked) {background:var(--soft)}
+}

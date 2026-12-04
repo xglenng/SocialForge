@@ -532,17 +532,34 @@ bind(addReference, 'references');
 const adDialog = el('adaptation');
 const adForm = el('adapt-form');
 
-function openAdCreator(item, saved, source) {
+async function openAdCreator(item, saved, source) {
   if (adapting) return;
-  adReference = { item, saved, source };
+  const video = Boolean(referenceMedia(item).videoUrl);
+  const reference = adReference = { item, saved, source, video };
   adForm.reset();
   el('adapt-source').textContent = item.title;
   el('adapt-preview').replaceChildren(referencePreview(item));
   el('adapt-status').textContent = '';
   el('adapt-generate').textContent = 'Generate 1 image · ' + (state.cost + 5) + ' credits';
-  el('adapt-generate').disabled = false;
+  if (video) el('adapt-generate').textContent = 'Generate video';
+  el('adapt-generate').disabled = video;
   document.querySelectorAll('#references video').forEach(video => video.pause());
   adDialog.showModal();
+  if (video) {
+    try {
+      const response = await fetch('/api/creative-recipes');
+      if (!response.ok) throw new Error();
+      const { enabled, recipes } = await response.json();
+      const recipe = recipes.find(item => item.id === 'multi_shot_video');
+      if (!enabled || !recipe) throw new Error();
+      if (adReference !== reference || !adDialog.open) return;
+      reference.recipe = recipe;
+      el('adapt-generate').textContent = 'Generate video · ' + (recipe.cost + state.cost) + ' credits';
+      el('adapt-generate').disabled = false;
+    } catch {
+      if (adReference === reference && adDialog.open) el('adapt-status').textContent = 'Video generation is currently unavailable.';
+    }
+  }
 }
 
 adDialog.addEventListener('close', () => {
@@ -553,14 +570,16 @@ adForm.addEventListener('submit', async event => {
   if (event.submitter?.formMethod === 'dialog') return;
   event.preventDefault();
   if (adapting || !adReference) return;
-  const { item, saved, source } = adReference;
+  const { item, saved, source, video, recipe } = adReference;
+  if (video && !recipe) return;
   try {
     adapting = true;
     el('adapt-generate').disabled = true;
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
       reference: saved && isSavedMetaAdImage(item) ? { action: 'adapt-saved-meta-image', url: item.url }
         : saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source, ...item.feedPage },
-      direction: adForm.elements.direction.value.trim()
+      direction: adForm.elements.direction.value.trim(),
+      ...(video ? { recipe: { id: recipe.id, cost: recipe.cost }, requestId: crypto.randomUUID() } : {})
     }));
     location.assign('/?library=media');
   } catch (error) {

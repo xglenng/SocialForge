@@ -99,7 +99,7 @@ function normalizeAds(ads) {
       platforms: (Array.isArray(ad.publisher_platform) ? ad.publisher_platform : [ad.publisher_platform])
         .filter(value => typeof value === 'string' && /^[a-z0-9_-]{1,40}$/i.test(value)),
       impressions: Number.isSafeInteger(ad.impressions) && ad.impressions >= 0 ? ad.impressions : null,
-      technique: [ad.display_format, ad.cta_type, ad.description, ad.transcription]
+      technique: [ad.display_format, ad.cta_type, ad.description, ad.full_transcription, ad.transcription]
         .filter(value => typeof value === 'string' && value.trim()).join('\n').slice(0, 1800)
     }];
   });
