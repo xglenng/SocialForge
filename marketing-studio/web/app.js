@@ -3464,7 +3464,8 @@ function setCreationWorking(working) {
   el('creation-back').disabled = working;
   for (const section of [creationPrompt, creationReview]) {
     for (const control of section.querySelectorAll('button, select, input, textarea')) {
-      if (control.id !== 'creation-brief' || creation.type !== 'video') control.disabled = working;
+      const editableVideoBrief = control.id === 'creation-brief' && creation.type === 'video';
+      control.disabled = working && !editableVideoBrief;
     }
   }
 }
@@ -3484,6 +3485,7 @@ function openCreation(asset) {
   creationSocials.reset();
   creationPrompt.reset();
   creationReview.reset();
+  setCreationWorking(false);
   creationPage.hidden = false;
   creationPage.parentElement.classList.add('is-creating');
   el('breadcrumb').textContent = 'Workspace / Create';
@@ -3627,6 +3629,7 @@ creationSocials.addEventListener('submit', async event => {
   if (creation.assets.length) return showCreationReview();
   const session = creation;
   showCreationStep(2);
+  creationPrompt.elements.brief.disabled = false;
   if (session.sourcesType === session.type) return;
   const isVideo = session.type === 'video';
   const mediaPanel = el('creation-media');
