@@ -5,7 +5,8 @@ const maiaAdvertisers = [
   { id: '5YasoW82xDp9XZjvhCSz', name: 'Venue Ink', website: 'https://venue.ink/' }
 ];
 const verifiedBrands = new Map([
-  ['vagaro.com', 'lrZholyhjLE51OK84b92']
+  ['vagaro.com', 'lrZholyhjLE51OK84b92'],
+  ['vibe.co', 'INTPYMZKr0Iqn463Ow6N']
 ]);
 const cache = new Map();
 const discoveryCache = new Map();
@@ -24,7 +25,7 @@ function domainOf(website) {
   return new URL(website).hostname.replace(/^www\./, '');
 }
 
-async function foreplayData(path, params, apiKey) {
+async function foreplayData(path, params, apiKey, includeMetadata = false) {
   const url = new URL(path, 'https://public.api.foreplay.co');
   url.search = new URLSearchParams(params);
   const response = await fetch(url, {
@@ -34,7 +35,7 @@ async function foreplayData(path, params, apiKey) {
   if (!response.ok) throw new Error('HTTP ' + response.status);
   const result = await response.json();
   if (!Array.isArray(result.data)) throw new Error('Unexpected Foreplay response');
-  return result.data;
+  return includeMetadata ? result : result.data;
 }
 
 function brandDomain(value) {
@@ -48,7 +49,7 @@ function brandDomain(value) {
 
 const brandKey = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-async function fetchAds(domain, knownId, name, apiKey) {
+async function fetchAds(domain, knownId, name, apiKey, { media = '', cursor = '' } = {}) {
   let id = knownId;
   if (!id) {
     const domainStem = domain.split('.')[0];
@@ -59,23 +60,25 @@ async function fetchAds(domain, knownId, name, apiKey) {
       .some(value => brandDomain(value) === domain);
     const validId = brand => typeof brand.id === 'string' && /^[a-z0-9_-]{1,100}$/i.test(brand.id);
     const matchesName = brand => names.has(brandKey(brand.name));
-    const match = candidates.find(brand => validId(brand) && hasOfficialDomain(brand) && matchesName(brand))
-      ?? candidates.find(brand => validId(brand) && matchesName(brand) &&
-        !brandDomain(brand.url));
-    if (match) id = match.id;
-    else {
+    const exact = brand => validId(brand) && hasOfficialDomain(brand) && matchesName(brand);
+    id = candidates.find(exact)?.id;
+    if (!id) {
       const lookup = await foreplayData('/api/discovery/brands', {
-        query: name === domain ? domainStem : name, limit: '5', include_empty: 'false'
-      }, apiKey);
-      id = lookup.find(brand => validId(brand) && matchesName(brand) && hasOfficialDomain(brand))?.id;
+        query: name, limit: '5', include_empty: 'false'
+      }, apiKey).catch(() => []);
+      id = lookup.find(exact)?.id ?? candidates.find(brand => validId(brand) &&
+        matchesName(brand) && !brandDomain(brand.url))?.id;
     }
   }
   if (!id) return { ads: [], status: 'unmatched' };
-  const ads = await foreplayData('/api/brand/getAdsByBrandId', {
-    brand_ids: id, limit: '20', order: 'newest'
-  }, apiKey);
-  const previews = normalizeAds(ads);
-  return { ads: previews, status: previews.length ? 'ready' : 'empty' };
+  const result = await foreplayData('/api/brand/getAdsByBrandId', {
+    brand_ids: id, limit: '20', order: 'newest',
+    ...(media ? { display_format: media } : {}), ...(cursor ? { cursor } : {})
+  }, apiKey, true);
+  const previews = normalizeAds(result.data);
+  const next = result.metadata?.cursor;
+  return { ads: previews, status: previews.length ? 'ready' : 'empty',
+    nextCursor: typeof next === 'string' && next !== cursor ? next : '' };
 }
 
 function normalizeAds(ads) {
@@ -123,15 +126,15 @@ export function discoverMetaCreatives(apiKey, topic) {
   return result;
 }
 
-function cachedAds(advertiser, apiKey) {
+function cachedAds(advertiser, apiKey, options) {
   const domain = domainOf(advertiser.website);
-  const cacheKey = advertiser.id ?? domain;
+  const cacheKey = JSON.stringify([advertiser.id ?? domain, options?.media || '', options?.cursor || '']);
   const now = Date.now();
   const entry = cache.get(cacheKey);
   if (entry?.pending) return entry.pending;
   if (entry?.expires > now) return Promise.resolve(entry.value);
   for (const [key, cached] of cache) if (cached.expires <= now) cache.delete(key);
-  const pending = fetchAds(domain, advertiser.id, advertiser.name, apiKey).then(value => {
+  const pending = fetchAds(domain, advertiser.id, advertiser.name, apiKey, options).then(value => {
     cache.set(cacheKey, { expires: Date.now() + (value.status === 'ready' ? day : 300_000), value });
     return value;
   }).catch(error => {
@@ -144,7 +147,7 @@ function cachedAds(advertiser, apiKey) {
   return pending;
 }
 
-export async function readForeplayAds(workspace, apiKey, watchlist = {}, competitorName = '', metaToken) {
+export async function readForeplayAds(workspace, apiKey, watchlist = {}, competitorName = '', metaToken, options) {
   const selected = watchlist.competitors ?? [];
   const legacy = workspace === 'maia' ? maiaAdvertisers.filter(advertiser =>
     !selected.some(item => domainOf(item.website) === domainOf(advertiser.website)) &&
@@ -158,16 +161,16 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}, competi
     const brandId = id ?? verifiedBrands.get(domainOf(website));
     const [meta, provider] = await Promise.all([
       readMetaAds(website, metaToken),
-      apiKey ? cachedAds({ name, website, id: brandId }, apiKey) : null
+      apiKey ? cachedAds({ name, website, id: brandId }, apiKey, options) : null
     ]);
     const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta
       : provider ?? meta ?? { ads: [], status: 'unconfigured' };
-    return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, ads: result.ads.filter(ad => !requiresImage || ad.thumbnailUrl).map(ad => ({
+    return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, nextCursor: result.nextCursor, ads: result.ads.filter(ad => !requiresImage || ad.thumbnailUrl).map(ad => ({
       ...ad, requiresImage, visualReference: Boolean(ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co'), competitor: name, title: ad.title || name + ' ad'
     })) };
   }));
   return {
-    advertisers: results.map(({ name, website, defaultAdvertiser, status }) => ({ name, website, defaultAdvertiser, status })),
+    advertisers: results.map(({ name, website, defaultAdvertiser, status, nextCursor }) => ({ name, website, defaultAdvertiser, status, nextCursor })),
     ads: results.flatMap(result => result.ads).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)),
     unavailable: results.some(result => result.status === 'error' || result.status === 'unconfigured')
   };

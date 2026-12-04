@@ -83,8 +83,14 @@ export async function handleCompetitors(request, response, url, workspace, profi
   if (request.method === 'GET' && url.searchParams.get('feed') === 'inspiration') {
     return respond(response, 200, await inspirationFeed());
   }
+  async function competitorFeed(name, media, cursor) {
+    const options = name ? { media: media === 'video' ? 'video' : '', cursor: text(cursor, 2048) } : {};
+    return readForeplayAds(workspace, process.env.FOREPLAY_API_KEY,
+      (await store.readCompetitors(workspace))?.data, name, await getMetaToken(), options);
+  }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
-    return respond(response, 200, await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, text(url.searchParams.get('competitor'), 80), await getMetaToken()));
+    return respond(response, 200, await competitorFeed(text(url.searchParams.get('competitor'), 80),
+      url.searchParams.get('media'), url.searchParams.get('cursor')));
   }
   if (request.method === 'GET') {
     const saved = await store.readCompetitors(workspace);
@@ -160,7 +166,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
   }
   if (input?.action === 'adapt-ad') {
     const feed = input.source === 'inspiration' ? await inspirationFeed()
-      : await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY, (await store.readCompetitors(workspace))?.data, '', await getMetaToken());
+      : await competitorFeed(text(input.competitor, 80), input.media, input.cursor);
     const ads = feed.ads ?? [...feed.ideas, ...feed.inspiration];
     const ad = ads.find(item => item.url === input.url);
     if (!ad) return respond(response, 404, { error: 'This ad is no longer in the feed. Refresh and choose another ad.' });

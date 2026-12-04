@@ -286,7 +286,11 @@ function render() {
   const visible = [...foreplay.ads.filter(item => visibleNames.has(item.competitor) && !savedUrls.has(item.url)), ...references.toReversed()]
     .filter(item => !selectedName || item.competitor === selectedName);
   renderFilteredReferences(visible, competitors, references);
-  const availability = foreplay.advertisers.find(advertiser => advertiser.name === selectedName)?.status;
+  const advertiser = foreplay.advertisers.find(item => item.name === selectedName);
+  const more = el('load-more-ads');
+  more.hidden = !selectedName || !advertiser?.nextCursor;
+  more.disabled = foreplayLoading;
+  const availability = advertiser?.status;
   el('foreplay-status').textContent = foreplayLoading ? (selectedName ? 'Searching ads for ' + selectedName + '…' : 'Loading competitor ads…')
     : availability === 'error' || availability === 'unconfigured' || (!selectedName && foreplay.unavailable)
       ? 'Some competitor ads are temporarily unavailable.' : '';
@@ -340,7 +344,10 @@ function renderFilteredReferences(items, competitors, references) {
 }
 
 for (const id of ['research-sort', 'research-media-filter', 'research-source-filter']) {
-  el(id).addEventListener('change', () => render());
+  el(id).addEventListener('change', () => {
+    if (id === 'research-media-filter' && selectedName) void refreshForeplay(selectedName);
+    else render();
+  });
 }
 
 function isMetaLink(value) {
@@ -552,7 +559,7 @@ adForm.addEventListener('submit', async event => {
     el('adapt-generate').disabled = true;
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
       reference: saved && isSavedMetaAdImage(item) ? { action: 'adapt-saved-meta-image', url: item.url }
-        : saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source },
+        : saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source, ...item.feedPage },
       direction: adForm.elements.direction.value.trim()
     }));
     location.assign('/?library=media');
@@ -575,21 +582,33 @@ function selectCompetitor(name) {
   void refreshForeplay(name);
 }
 
-async function refreshForeplay(name = '') {
+el('load-more-ads').addEventListener('click', () => {
+  const cursor = foreplay.advertisers.find(item => item.name === selectedName)?.nextCursor;
+  if (selectedName && cursor && !foreplayLoading) void refreshForeplay(selectedName, cursor);
+});
+
+async function refreshForeplay(name = '', cursor = '') {
   const current = ++foreplayRequest;
   foreplayLoading = true;
   render();
   try {
-    const query = '?feed=foreplay' + (name ? '&competitor=' + encodeURIComponent(name) : '');
-    const feed = await request('GET', undefined, query);
+    const media = name ? el('research-media-filter').value : '';
+    const query = new URLSearchParams({ feed: 'foreplay', competitor: name, media, cursor });
+    const feed = await request('GET', undefined, '?' + query);
     if (current !== foreplayRequest) return;
+    if (name && cursor && feed.unavailable) throw new Error('Could not load more ads. Try again.');
+    const incoming = feed.ads.map(item => name ? { ...item, feedPage: { competitor: name, media, cursor } } : item);
+    const previous = foreplay.ads.filter(item => cursor || item.competitor !== name);
     foreplay = name ? {
       advertisers: [...foreplay.advertisers.filter(item => item.name !== name), ...feed.advertisers],
-      ads: [...foreplay.ads.filter(item => item.competitor !== name), ...feed.ads],
+      ads: [...new Map([...previous, ...incoming].map(item => [item.competitor + '\n' + item.url, item])).values()],
       unavailable: feed.unavailable
-    } : feed;
+    } : { ...feed, ads: incoming };
   } catch {
-    if (current === foreplayRequest) foreplay.unavailable = true;
+    if (current === foreplayRequest) {
+      foreplay.unavailable = true;
+      if (cursor) setStatus('Could not load more ads. Try again.');
+    }
   } finally {
     if (current === foreplayRequest) {
       foreplayLoading = false;
