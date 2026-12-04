@@ -3135,7 +3135,8 @@ async function initializeWorkspace() {
     render();
     showSource();
     await initializeStorage();
-    if (storageMode === 'shared' && new URLSearchParams(location.search).get('create') === 'competitor-ad') {
+    const creationEntry = new URLSearchParams(location.search).get('create');
+    if (storageMode === 'shared' && ['competitor-ad','ad-concept'].includes(creationEntry)) {
       const brief = sessionStorage.getItem('socialforge-competitor-brief');
       if (brief) {
         openCreation();
@@ -3146,6 +3147,10 @@ async function initializeWorkspace() {
           const url = new URL(location.href);
           url.searchParams.delete('create');
           history.replaceState(history.state, '', url);
+          if (creationEntry === 'ad-concept') {
+            creation.type = 'video';
+            await chooseCreationSocials();
+          }
         }
       }
     }

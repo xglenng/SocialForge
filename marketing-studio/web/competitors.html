@@ -83,4 +83,21 @@
       <button form="adapt-form" type="submit" id="adapt-generate" class="primary">Generate 1 image</button>
     </div>
   </dialog>
+  <dialog id="ad-concepts-dialog" class="research-dialog research-ad-dialog" aria-labelledby="ad-concepts-heading">
+    <div class="research-dialog-head">
+      <h2 id="ad-concepts-heading">Find ad concepts</h2>
+      <form method="dialog"><button class="research-action" aria-label="Close ad concepts">×</button></form>
+    </div>
+    <div class="research-ad-body">
+      <p id="ad-concepts-source" class="date"></p>
+      <form id="ad-concepts-form" class="form-stack">
+        <label>Campaign goal <span class="date">(optional)</span>
+          <textarea name="goal" rows="2" maxlength="350" placeholder="Example: Show how our product solves a common problem"></textarea>
+        </label>
+        <button id="ad-concepts-generate" class="primary" type="submit">Find ad concepts</button>
+      </form>
+      <p id="ad-concepts-status" class="account-status" role="status"></p>
+      <div id="ad-concepts-results" class="form-stack"></div>
+    </div>
+  </dialog>
 </section>

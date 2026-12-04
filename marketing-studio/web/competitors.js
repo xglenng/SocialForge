@@ -392,6 +392,13 @@ function renderReferences(visible, competitors, references, filtered) {
       if (image?.complete && image.naturalWidth) actions.append(adapt);
       else image?.addEventListener('load', () => actions.prepend(adapt), { once: true });
     }
+    if (!saved || savedMetaImage || item.notes || referenceMedia(item).videoUrl || referenceMedia(item).thumbnailUrl) {
+      const concepts = element('button', 'Find ad concepts', 'secondary');
+      concepts.type = 'button';
+      concepts.disabled = !state.ai;
+      concepts.addEventListener('click', () => openAdConcepts(item,saved));
+      actions.append(concepts);
+    }
     if (!isMetaLink(item.url)) {
       const original = link('Open original', item.url);
       original.className = 'research-original';
@@ -529,6 +536,79 @@ function bind(form, key) {
   });
 }
 bind(addReference, 'references');
+const conceptsDialog = el('ad-concepts-dialog');
+const conceptsForm = el('ad-concepts-form');
+const conceptsButton = el('ad-concepts-generate');
+const conceptsStatus = el('ad-concepts-status');
+const conceptsResults = el('ad-concepts-results');
+let conceptReference;
+let conceptsRunning = false;
+
+function adReferenceRequest(item,saved,source) {
+  return saved && isSavedMetaAdImage(item) ? {action:'adapt-saved-meta-image',url:item.url}
+    : saved ? {action:'adapt',reference:item}
+    : {action:'adapt-ad',url:item.url,source,...item.feedPage};
+}
+
+function openAdConcepts(item,saved) {
+  if (conceptsRunning) {
+    conceptsDialog.showModal();
+    return;
+  }
+  conceptReference = adReferenceRequest(item,saved);
+  conceptsForm.reset();
+  conceptsButton.textContent = 'Find 3 concepts · ' + state.cost + ' credits';
+  el('ad-concepts-source').textContent = item.title;
+  conceptsStatus.textContent = '';
+  conceptsResults.replaceChildren();
+  document.querySelectorAll('#references video').forEach(video=>video.pause());
+  conceptsDialog.showModal();
+}
+
+conceptsForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  if (!conceptReference || conceptsRunning) return;
+  conceptsRunning = true;
+  conceptsButton.disabled = true;
+  conceptsResults.replaceChildren();
+  conceptsStatus.textContent = 'Developing three concepts for your brand…';
+  try {
+    const {ideas,referenceBasis} = await request('POST',{
+      ...conceptReference,output:'concepts',direction:conceptsForm.elements.goal.value.trim()
+    });
+    conceptsStatus.textContent = '3 concepts · Reference analyzed: ' + referenceBasis.toLowerCase();
+    for (const idea of ideas) {
+      const card = element('article','','creative-recipe-card');
+      const shots = element('ol');
+      for (const shot of idea.shots) {
+        const item = element('li');
+        item.append(element('strong',shot.timing),element('p',shot.visual),element('p',shot.audio,'date'));
+        shots.append(item);
+      }
+      const label = element('label','Generation prompt');
+      const prompt = element('textarea',idea.prompt);
+      prompt.rows = 4;
+      prompt.maxLength = 600;
+      label.append(prompt);
+      const use = element('button','Use in Create video','secondary');
+      use.type = 'button';
+      use.addEventListener('click',()=>{
+        const brief = prompt.value.trim();
+        if (!brief) { prompt.focus(); return; }
+        sessionStorage.setItem('socialforge-competitor-brief',brief);
+        location.assign('/?create=ad-concept');
+      });
+      card.append(element('h3',idea.title),element('strong',idea.hook),element('h4','Shot list'),shots,label,use);
+      conceptsResults.append(card);
+    }
+  } catch (error) {
+    conceptsStatus.textContent = error.message;
+  } finally {
+    conceptsRunning = false;
+    conceptsButton.disabled = false;
+  }
+});
+
 const adDialog = el('adaptation');
 const adForm = el('adapt-form');
 
@@ -587,8 +667,7 @@ adForm.addEventListener('submit', async event => {
     adapting = true;
     el('adapt-generate').disabled = true;
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
-      reference: saved && isSavedMetaAdImage(item) ? { action: 'adapt-saved-meta-image', url: item.url }
-        : saved ? { action: 'adapt', reference: item } : { action: 'adapt-ad', url: item.url, source, ...item.feedPage },
+      reference: adReferenceRequest(item,saved,source),
       direction: adForm.elements.direction.value.trim(),
       ...(video ? { recipe: { id: recipe.id, cost: recipe.cost }, requestId: crypto.randomUUID() } : {})
     }));
