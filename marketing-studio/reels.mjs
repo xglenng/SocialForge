@@ -205,18 +205,19 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     }
     const overlayInputs = [];
     let videoOutput = 'out';
-    const isAd = Array.isArray(overlay?.dashboardRows);
-    if (isAd) {
+    const upperDashboard = overlay?.layout === 'upper_dashboard' ||
+      (!overlay?.layout && Array.isArray(overlay?.dashboardRows));
+    if (upperDashboard) {
       // Replace the entire graphics region so generated marks cannot show between overlays.
       filters.push('[out]drawbox=x=0:y=0:w=iw:h=680:color=0xEEE9DF:t=fill[clean]');
       videoOutput = 'clean';
     }
     for (const {text,top,fontSize,width,timing,dashboard} of [
-      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
-      ...(isAd && overlay.dashboardTitle ? [{
+      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.layout === 'full_frame' ? 950 : 190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
+      ...(upperDashboard && overlay.dashboardTitle ? [{
         text:overlay.dashboardTitle,dashboard:true,timing:`gte(t,4)*lt(t,${seconds - 2})`
       }] : []),
-      {text:overlay?.cta,top:isAd ? 190 : 950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(isAd ? 2 : 3,seconds / 2)})`},
+      {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end}) =>
         ({text,top:760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {

@@ -121,7 +121,8 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     if (recipe.id === 'multi_shot_video' && input.overlay) {
       const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
       const { brand, headline, dashboardTitle, dashboardRows, cta } = input.overlay;
-      overlay = { brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
+      overlay = { layout: input.overlay.layout === 'upper_dashboard' && clean(dashboardTitle,30)
+        ? 'upper_dashboard' : 'full_frame', brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
         dashboardTitle:clean(dashboardTitle,30), dashboardRows:Array.isArray(dashboardRows)
           ? dashboardRows.slice(0,3).map(row=>clean(row,24)).filter(Boolean) : [] };
       if (!overlay.headline || !overlay.cta) return respond(response,400,{error:'The video is missing its overlay copy.'});
@@ -132,8 +133,8 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       try {
         const task = overlay
           ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:true,
-            promptText:('Use a quiet instrumental soundtrack with no speech. One continuous uncut shot for the entire video. Locked-off camera with no zoom or reframing. ' +
-              'Keep the entire person and laptop below the upper 53 percent of the frame. Leave that upper area clear for graphics added later. No letters, symbols, interface graphics, or end cards. ' +
+            promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Keep the footage free of lettering and logos. ' +
+              (overlay.layout === 'upper_dashboard' ? 'Keep the upper half clear for a separate overlay and keep the subject below it. ' : '') +
               input.prompt.trim()).slice(0,1000)})
           : await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
         if (!uuid.test(task.id ?? '')) throw new Error('Generation did not confirm the recipe task.');
