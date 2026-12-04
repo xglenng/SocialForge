@@ -8,7 +8,22 @@ export const similarVideoRenderCost = 130;
 const recipes = [
   {id:'product_ad',name:'Product Ad Reel',description:'Turn a product photo into a short vertical promo.',cost:236,duration:5,reference:true,outputs:1},
   {id:'multi_shot_video',name:'Multi-Shot Reel',description:'Turn one story prompt into a vertical video with multiple scenes.',cost:similarVideoRenderCost,duration:10,reference:false,outputs:1},
-  {id:'product_campaign_image',name:'Product Campaign Image',description:'Create four campaign images from a product photo.',cost:144,reference:true,outputs:4}
+  {id:'product_campaign_image',name:'Product Campaign Image',description:'Create four campaign images from a product photo.',cost:144,reference:true,outputs:4},
+  {id:'product_swap',name:'Product Swap',description:'Replace a product in an existing video.',cost:428,duration:10,outputs:1,brief:false,files:[
+    {name:'referenceVideo',label:'Original product video (1.8–15 seconds)',type:'video/mp4'},
+    {name:'originalProductImage',label:'Original product photo',type:'image/jpeg'},
+    {name:'replacementImage',label:'Replacement product photo',type:'image/jpeg'}
+  ]},
+  {id:'product_ugc',name:'Product UGC',description:'Create a presenter-led vertical product video.',cost:408,duration:10,outputs:1,brief:'optional',files:[
+    {name:'characterImage',label:'Creator photo',type:'image/jpeg'},
+    {name:'productImage',label:'Product photo',type:'image/jpeg'}
+  ]},
+  {id:'ad_localization',name:'Ad Localization',description:'Localize an existing ad image.',cost:21,outputs:1,brief:false,language:true,files:[
+    {name:'referenceImage',label:'Source ad image',type:'image/jpeg'}
+  ]},
+  {id:'marketing_stock_image',name:'Marketing Stock Image',description:'Create four high-quality marketing images.',cost:88,outputs:4,files:[
+    {name:'referenceImage',label:'Brand logo (optional)',type:'image/jpeg',optional:true}
+  ]}
 ];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const checking = new Map();
@@ -19,6 +34,41 @@ function recipeInput(recipe,prompt,image) {
   return recipe.id === 'product_ad'
     ? {...options,version:'2026-07',productImages:[image],userConcept:brief}
     : {...options,version:'2026-06',mode:'auto',prompt:brief,...(image ? {firstFrame:image} : {})};
+}
+
+async function uploadRecipeReference(key, file) {
+  if (file.bytes.length <= 3 * 1024 * 1024) {
+    return {uri:'data:' + file.type + ';base64,' + file.bytes.toString('base64')};
+  }
+  const filename = file.type === 'video/mp4' ? 'reference.mp4' : 'reference.jpg';
+  const {uploadUrl, fields, runwayUri} = await runway(key,'/uploads',{filename,type:'ephemeral'});
+  const url = new URL(uploadUrl);
+  if (url.protocol !== 'https:' || url.username || url.password || !runwayUri?.startsWith('runway://')) {
+    throw new Error('Runway did not return a valid upload target.');
+  }
+  const form = new FormData();
+  for (const [name,value] of Object.entries(fields)) form.append(name,value);
+  form.append('file',new Blob([file.bytes],{type:file.type}),filename);
+  const response = await fetch(url,{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(45000)});
+  if (!response.ok) throw new Error('Runway could not upload the reference.');
+  return {uri:runwayUri};
+}
+
+async function documentedRecipeInput(recipe, input, key) {
+  const fields = await Promise.all(recipe.files.filter(field => Buffer.isBuffer(input.files?.[field.name]?.bytes))
+    .map(async ({name}) => [name,await uploadRecipeReference(key,input.files[name])]));
+  const assets = Object.fromEntries(fields);
+  const base = {version:'2026-06'};
+  if (recipe.id === 'product_swap') {
+    const {replacementImage,...source} = assets;
+    return {...base,...source,newProductImages:[replacementImage],resolution:'720p',duration:recipe.duration,audio:true};
+  }
+  if (recipe.id === 'product_ugc') {
+    const userConcept = input.prompt.trim();
+    return {...base,...assets,duration:recipe.duration,ratio:'720:1280',audio:true,...(userConcept ? {userConcept} : {})};
+  }
+  if (recipe.id === 'ad_localization') return {...base,...assets,targetLanguage:input.targetLanguage.trim()};
+  return {...base,...assets,prompt:input.prompt.trim(),quality:'high',outputCount:recipe.outputs};
 }
 
 async function checkRecipe(store,key,workspace,recipe,job) {
@@ -46,7 +96,7 @@ async function checkRecipe(store,key,workspace,recipe,job) {
       const type = recipe.duration ? 'video/mp4' : 'image/jpeg';
       if (recipe.duration) {
         if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Generation returned an invalid MP4.');
-        bytes = await assembleStoryClips([{ bytes }], null, job.overlay, recipe.duration, [recipe.duration]);
+        bytes = await assembleStoryClips([{ bytes }], null, job.overlay, recipe.duration, [recipe.duration], recipe.id === 'product_swap');
       } else {
         bytes = await recipeImageJpeg(bytes);
         if (bytes.length > 8 * 1024 * 1024) throw new Error('The generated image exceeds 8 MB.');
@@ -84,7 +134,7 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       return respond(response,200,{job:current ? {status:current.status,error:current.error?.replace(/Runway/gi, 'Generation'),outputs:current.outputs} : null,warning});
     }
     let input;
-    try { input = await readReferenceRequest(request); }
+    try { input = await readReferenceRequest(request, recipe.files); }
     catch { return respond(response,400,{error:'Could not read the recipe brief or reference.'}); }
     if (url.searchParams.get('action') === 'caption') {
       if (!recipe.duration || !uuid.test(input?.mediaId ?? '')) return respond(response,400,{error:'Choose a generated recipe video.'});
@@ -100,14 +150,21 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       const id = [hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
       const existing = (await store.listMedia(workspace)).find(item=>item.id===id);
       if (existing) return respond(response,200,{item:existing});
-      const bytes = await assembleStoryClips([file],null,{captions},recipe.duration,[recipe.duration]);
+      const bytes = await assembleStoryClips([file],null,{captions},recipe.duration,[recipe.duration],recipe.id === 'product_swap');
       const item = await store.addMedia(workspace,id,{type:'video/mp4',name:recipe.name + ' · Captioned.mp4',bytes});
       return item ? respond(response,201,{item}) : respond(response,409,{error:'Make room in the Media Library for the captioned video.'});
     }
     if (!key) return respond(response,503,{error:'Generation is unavailable.'});
-    if (!uuid.test(input?.requestId ?? '') || typeof input.prompt !== 'string' || !input.prompt.trim() ||
-        input.prompt.length > 1500 || input.quotedCost !== recipe.cost) {
+    if (!uuid.test(input?.requestId ?? '') || typeof input.prompt !== 'string' ||
+        ((recipe.brief ?? true) === true && !input.prompt.trim()) || input.prompt.length > 1500 || input.quotedCost !== recipe.cost) {
       return respond(response,400,{error:'Enter a short brief and check the recipe price.'});
+    }
+    if (recipe.files?.some(field => !field.optional && !Buffer.isBuffer(input.files?.[field.name]?.bytes))) {
+      return respond(response,400,{error:'Add the required reference files.'});
+    }
+    if (recipe.language && (typeof input.targetLanguage !== 'string' ||
+        !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/.test(input.targetLanguage.trim()))) {
+      return respond(response,400,{error:'Enter a target language code, such as es or zh-Hant.'});
     }
     let image;
     if (Buffer.isBuffer(input.reference?.bytes)) {
@@ -142,7 +199,9 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
                   overlay.cta.split(/\s+/).slice(0, 6).join(' ') + '." Finish speaking by second 8, close your mouth naturally, and hold eye contact through the end. ' +
                   'Match the lighting and energy described here: ' + input.prompt.trim().slice(0,220)
                 : input.prompt.trim())).slice(0,1000)})
-          : await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
+          : await runway(key,'/recipes/' + recipe.id,recipe.files
+            ? await documentedRecipeInput(recipe,input,key)
+            : recipeInput(recipe,input.prompt.trim(),image));
         if (!uuid.test(task.id ?? '')) throw new Error('Generation did not confirm the recipe task.');
         await store.recordRecipeTask(workspace,input.requestId,task.id);
       } catch (error) {

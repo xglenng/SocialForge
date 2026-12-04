@@ -2213,7 +2213,25 @@ for (const container of [el('creative-dashboard'), el('creative-library-list'), 
     recipeForm.elements.prompt.value = (idea?.generationBrief || [
       editedPrompt || guide?.prompt || recipe.description, templateBusinessContext()
     ].filter(Boolean).join('\n\n')).slice(0,1500);
-    el('creative-recipe-reference').required = recipe.reference;
+    const prompt = recipeForm.elements.prompt;
+    el('creative-recipe-brief').hidden = recipe.brief === false;
+    prompt.required = (recipe.brief ?? true) === true;
+    const reference = el('creative-recipe-reference');
+    reference.required = Boolean(recipe.reference);
+    reference.disabled = Boolean(recipe.files);
+    el('creative-recipe-reference-label').hidden = reference.disabled;
+    const inputs = el('creative-recipe-inputs');
+    inputs.hidden = !recipe.files;
+    inputs.innerHTML = recipe.files?.map(field => '<label>' + safe(field.label) +
+      '<input type="file" name="' + safe(field.name) + '" accept="' +
+      (field.type === 'video/mp4' ? '.mp4' : '.jpg,.jpeg,.png') + '"' + (field.optional ? '' : ' required') +
+      '></label>').join('') ?? '';
+    if (recipe.language) inputs.insertAdjacentHTML('beforeend',
+      '<label>Target language code<input name="targetLanguage" required maxlength="20" placeholder="es, fr, or zh-Hant"></label>');
+    const preset = el('creative-recipe-preset');
+    preset.hidden = !recipe.files;
+    preset.textContent = recipe.duration ? recipe.duration + ' seconds · 720p · Audio included' :
+      recipe.outputs === 4 ? '4 images · High quality' : '1 localized image';
     el('creative-recipe-reference-label').firstChild.textContent = recipe.reference ? 'Product photo' : 'Starting image (optional)';
     recipeForm.querySelector('button').textContent = 'Generate · ' + recipe.cost + ' credits';
     el('creative-recipe-status').textContent = '';
@@ -2276,9 +2294,29 @@ recipeForm.addEventListener('submit',async event => {
   el('creative-recipe-status').textContent = 'Starting generation…';
   try {
     const requestId = crypto.randomUUID();
-    const options = await generationRequest(el('creative-recipe-reference'),{
-      requestId,prompt:recipeForm.elements.prompt.value.trim(),quotedCost:state.recipe.cost
-    });
+    const data = {requestId,prompt:recipeForm.elements.prompt.value.trim(),quotedCost:state.recipe.cost};
+    let options;
+    if (state.recipe.files) {
+      if (state.recipe.language) data.targetLanguage = recipeForm.elements.targetLanguage.value.trim();
+      const form = new FormData();
+      form.set('input',JSON.stringify(data));
+      for (const field of state.recipe.files) {
+        const input = recipeForm.elements[field.name];
+        const file = input.files[0];
+        if (!file) continue;
+        if (field.type === 'video/mp4' && (file.size > 24 * 1024 * 1024 || !/\.mp4$/i.test(file.name))) {
+          throw new Error('Choose an MP4 up to 24 MB.');
+        }
+        if (field.type === 'image/jpeg' && !/\.(jpe?g|png)$/i.test(file.name)) {
+          throw new Error('Choose a JPEG or PNG image.');
+        }
+        const {body} = await generationRequest(input,{});
+        form.set(field.name,body.get('reference'));
+      }
+      options = {body:form};
+    } else {
+      options = await generationRequest(el('creative-recipe-reference'),data);
+    }
     if (activeRecipe !== state) return;
     await mediaRequest(recipePath(state),{method:'POST',...options});
     state.requestId = requestId;

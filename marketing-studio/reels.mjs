@@ -171,7 +171,7 @@ function dashboardOverlay(title, rows) {
   </svg>`).render().asPng();
 }
 
-export async function assembleStoryClips(clips, audio, overlay, seconds = 15, durations = storyReelSegments[seconds]) {
+export async function assembleStoryClips(clips, audio, overlay, seconds = 15, durations = storyReelSegments[seconds], preserveFrame = false) {
   if (!ffmpeg || !durations || clips.length !== durations.length) throw new Error('The Reel footage is incomplete.');
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
   try {
@@ -179,8 +179,10 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     await Promise.all(inputs.map((path, slot) => writeFile(path, clips[slot].bytes)));
     const audioPath = join(directory,'soundtrack');
     const output = join(directory, 'reel.mp4');
+    const framing = preserveFrame ? 'scale=trunc(iw/2)*2:trunc(ih/2)*2' :
+      'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280';
     const filters = inputs.map((_, slot) =>
-      `[${slot}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${durations[slot]},trim=duration=${durations[slot]},setpts=PTS-STARTPTS[v${slot}]`);
+      `[${slot}:v]${framing},setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${durations[slot]},trim=duration=${durations[slot]},setpts=PTS-STARTPTS[v${slot}]`);
     const hasAudio = audio ? [] : await Promise.all(inputs.map(async path => {
       try {
         const { stderr } = await run(ffmpeg,['-hide_banner','-nostdin','-protocol_whitelist','file','-f','mov','-i',path,
@@ -268,10 +270,10 @@ export async function readReferenceFrame(store, workspace, id, portrait = false)
   return referenceFrame(item,portrait);
 }
 
-export async function readReferenceRequest(request) {
+export async function readReferenceRequest(request, fields) {
   const contentType = request.headers['content-type'] ?? '';
   if (!contentType.startsWith('multipart/form-data;')) return readJson(request);
-  const limit = 24 * 1024 * 1024 + 16384;
+  const limit = (fields ? 40 : 24) * 1024 * 1024 + 16384;
   const chunks = [];
   let size = 0;
   for await (const chunk of request.iterator({destroyOnReturn:false})) {
@@ -284,14 +286,21 @@ export async function readReferenceRequest(request) {
   }
   const form = await new Response(Buffer.concat(chunks,size),{headers:{'Content-Type':contentType}}).formData();
   const input = JSON.parse(form.get('input'));
-  const file = form.get('reference');
-  const fileLimit = file?.type === 'image/jpeg' ? 8 : file?.type === 'video/mp4' ? 24 : 0;
-  if (!fileLimit || !file.size || file.size > fileLimit * 1024 * 1024) throw new Error('Use a JPEG up to 8 MB or an MP4 up to 24 MB.');
-  const bytes = Buffer.from(await file.arrayBuffer());
-  if (file.type === 'image/jpeg' ? bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 : bytes.toString('ascii',4,8) !== 'ftyp') {
-    throw new Error('The reference file does not match its format.');
+  const references = {};
+  for (const {name, type} of fields ?? [{name:'reference'}]) {
+    const file = form.get(name);
+    if (!file && fields) continue;
+    const fileLimit = file?.type === 'image/jpeg' ? 8 : file?.type === 'video/mp4' ? 24 : 0;
+    if (!fileLimit || (type && file.type !== type) || !file.size || file.size > fileLimit * 1024 * 1024) {
+      throw new Error('Use a JPEG up to 8 MB or an MP4 up to 24 MB.');
+    }
+    const bytes = Buffer.from(await file.arrayBuffer());
+    if (file.type === 'image/jpeg' ? bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 : bytes.toString('ascii',4,8) !== 'ftyp') {
+      throw new Error('The reference file does not match its format.');
+    }
+    references[name] = {type:file.type,bytes};
   }
-  return {...input,reference:{type:file.type,bytes}};
+  return fields ? {...input,files:references} : {...input,reference:references.reference};
 }
 
 export async function referenceFrame(item, portrait = false, timestamp = 0) {
