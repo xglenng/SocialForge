@@ -2512,7 +2512,6 @@ storyReelDialog.addEventListener('close', () => {
   el('story-reel-output').pause();
 });
 
-const maiaDemoScreens = new Map(maiaIdeaPreviews);
 
 function updateLibraryControls() {
   el('close-media').disabled = libraryBusy && !libraryLoading;
@@ -3262,14 +3261,18 @@ const creationStyles = {
     ['How it works', 'Illustrate one visible step or benefit with a simple, clear composition.']
   ],
   video: [
-    ['App demo', 'Open with the viewer’s problem, then walk through the real screens that show the solution.'],
-    ['Feature spotlight', 'Lead with a visible benefit and use the supplied media to demonstrate one feature.'],
-    ['Quick tutorial', 'Explain one action per scene and give the viewer a clear next step.'],
-    ['Behind the scenes', 'Use the supplied footage to tell a short, conversational story about how the business works.']
+    ['App walkthrough', 'Introduce a workflow through the problem it solves and the steps someone can take.', 'Problem → workflow'],
+    ['Feature reveal', 'Build anticipation around one new feature and end with a clear reveal.', 'Build → payoff'],
+    ['Quick explainer', 'Break one idea into simple, useful steps with short lines.', 'Clear and practical'],
+    ['POV reel', 'Open with a relatable moment and tell the story in a direct, conversational voice.', 'Fast and conversational'],
+    ['Brand story', 'Tell a grounded story about why the business exists and who it helps.', 'Personal and grounded'],
+    ['Auto direction', '', 'Use my brief and brand']
   ]
 };
 const creationTuning = [
-  { label:'Purpose', options:['Product launch', 'Educational post', 'Brand story', 'Offer spotlight'] },
+  { label:'Structure', type:'video', options:['Product reveal', 'Step-by-step', 'Customer perspective', 'Brand narrative'] },
+  { label:'Text style', type:'video', options:['Minimal copy', 'Bold headlines', 'Short callouts'] },
+  { label:'Purpose', type:'image', options:['Product launch', 'Educational post', 'Brand story', 'Offer spotlight'] },
   { label:'Tone', options:['Conversational', 'Calm and confident', 'Bold and energetic', 'Playful'] },
   { label:'Angle', options:['Problem to solution', 'Before and after', 'How it works', 'Day in the life'] },
   { label:'Opening hook', type:'video', options:['Direct question', 'Name the frustration', 'Lead with the benefit', 'Relatable moment'] },
@@ -3287,10 +3290,12 @@ const creationPresetOptions = {
     ['Educational post', 'How it works', 'Graphic collage', 'One short headline']
   ],
   video: [
-    ['Problem to solution', 'Conversational', 'Name the frustration', 'Steady explanation'],
-    ['Product launch', 'Lead with the benefit', 'Bold and energetic', 'Short, punchy lines'],
-    ['Educational post', 'How it works', 'Direct question', 'Steady explanation'],
-    ['Brand story', 'Day in the life', 'Conversational', 'Relatable moment', 'Build to a payoff']
+    ['Step-by-step', 'Short callouts', 'Conversational', 'Name the frustration'],
+    ['Product reveal', 'Bold headlines', 'Calm and confident', 'Build to a payoff'],
+    ['Step-by-step', 'Short callouts', 'Steady explanation'],
+    ['Customer perspective', 'Relatable moment', 'Short, punchy lines', 'Bold and energetic'],
+    ['Brand narrative', 'Minimal copy', 'Calm and confident'],
+    []
   ]
 };
 const creationPage = el('creation-page');
@@ -3452,6 +3457,7 @@ el('creation-types').addEventListener('click', event => {
     creation.assets = [];
     const referenceBrief = creation.referenceBrief ? creationPrompt.elements.brief.value : '';
     creationPrompt.reset();
+    creation.videoDirection = '';
     creationPrompt.elements.brief.value = referenceBrief;
   }
   void chooseCreationSocials();
@@ -3480,85 +3486,60 @@ creationSocials.addEventListener('submit', async event => {
   showCreationStep(2);
   if (session.sourcesType === session.type) return;
   const isVideo = session.type === 'video';
-  const usesMaiaScreens = isVideo && workspace === 'maia';
   const mediaPanel = el('creation-media');
+  creationPrompt.classList.toggle('is-video', isVideo);
+  mediaPanel.hidden = isVideo;
+  mediaPanel.open = false;
+  el('creation-direction-preview').hidden = isVideo;
+  el('creation-video-output').hidden = !isVideo;
+  el('creation-brief-count').hidden = !isVideo;
+  el('creation-style-legend').textContent = isVideo ? 'Start with a style' : 'Creative style';
+  el('creation-tuning-label').textContent = isVideo ? 'Fine-tune structure, text, tone, and hook' : 'Fine-tune the prompt';
   const styles = el('creation-styles');
-  styles.innerHTML = creationStyles[session.type].map(([label], index) =>
-    '<label><input type="radio" name="style" value="' + index + '"' + (index === 0 ? ' checked' : '') + '> ' + label + '</label>').join('');
-  el('creation-brand').textContent = profile ? 'Brand context: ' + profile.name + ' · ' + new URL(profile.website).hostname : 'Brand context: ' + business();
+  const presets = creationStyles[session.type];
+  styles.innerHTML = presets.map(([label, , hint], index) =>
+    '<label><input type="radio" name="style" value="' + index + '"' +
+    (index === (isVideo ? presets.length - 1 : 0) ? ' checked' : '') + '><span>' + safe(label) +
+    (hint ? '<small>' + safe(hint) + '</small>' : '') + '</span></label>').join('');
+  el('creation-brand').textContent = 'Brand context: ' + business();
   const sources = el('creation-sources');
   sources.replaceChildren();
   const button = el('creation-generate');
   const upload = el('creation-upload');
-  el('creation-script-controls').hidden = !isVideo;
   el('creation-generate-label').textContent = isVideo ? 'Generate video' : 'Generate 4 images';
   const videoCost = generationUsage?.costs?.appDemo ?? 30;
   el('creation-credit-count').textContent = isVideo ? String(videoCost) : '20';
   el('creation-cost-help').textContent = isVideo
-    ? videoCost + ' credits for one narrated video. Charged only when it’s saved to the Media Library.'
+    ? videoCost + ' credits when the finished video is saved to your Media Library.'
     : '5 credits per image saved. Four finished images use 20 credits.';
-  mediaPanel.open = isVideo && !usesMaiaScreens;
-  el('creation-media-title').textContent = usesMaiaScreens ? 'Video media · Maia screens selected'
-    : isVideo ? 'Add video media' : 'Add a brand reference (optional)';
-  el('creation-media-help').textContent = isVideo
-    ? 'Choose one to three photos, screenshots, or clips in playback order. Describe each so the narration matches what viewers see.'
-    : 'Optional. Use a product photo, screenshot, or clip from your website or social feed to guide the look.';
-  el('creation-upload-label').textContent = isVideo ? 'Upload a photo, screenshot, or clip' : 'Upload a brand reference';
   el('creation-tuning-options').innerHTML = creationTuning.filter(group => !group.type || group.type === session.type)
     .map(group => '<fieldset class="creation-fieldset"><legend>' + safe(group.label) + '</legend><div class="creation-styles">' +
       group.options.map(option => '<label><input type="checkbox" data-tuning-group="' + safe(group.label) + '" value="' +
         safe(option) + '"> ' + safe(option) + '</label>').join('') + '</div></fieldset>').join('');
   applyCreationPreset();
-  button.disabled = true;
+  button.disabled = false;
+  if (isVideo) {
+    session.sourcesType = 'video';
+    return;
+  }
+  el('creation-media-title').textContent = 'Add a brand reference (optional)';
+  el('creation-media-help').textContent = 'Use a product photo, screenshot, or clip to guide the look.';
   upload.disabled = true;
   try {
     const { items } = await mediaRequest('/api/media');
-    if (creation !== session || session.step !== 2) return;
-    const references = usesMaiaScreens
-      ? [...maiaIdeaPreviews.map(([id, name]) => ({ id, name })), ...items] : items;
-    const count = isVideo ? 3 : 1;
-    for (let index = 0; index < count; index++) {
-      const label = document.createElement('label');
-      label.textContent = isVideo ? ['First scene', 'Second scene (optional)', 'Third scene (optional)'][index] : 'Choose an existing reference';
-      const select = document.createElement('select');
-      select.name = 'source' + index;
-      select.required = isVideo && index === 0;
-      select.setAttribute('aria-describedby', 'creation-media-help');
-      select.replaceChildren(new Option(isVideo ? 'Choose a photo or clip' : 'Choose from Media Library', ''), ...references.map(item => new Option(item.name, item.id)));
-      label.append(select);
-      sources.append(label);
-      if (isVideo) {
-        const description = document.createElement('label');
-        description.textContent = 'What this scene shows';
-        const input = document.createElement('input');
-        input.name = 'description' + index;
-        input.maxLength = 140;
-        input.placeholder = 'Example: Maia drafts a reply to a new booking inquiry';
-        description.hidden = true;
-        description.append(input);
-        select.addEventListener('change', () => {
-          description.hidden = !select.value;
-          input.required = Boolean(select.value);
-          input.value = maiaDemoScreens.get(select.value) ?? '';
-        });
-        if (usesMaiaScreens) {
-          select.value = ['maia-inquiry', 'maia-draft', 'maia-calendar'][index];
-          select.dispatchEvent(new Event('change'));
-          select.addEventListener('change', () => {
-            el('creation-media-title').textContent = 'Edit video media';
-          });
-        }
-        sources.append(description);
-      }
-    }
-    if (!references.length && isVideo) {
-      creationStatus.textContent = 'Upload a photo or video to the Media Library to give your video a source.';
-    }
-    button.disabled = isVideo && !references.length;
+    if (creation !== session || session.step !== 2 || session.type !== 'image') return;
+    const label = document.createElement('label');
+    label.textContent = 'Choose an existing reference';
+    const select = document.createElement('select');
+    select.name = 'source0';
+    select.setAttribute('aria-describedby', 'creation-media-help');
+    select.replaceChildren(new Option('Choose from Media Library', ''), ...items.map(item => new Option(item.name, item.id)));
+    label.append(select);
+    sources.append(label);
     upload.disabled = false;
-    session.sourcesType = session.type;
+    session.sourcesType = 'image';
   } catch (error) {
-    if (creation === session && creation.step === 2) creationStatus.textContent = error.message;
+    if (creation === session && session.step === 2) creationStatus.textContent = error.message;
   }
 });
 
@@ -3569,7 +3550,6 @@ el('creation-upload').addEventListener('change', async event => {
   setCreationWorking(true);
   creationStatus.textContent = 'Uploading your reference…';
   const sources = el('creation-sources');
-  let uploaded = false;
   try {
     const { item } = await uploadLibraryFile(file);
     const selects = Array.from(sources.querySelectorAll('select'));
@@ -3579,14 +3559,12 @@ el('creation-upload').addEventListener('change', async event => {
       firstEmpty.value = item.id;
       firstEmpty.dispatchEvent(new Event('change', { bubbles:true }));
     }
-    uploaded = true;
     creationStatus.textContent = 'Reference saved to the Media Library.';
   } catch (error) {
     creationStatus.textContent = error.message;
   } finally {
     input.value = '';
     setCreationWorking(false);
-    if (!uploaded && creation.type === 'video') el('creation-generate').disabled = !sources.querySelector('option[value]:not([value=""])');
   }
 });
 
@@ -3594,8 +3572,10 @@ function applyCreationPreset() {
   const { brief, style } = creationPrompt.elements;
   const index = Number(style.value);
   const [, template] = creationStyles[creation.type][index];
-  if (!brief.value.trim() || brief.value === creation.presetBrief) brief.value = template;
-  creation.presetBrief = template;
+  if (creation.type === 'image') {
+    if (!brief.value.trim() || brief.value === creation.presetBrief) brief.value = template;
+    creation.presetBrief = template;
+  }
   const defaults = creationPresetOptions[creation.type][index];
   for (const input of creationPrompt.querySelectorAll('[data-tuning-group]')) {
     input.checked = defaults.includes(input.value);
@@ -3603,22 +3583,41 @@ function applyCreationPreset() {
   updateCreationDirection();
 }
 
-creationPrompt.addEventListener('invalid', event => {
-  if (!el('creation-media').contains(event.target)) return;
-  el('creation-media').open = true;
-  if (creation?.type === 'video') {
-    creationStatus.textContent = event.target.name === 'source0'
-      ? 'Choose a photo or clip for the first video scene.'
-      : 'Describe what each selected video scene shows.';
+function updateVideoBriefCount() {
+  const brief = creationPrompt.elements.brief;
+  el('creation-brief-count').textContent = brief.value.length + ' / ' + brief.maxLength;
+}
+
+creationPrompt.elements.brief.addEventListener('input', () => {
+  if (creation?.type !== 'video') return;
+  if (creation.videoDirection && !creationPrompt.elements.brief.value.endsWith(creation.videoDirection)) {
+    creation.videoDirection = '';
+    const styles = creationPrompt.querySelectorAll('[name="style"]');
+    styles[styles.length - 1].checked = true;
+    for (const input of creationPrompt.querySelectorAll('[data-tuning-group]:checked')) input.checked = false;
   }
-}, true);
+  updateVideoBriefCount();
+});
 
 function updateCreationDirection() {
   const index = Number(creationPrompt.elements.style.value);
   const [, direction] = creationStyles[creation.type][index];
   const options = Array.from(creationPrompt.querySelectorAll('[data-tuning-group]:checked'), input =>
     input.dataset.tuningGroup + ': ' + input.value + '.');
-  el('creation-direction').textContent = [direction, ...options].join(' ');
+  if (creation.type === 'image') {
+    el('creation-direction').textContent = [direction, ...options].join(' ');
+    return;
+  }
+  const brief = creationPrompt.elements.brief;
+  const previous = creation.videoDirection;
+  const custom = (previous && brief.value.endsWith(previous)
+    ? brief.value.slice(0, -previous.length) : brief.value).trim();
+  const separator = custom ? '\n\n' : '';
+  const room = brief.maxLength - custom.length - separator.length;
+  const generated = [direction, ...options].filter(Boolean).join(' ').slice(0, Math.max(0, room)).trimEnd();
+  creation.videoDirection = generated ? separator + generated : '';
+  brief.value = custom + creation.videoDirection;
+  updateVideoBriefCount();
 }
 creationPrompt.addEventListener('change', event => {
   const choice = event.target;
@@ -3660,7 +3659,7 @@ creationPrompt.addEventListener('submit', async event => {
   if (creation.working) return;
   const session = creation;
   const values = new FormData(creationPrompt);
-  const direction = el('creation-direction').textContent;
+  const direction = session.type === 'image' ? el('creation-direction').textContent : '';
   const brief = String(values.get('brief')).trim();
   const title = brief.split(/[\n.!?]/)[0].trim().slice(0, 100) || creationStyles[session.type][Number(values.get('style'))][0] + ' for ' + business();
   setCreationWorking(true);
@@ -3674,20 +3673,16 @@ creationPrompt.addEventListener('submit', async event => {
         channel: session.destinations[0], referenceId
       });
     } else {
-      const screens = [0, 1, 2].map(index => ({
-        id: values.get('source' + index), description: values.get('description' + index)
-      })).filter(screen => screen.id);
-      if (new Set(screens.map(screen => screen.id)).size !== screens.length) throw new Error('Choose distinct assets for the video scenes.');
-      const input = { brief: brief || title, direction, screens, model: values.get('scriptModel') };
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.' };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       session.assets = [item];
     }
     if (!session.assets.length) throw new Error('The generated assets could not be loaded. Check the Media Library.');
     session.selected = null;
-    session.brief = [brief, direction].filter(Boolean).join('\n');
+    session.brief = session.videoInput?.brief ?? [brief, direction].filter(Boolean).join('\n');
     session.title = session.type === 'video'
-      ? session.assets[0].name.replace(/^App demo - /, '').replace(/\.mp4$/i, '') : title;
+      ? session.assets[0].name.replace(/^(?:App demo|Video) - /, '').replace(/\.mp4$/i, '') : title;
     showCreationReview();
   } catch (error) {
     creationStatus.textContent = error.message;

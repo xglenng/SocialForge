@@ -1210,3 +1210,16 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .admin-table :is(th,td) {padding:12px;border-bottom:1px solid var(--line)}
 .admin-table thead th {background:var(--soft)}
 .admin-table :is(th,td):nth-child(n+4) {text-align:right;font-variant-numeric:tabular-nums}
+
+.creation-creative,.creation-output {display:grid;gap:14px;min-width:0}
+#creation-prompt.is-video {max-width:1120px;grid-template-columns:minmax(0,1fr) minmax(230px, .43fr);align-items:start;gap:20px}
+.is-video .creation-creative,.is-video .creation-output {padding:clamp(14px,2vw,24px);border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.is-video .creation-creative {border-top:4px solid var(--accent)}
+.is-video #creation-brief {min-height:145px;resize:vertical}
+#creation-brief-count {justify-self:end;font-variant-numeric:tabular-nums}
+.is-video #creation-styles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.is-video #creation-styles label {align-items:flex-start;cursor:pointer;min-height:58px}
+.is-video #creation-styles input {margin-top:4px}
+.is-video #creation-styles small {display:block;font-weight:400;color:var(--muted);margin-top:3px}
+@media(max-width:760px) {#creation-prompt.is-video {grid-template-columns:minmax(0,1fr)}}
+@media(max-width:375px) {.is-video #creation-styles {grid-template-columns:minmax(0,1fr)}}

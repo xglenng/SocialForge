@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=saved-meta-ad-image">
-<script type="module" src="app.js?v=calendar-destinations"></script>
+<link rel="stylesheet" href="styles.css?v=video-direction">
+<script type="module" src="app.js?v=video-direction"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -85,14 +85,17 @@
     <button class="primary" type="submit" disabled>Continue</button>
   </form>
   <form id="creation-prompt" class="form-stack creation-panel" hidden>
-    <p id="creation-brand" class="date"></p>
-    <fieldset class="creation-fieldset"><legend>Creative style</legend><div id="creation-styles" class="creation-styles"></div></fieldset>
-    <label>Creative brief <span class="date">Optional</span><textarea name="brief" rows="4" maxlength="600" placeholder="Describe what to feature, who it’s for, and what the viewer should do."></textarea></label>
-    <details class="creation-tuning">
-      <summary>Fine-tune the prompt</summary>
-      <div id="creation-tuning-options"></div>
-    </details>
-    <div class="creation-direction-preview"><strong>Creative direction</strong><p id="creation-direction" class="date"></p></div>
+    <section class="creation-creative" aria-labelledby="creation-brief-label">
+      <label for="creation-brief"><strong id="creation-brief-label">Creative direction</strong> <span class="date">Optional</span></label>
+      <textarea id="creation-brief" name="brief" rows="5" maxlength="600" placeholder="Describe what to feature, who it’s for, and what the viewer should do."></textarea>
+      <small id="creation-brief-count" class="date" hidden></small>
+      <fieldset class="creation-fieldset"><legend id="creation-style-legend">Creative style</legend><div id="creation-styles" class="creation-styles"></div></fieldset>
+      <details class="creation-tuning">
+        <summary id="creation-tuning-label">Fine-tune the prompt</summary>
+        <div id="creation-tuning-options"></div>
+      </details>
+      <div id="creation-direction-preview" class="creation-direction-preview"><strong>Creative direction</strong><p id="creation-direction" class="date"></p></div>
+    </section>
     <details id="creation-media" class="creation-fieldset creation-media">
       <summary id="creation-media-title">Source media</summary>
       <div class="creation-media-fields">
@@ -101,17 +104,13 @@
       <label><span id="creation-upload-label">Upload media</span><input id="creation-upload" type="file" accept="image/jpeg,video/mp4"><small class="date">JPEG or MP4. Uploads are saved to your Media Library.</small></label>
       </div>
     </details>
-    <div id="creation-script-controls" class="form-stack" hidden>
-      <label>Script model
-        <select name="scriptModel">
-          <option value="gpt-5-mini">GPT-5 mini</option>
-          <option value="claude-fable-5-2">Claude Fable 5.2</option>
-        </select>
-      </label>
-    </div>
-    <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
-    <p class="date" id="creation-cost-help"></p>
-    <progress id="creation-progress" aria-label="Generating content" hidden></progress>
+    <section class="creation-output" aria-label="Generation settings">
+      <p id="creation-brand" class="date"></p>
+      <p id="creation-video-output" class="date" hidden><strong>Vertical video · 9:16</strong><br>Narration and animated text based on your brief.</p>
+      <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
+      <p class="date" id="creation-cost-help"></p>
+      <progress id="creation-progress" aria-label="Generating content" hidden></progress>
+    </section>
   </form>
   <form id="creation-review" class="form-stack" hidden>
     <section class="creation-review-media" aria-labelledby="creation-review-media-title">

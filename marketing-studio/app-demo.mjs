@@ -34,19 +34,23 @@ async function openAI(path, apiKey, payload) {
 }
 
 async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey) {
-  const screens = Object.fromEntries(descriptions.map((description, index) => ['screen' + (index + 1), description]));
+  const promptOnly = !descriptions.length;
+  const beats = promptOnly ? ['Develop the idea', 'Deliver the payoff'] : descriptions;
+  const screens = Object.fromEntries(beats.map((description, index) => ['screen' + (index + 1), description]));
   const screenKeys = Object.keys(screens);
   const instructions = [
-    'Write a short narrated app demo using only the named screens.',
+    promptOnly ? 'Write a short narrated brand video for animated typography. Use the brief and brand context to choose the topic, structure, and tone. Each beat must make sense as on-screen text and narration without footage.'
+      : 'Write a short narrated app demo using only the named screens.',
     'Write a spoken opening hook of at most 8 words as the title, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
     'Write all lines as one flowing thought a colleague could say out loud. Use contractions, concrete verbs, and everyday words. Avoid marketing clichés and phrases like “shown here” or “now we see.”',
-    'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
+    promptOnly ? 'Follow the brief’s format, tone, and hook. Do not claim to show a real product interface, customer, footage, or proof.'
+      : 'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
     'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
     'Return only the words to be spoken in each line, without speaker labels, stage directions, or emoji.'
   ].join(' ');
   const input = JSON.stringify({
     brief, direction, screens,
-    brand: { name: profile?.name, audience: profile?.audience, voice: profile?.voice, cta: profile?.cta }
+    brand: { name: profile?.name, audience: profile?.audience, offer: profile?.offer, voice: profile?.voice, cta: profile?.cta }
   });
   let script;
   if (model === 'claude-fable-5-2') {
@@ -146,7 +150,11 @@ function demoCard(title, caption, kind) {
     ? svgText(title, 484, 23, 47, '#ffffff') +
       '<rect x="120" y="664" width="480" height="145" rx="34" fill="#c7b7ff"/>' +
       svgText(caption, 714, 26, 30, '#1b1429') + svgText('AI narration', 1008, 24, 22, '#cfc8df')
-    : kind === 'hook'
+    : kind === 'beat'
+      ? svgText(title, 274, 32, 25, '#c7b7ff') +
+        '<path d="M304 342h112" stroke="#c7b7ff" stroke-width="4"/>' +
+        svgText(caption, 475, 22, 46, '#ffffff')
+      : kind === 'hook'
       ? svgText(title, 316, 32, 24, '#c7b7ff') + svgText(caption, 500, 18, 58, '#ffffff')
       : svgText(title, 147, 32, 27, '#c7b7ff') +
         '<rect x="44" y="207" width="632" height="690" rx="23" fill="#0e0c14" stroke="#51476a" stroke-width="2"/>' +
@@ -163,7 +171,7 @@ async function renderDemo(directory, plan, screens, narration) {
   const segments = [];
   for (const [index, voice] of narration.entries()) {
     const screen = screens[index - 1];
-    const kind = screen ? 'screen' : index === 0 ? 'hook' : 'closing';
+    const kind = screen ? 'screen' : index === 0 ? 'hook' : index === narration.length - 1 ? 'closing' : 'beat';
     const overlay = 'card-' + index + '.png';
     const voiceFile = 'voice-' + index + '.wav';
     const segment = 'scene-' + index + '.mkv';
@@ -185,7 +193,9 @@ async function renderDemo(directory, plan, screens, narration) {
         '[2:v]' + picture + ',setsar=1[screen];[0:v][screen]overlay=x=(W-w)/2:y=552-h/2:eof_action=repeat[out]',
         '-map', '[out]');
     } else {
-      args.push('-map', '0:v:0', '-vf', 'setsar=1');
+      const motion = screens.length ? 'setsar=1'
+        : "scale=1440:2560,zoompan=z='1.015+min(on,150)*0.00025':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=720x1280:fps=30,setsar=1";
+      args.push('-map', '0:v:0', '-vf', motion);
     }
     await transcode([...args, '-map', '1:a:0', '-af', 'apad=pad_dur=' + (kind === 'closing' ? '2' : '0.12'),
       '-shortest', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast',
@@ -220,9 +230,9 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   if (!store || !apiKey || !ffmpeg) return respond(response, 503, { error: 'App demo generation is unavailable.' });
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
-  const { brief, direction = '', screens, script, model = 'gpt-5-mini' } = input ?? {};
+  const { brief, direction = '', screens = [], script, model = 'gpt-5-mini' } = input ?? {};
   const scriptOnly = url.pathname === '/api/app-demo/script';
-  if (!validText(brief, 600) || !Array.isArray(screens) || screens.length < 1 || screens.length > 3 ||
+  if (!validText(brief, 600) || !Array.isArray(screens) || screens.length > 3 || (!screens.length && (scriptOnly || script !== undefined)) ||
       (direction !== '' && !validText(direction, 300)) ||
       !screens.every(screen => typeof screen?.id === 'string' &&
         (mediaId.test(screen.id) || (workspace === 'maia' && maiaScreens.has(screen.id))) &&
@@ -286,7 +296,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration);
     stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
-      name: 'App demo - ' + plan.title.trim() + '.mp4', type: 'video/mp4', bytes
+      name: (screens.length ? 'App demo - ' : 'Video - ') + plan.title.trim() + '.mp4', type: 'video/mp4', bytes
     });
     reservation = null;
     if (!item) return respond(response, 409, { error: 'The App demo could not be saved. Check your Media Library and try again.' });
@@ -297,7 +307,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     const detail = {
       script: 'Could not write the video script. Try a shorter brief.',
       narration: 'Could not generate the video voiceover. Try again.',
-      render: 'Could not render the video. Check that the selected media opens and try again.',
+      render: screens.length ? 'Could not render the video. Check that the selected media opens and try again.' : 'Could not render the video. Try again.',
       save: 'Could not save the video. Try again.'
     }[stage] ?? 'Could not load the video sources. Try again.';
     return respond(response, 502, { error: detail + ' No credits were charged.' });
