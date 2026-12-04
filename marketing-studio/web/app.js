@@ -3322,7 +3322,9 @@ function setCreationWorking(working) {
   creation.working = working;
   el('creation-back').disabled = working;
   for (const section of [creationPrompt, creationReview]) {
-    for (const control of section.querySelectorAll('button, select, input, textarea')) control.disabled = working;
+    for (const control of section.querySelectorAll('button, select, input, textarea')) {
+      if (control.id !== 'creation-brief' || creation.type !== 'video') control.disabled = working;
+    }
   }
 }
 
@@ -3625,7 +3627,8 @@ creationPrompt.addEventListener('change', event => {
     applyCreationPreset();
     return;
   }
-  if (choice.checked && choice.dataset.tuningGroup) {
+  if (!choice.dataset.tuningGroup) return;
+  if (choice.checked) {
     for (const input of choice.closest('fieldset').querySelectorAll('input:checked')) {
       if (input !== choice) input.checked = false;
     }
@@ -3664,7 +3667,7 @@ creationPrompt.addEventListener('submit', async event => {
   const title = brief.split(/[\n.!?]/)[0].trim().slice(0, 100) || creationStyles[session.type][Number(values.get('style'))][0] + ' for ' + business();
   setCreationWorking(true);
   el('creation-progress').hidden = false;
-  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : 'Writing the script and rendering the video…';
+  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : 'Rendering your video… You can edit the prompt for the next version.';
   try {
     if (session.type === 'image') {
       const referenceId = values.get('source0') || undefined;
@@ -3676,6 +3679,8 @@ creationPrompt.addEventListener('submit', async event => {
       const input = { brief: brief || 'Create a short brand video about ' + business() + '.' };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
+      const latestBrief = creationPrompt.elements.brief.value.trim();
+      if (latestBrief && latestBrief !== brief) session.pendingVideoBrief = latestBrief;
       session.assets = [item];
     }
     if (!session.assets.length) throw new Error('The generated assets could not be loaded. Check the Media Library.');
@@ -3740,9 +3745,12 @@ function showCreationReview() {
   showCreationStep(3);
   const regenerate = el('creation-regenerate-video');
   regenerate.hidden = !session.videoInput;
-  regenerate.open = false;
-  el('creation-video-prompt').value = '';
-  el('creation-video-regenerate-status').textContent = '';
+  const pendingBrief = session.pendingVideoBrief ?? '';
+  delete session.pendingVideoBrief;
+  regenerate.open = Boolean(pendingBrief);
+  el('creation-video-prompt').value = pendingBrief;
+  el('creation-video-regenerate-status').textContent = pendingBrief
+    ? 'Your updated prompt is ready for the next version.' : '';
   el('creation-video-regenerate').textContent = 'Regenerate video · ' + (generationUsage?.costs?.appDemo ?? 30) + ' credits';
   const results = el('creation-results');
   results.replaceChildren();
