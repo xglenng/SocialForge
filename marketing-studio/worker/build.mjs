@@ -2,12 +2,18 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const base = new URL('../', import.meta.url);
 const entry = await readFile(new URL('worker/index.js', base), 'utf8');
-const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/caption-hashtags.js': 'caption-hashtags.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/auto-posting': 'auto-posting.html', '/auto-posting.js': 'auto-posting.js', '/billing': 'billing.html', '/billing.js': 'billing.js', '/admin': 'admin.html', '/admin.js': 'admin.js', '/connections': 'connections.html', '/connections.js': 'connections.js', '/competitors': 'competitors.html', '/competitor-directory.js': 'competitor-directory.js', '/competitors.js': 'competitors.js', '/ad-reference.js': 'ad-reference.js' };
+const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/caption-hashtags.js': 'caption-hashtags.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/auto-posting': 'auto-posting.html', '/auto-posting.js': 'auto-posting.js', '/billing': 'billing.html', '/billing.js': 'billing.js', '/admin': 'admin.html', '/admin.js': 'admin.js', '/connections': 'connections.html', '/connections.js': 'connections.js', '/competitor-directory.js': 'competitor-directory.js', '/competitors.js': 'competitors.js', '/ad-reference.js': 'ad-reference.js' };
 for (const file of await readdir(new URL('web/idea-previews/', base))) {
   if (/^[a-z-]+\.jpg$/.test(file)) paths['/idea-previews/' + file] = 'idea-previews/' + file;
 }
 const pages = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([path, file]) => [
   path, await readFile(new URL('web/' + file, base), /\.(png|jpg)$/.test(file) ? 'base64' : 'utf8')
 ])));
+const competitorView = await readFile(new URL('web/competitors.html', base), 'utf8');
+pages['/recipes'] = pages['/'].replace('<title>SocialForge · Marketing Studio</title>', '<title>Runway recipes · SocialForge</title>');
+pages['/competitors'] = pages['/']
+  .replace('<title>SocialForge · Marketing Studio</title>', '<title>Competitors · SocialForge</title>')
+  .replace('<!-- competitors-view -->', () => competitorView)
+  .replace('</head>', '<script type="module" src="/competitors.js?v=workspace-nav"></script>\n</head>');
 await mkdir(new URL('dist/server/', base), { recursive: true });
 await writeFile(new URL('dist/server/index.js', base), 'const pages = ' + JSON.stringify(pages) + ';\n' + entry);

@@ -1239,3 +1239,5 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   :is(.asset-toolbar, .research-gallery-filters) option {padding:9px 10px;border-radius:7px}
   :is(.asset-toolbar, .research-gallery-filters) option:is(:hover,:focus,:checked) {background:var(--soft)}
 }
+
+.workspace-nav a[aria-current="page"] { background: var(--soft); color: var(--ink); }

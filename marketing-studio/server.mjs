@@ -151,7 +151,7 @@ createServer(async (request, response) => {
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
         !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname) &&
         !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
-      if (['/', '/connections', '/auto-posting', '/competitors', '/billing', '/admin'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
       }
       return respond(response, 402, { error: 'Complete billing setup to open your workspace.' });
@@ -165,7 +165,7 @@ createServer(async (request, response) => {
 
     const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
-      if (['/', '/connections', '/auto-posting', '/competitors', '/billing', '/admin'].includes(url.pathname)) {
+      if (['/', '/connections', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
       } else {
         response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');

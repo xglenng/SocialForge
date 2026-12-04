@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="styles.css?v=gallery-selects">
-<script type="module" src="app.js?v=review-recreated-ad"></script>
+<link rel="stylesheet" href="/styles.css?v=workspace-recipes">
+<script type="module" src="/app.js?v=workspace-recipes"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -27,12 +27,14 @@
     <button data-view="calendar" aria-label="Calendar"><span data-icon="calendar"></span><span class="workspace-nav-label">Calendar</span></button>
     <button data-view="library" aria-label="Library"><span data-icon="layers"></span><span class="workspace-nav-label">Library</span></button>
     <button type="button" id="open-asset-page" aria-label="Media Library"><span data-icon="image"></span><span class="workspace-nav-label">Media Library</span><span id="asset-nav-progress" class="library-spinner" role="status" aria-label="Creating similar image" hidden></span></button>
+    <a class="competitor-nav-link recipe-nav-link" href="/recipes"><span data-icon="layers"></span><span>Runway recipes</span></a>
     <a class="competitor-nav-link" href="/competitors"><span aria-hidden="true">◎</span><span>Competitors</span></a>
     <button type="button" id="workspace-more" disabled aria-expanded="false" aria-controls="workspace-links" aria-label="More"><span data-icon="more"></span><span class="workspace-nav-label">More</span></button>
   </nav>
   <div class="workspace-links account-menu" id="workspace-links" hidden>
     <div class="mobile-workspace-links">
       <button type="button" data-view="library"><span data-icon="layers"></span>Library</button>
+      <a href="/recipes"><span data-icon="layers"></span>Runway recipes</a>
       <a href="/competitors"><span aria-hidden="true">◎</span>Competitors</a>
       <h2>Account</h2>
     </div>
@@ -162,6 +164,10 @@
     <div class="form-status" id="generation-status" role="status"></div>
   </div>
 </section>
+<section class="overview-panel creative-dashboard" id="creative-dashboard" hidden>
+  <div class="section-heading"><h3 id="creative-trending-title">Runway recipes</h3><a class="secondary" href="/recipes">View all Runway recipes</a></div>
+  <div class="idea-rail" id="creative-trending" tabindex="0" role="region" aria-labelledby="creative-trending-title"></div>
+</section>
 <div id="overview-dashboard" class="overview-dashboard" hidden>
   <section class="overview-panel" aria-labelledby="next-week-title">
     <div class="overview-heading"><h2 id="next-week-title">Next 7 days</h2><button type="button" class="secondary" data-view="calendar">Open calendar</button></div>
@@ -184,10 +190,6 @@
     <div id="idea-templates"></div>
   </section>
 </div>
-<section class="overview-panel creative-dashboard" id="creative-dashboard" hidden>
-  <div class="section-heading"><h3 id="creative-trending-title">Creative templates</h3><button class="secondary" type="button" id="browse-creative-recipes">View template library</button></div>
-  <div class="idea-rail" id="creative-trending" tabindex="0" role="region" aria-labelledby="creative-trending-title"></div>
-</section>
 <section class="inspiration-view" id="inspiration-view" hidden aria-labelledby="inspiration-title">
   <button type="button" class="secondary" data-view="overview">← Overview</button>
   <header class="inspiration-intro"><h1 id="inspiration-title">Inspiration library</h1><p>Pick a format, study the creative angle, then make it your own.</p></header>
@@ -235,6 +237,12 @@
     <div id="content"></div>
   </div>
 </section>
+<section class="inspiration-view" id="recipes-view" hidden aria-labelledby="creative-library-title">
+  <header class="inspiration-intro"><h1 id="creative-library-title">Runway recipes</h1></header>
+  <p id="creative-library-status" role="status">Loading recipes…</p>
+  <div id="creative-library-list"></div>
+</section>
+<!-- competitors-view -->
 </main>
 </div>
 <dialog id="campaign-options-dialog" aria-labelledby="campaign-options-title">
@@ -426,14 +434,6 @@
   <div id="media-items"></div>
   <p id="media-status" class="account-status" role="status"></p>
 </div></dialog>
-<dialog id="creative-library-dialog" aria-labelledby="creative-library-title">
-  <div class="dialog-inner scrollable-dialog">
-    <div class="dialog-top scrollable-dialog-header"><h2 id="creative-library-title">Creative Template Library</h2>
-      <form method="dialog" class="create-close"><button class="secondary" aria-label="Close recipe library">×</button></form>
-    </div>
-    <div id="creative-library-list"></div>
-  </div>
-</dialog>
 <dialog id="creative-recipe-dialog" aria-labelledby="creative-recipe-title">
   <div class="dialog-inner scrollable-dialog">
     <div class="dialog-top scrollable-dialog-header"><h2 id="creative-recipe-title">Creative Template</h2>

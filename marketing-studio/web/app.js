@@ -97,7 +97,8 @@ function getAssets() {
   });
 }
 let assets = getAssets();
-let view = 'overview';
+const workspaceViews = new Map([['/recipes','recipes'], ['/competitors','competitors']]);
+let view = workspaceViews.get(location.pathname) ?? 'overview';
 let display = 'list';
 let filter = 'all';
 let libraryQuery = '';
@@ -106,7 +107,7 @@ let activeAsset;
 let toastTimer;
 let calendarDate = new Date(campaignMonth);
 const selectedItems = new Set();
-const titles = { overview:'Overview', calendar:'Content calendar', library:'Content library', inspiration:'Inspiration library' };
+const titles = { overview:'Overview', calendar:'Content calendar', library:'Content library', inspiration:'Inspiration library', recipes:'Runway recipes', competitors:'Competitors' };
 const safe = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character]);
 const eventTime = (asset, index) => new Date(campaign.planDates?.[index] ?? Date.UTC(2026, 11, asset[0], 16));
 const formatDate = (asset, index) => new Intl.DateTimeFormat('en-US', {
@@ -412,7 +413,11 @@ function renderDashboard() {
   el('overview-dashboard').hidden = view !== 'overview';
   el('creative-dashboard').hidden = view !== 'overview' || !recipes.length;
   el('inspiration-view').hidden = view !== 'inspiration';
-  el('campaign-section').hidden = view === 'inspiration';
+  el('recipes-view').hidden = view !== 'recipes';
+  const competitorsView = el('competitors-view');
+  if (competitorsView) competitorsView.hidden = view !== 'competitors';
+  el('campaign-section').hidden = ['inspiration', 'recipes', 'competitors'].includes(view);
+  if (view === 'recipes') renderCreativeLibrary();
   if (!['overview', 'inspiration'].includes(view)) return;
   const themes = (profile?.themes || '').split(/[,;\n]+/).map(theme => theme.trim()).filter(Boolean);
   const topics = [...new Set(themes)];
@@ -491,7 +496,7 @@ function renderDashboard() {
   el('business-ideas').innerHTML = businessCards;
   el('business-ideas').closest('.overview-panel').hidden = !businessCards && el('meta-business-ideas').hidden;
   if (view === 'overview' && profile) void loadMetaInspiration();
-  renderCreativeLibrary(displayedPhotos);
+  renderCreativeLibrary();
   if (view === 'inspiration') {
     const format = el('template-format').value;
     const search = el('inspiration-search').value.trim().toLowerCase();
@@ -545,6 +550,13 @@ function render() {
     if (selected) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
+  for (const link of document.querySelectorAll('.sidebar a[href="/recipes"], .sidebar a[href="/competitors"]')) {
+    if (workspaceViews.get(link.getAttribute('href')) === view && !creation && assetPage.hidden) {
+      link.setAttribute('aria-current','page');
+    } else {
+      link.removeAttribute('aria-current');
+    }
+  }
   el('campaign-title').textContent = view === 'overview' ? 'Campaign plan' : titles[view];
   el('campaign-subtitle').textContent = business() + (profile ? ' · ' + profile.cta : ' · Tattoos, piercings & education');
   el('campaign-kicker').textContent = view === 'overview' ? 'YOUR CAMPAIGN' : 'WORKSPACE';
@@ -1649,6 +1661,7 @@ document.addEventListener('click', async event => {
     if (creation?.working) return;
     closeCreation();
     closeAssetPage();
+    if (workspaceViews.has(location.pathname)) history.replaceState(history.state, '', '/');
     view = button.dataset.view;
     if (view === 'calendar') {
       const now = Date.now();
@@ -2116,7 +2129,6 @@ async function generationRequest(input, data) {
   return {body:form};
 }
 
-const recipeLibraryDialog = el('creative-library-dialog');
 const recipeDialog = el('creative-recipe-dialog');
 const recipeForm = el('creative-recipe-form');
 let recipes = [];
@@ -2128,22 +2140,21 @@ const recipePhotos = {
   product_campaign_image: ['offer', 'Skincare products on a display pedestal']
 };
 
-function renderCreativeLibrary(displayedPhotos) {
+function renderCreativeLibrary() {
   const sorted = [...recipes].sort((a,b) => b.uses - a.uses);
-  el('creative-trending-title').textContent = sorted.some(item => item.uses) ? 'Trending creative templates' : 'Featured creative templates';
   const card = recipe => {
     const [photo, description] = recipePhotos[recipe.id] || recipePhotos.product_ad;
     return '<article class="creative-recipe-card"><img src="/idea-previews/' + photo + '.jpg" alt="' +
       safe(description) + '" loading="lazy" decoding="async"><h3>' + safe(recipe.name) +
       '</h3><p class="date">' + safe(recipe.description) + '</p><button class="secondary" type="button" data-creative-recipe="' +
-      safe(recipe.id) + '">Use template · ' + recipe.cost + ' credits</button></article>';
+      safe(recipe.id) + '">Use recipe · ' + recipe.cost + ' credits</button></article>';
   };
-  const featured = sorted.filter(recipe => !displayedPhotos.has(recipePhotos[recipe.id]?.[0])).slice(0, 7);
+  const featured = sorted.slice(0, 3);
   el('creative-trending').innerHTML = featured.map(card).join('');
   el('creative-trending').hidden = !featured.length;
   el('creative-library-list').innerHTML = [
-    ['video', 'Video templates', sorted.filter(recipe => recipe.duration)],
-    ['image', 'Image templates', sorted.filter(recipe => !recipe.duration)]
+    ['video', 'Video recipes', sorted.filter(recipe => recipe.duration)],
+    ['image', 'Image recipes', sorted.filter(recipe => !recipe.duration)]
   ].filter(([, , matches]) => matches.length).map(([id, label, matches]) =>
     '<section class="inspiration-shelf"><h3 id="creative-category-' + id + '">' + label +
     '</h3><div class="idea-rail" tabindex="0" role="region" aria-labelledby="creative-category-' + id + '">' +
@@ -2154,10 +2165,14 @@ async function loadCreativeLibrary() {
   try {
     const data = await mediaRequest('/api/creative-recipes');
     recipes = data.enabled ? data.recipes : [];
+    const status = el('creative-library-status');
+    status.hidden = recipes.length > 0;
+    status.textContent = recipes.length ? '' : 'Runway recipes are currently unavailable.';
     renderDashboard();
-  } catch { /* The dashboard can still show other ideas. */ }
+  } catch {
+    el('creative-library-status').textContent = 'Could not load Runway recipes. Refresh to try again.';
+  }
 }
-el('browse-creative-recipes').addEventListener('click',() => recipeLibraryDialog.showModal());
 for (const container of [el('creative-dashboard'), el('creative-library-list'), el('overview-dashboard'), el('inspiration-view')]) {
   container.addEventListener('click',event => {
     const button = event.target.closest('[data-creative-recipe]');
@@ -2267,7 +2282,6 @@ el('creative-recipe-results').addEventListener('click',async event => {
     }
     if (activeRecipe !== state) return;
     recipeDialog.close();
-    if (recipeLibraryDialog.open) recipeLibraryDialog.close();
     const idea = state.idea;
     openInspiredDraft(state.recipe.duration ? 'reel' : 'photo', idea?.title || state.recipe.name,
       idea?.copy || profile?.cta || '', idea?.details || recipeForm.elements.prompt.value,
