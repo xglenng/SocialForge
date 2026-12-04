@@ -3191,13 +3191,14 @@ async function generateSimilarImage(pending) {
       let { job } = await mediaRequest(path);
       if (!job) {
         if (!pending.prompt) {
-          const { brief } = await post('/api/competitors', {
+          const { brief, overlay } = await post('/api/competitors', {
             ...pending.reference, output: 'video', direction: pending.direction
           });
           pending.prompt = brief;
+          pending.overlay = overlay;
           sessionStorage.setItem(similarImageKey, JSON.stringify(pending));
         }
-        await post(path, { requestId: pending.requestId, quotedCost: pending.recipe.cost, prompt: pending.prompt });
+        await post(path, { requestId: pending.requestId, quotedCost: pending.recipe.cost, prompt: pending.prompt, overlay: pending.overlay });
       }
       ({ job } = await mediaRequest(path));
       while (job?.status === 'running') {

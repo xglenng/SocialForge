@@ -150,6 +150,22 @@ export const storyReelSegments = {
   5:[5], 7:[7], 10:[10], 15:[5,5,5], 20:[10,10], 25:[12,13], 30:[15,15]
 };
 
+function dashboardOverlay(title, rows) {
+  const lines = rows.map((row,index) => {
+    const y = 315 + index * 77;
+    return `<rect x="101" y="${y - 39}" width="518" height="62" rx="10" fill="#edf2fa"/>
+      <circle cx="128" cy="${y - 7}" r="6" fill="#26705c"/>
+      <text x="151" y="${y}" font-size="25">${escapeXml(row)}</text>`;
+  }).join('');
+  return new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">
+    <rect x="62" y="143" width="596" height="${186 + rows.length * 77}" rx="24" fill="#fafdff"/>
+    <g font-family="sans-serif" font-weight="700" fill="#172338">
+      <text x="101" y="229" font-size="30">${escapeXml(title)}</text>${lines}
+    </g>
+    <rect x="101" y="251" width="518" height="5" rx="2" fill="#3265d6"/>
+  </svg>`).render().asPng();
+}
+
 export async function assembleStoryClips(clips, audio, overlay, seconds = 15, durations = storyReelSegments[seconds]) {
   if (!ffmpeg || !durations || clips.length !== durations.length) throw new Error('The Reel footage is incomplete.');
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));
@@ -183,15 +199,19 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     }
     const overlayInputs = [];
     let videoOutput = 'out';
-    for (const {text,top,fontSize,width,timing} of [
+    const isAd = Array.isArray(overlay?.dashboardRows);
+    for (const {text,top,fontSize,width,timing,dashboard} of [
       {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
-      {text:overlay?.cta,top:950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(3,seconds / 2)})`},
+      ...(isAd && overlay.dashboardTitle ? [{
+        text:overlay.dashboardTitle,dashboard:true,timing:`gte(t,4)*lt(t,${seconds - 2})`
+      }] : []),
+      {text:overlay?.cta,top:isAd ? 190 : 950,fontSize:48,width:20,timing:`gte(t,${seconds - Math.min(isAd ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end}) =>
         ({text,top:760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {
       if (!text) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');
-      await writeFile(path,titleCard(text,{top,fontSize,width}));
+      await writeFile(path,dashboard ? dashboardOverlay(text, overlay.dashboardRows) : titleCard(text,{top,fontSize,width}));
       const inputIndex = inputs.length + Number(Boolean(audio)) + overlayInputs.length;
       const next = 'overlay' + overlayInputs.length;
       filters.push(`[${videoOutput}][${inputIndex}:v]overlay=enable='${timing}'[${next}]`);

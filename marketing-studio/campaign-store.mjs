@@ -308,6 +308,7 @@ export async function createCampaignStore(connectionString) {
       task text, status text NOT NULL DEFAULT 'running', error text, outputs jsonb NOT NULL DEFAULT '[]',
       created_at timestamptz NOT NULL DEFAULT now()
     )`);
+    await client.query('ALTER TABLE socialforge_recipe_jobs ADD COLUMN IF NOT EXISTS overlay jsonb');
     await client.query(`CREATE INDEX IF NOT EXISTS socialforge_recipe_jobs_workspace_idx
       ON socialforge_recipe_jobs (workspace, recipe, created_at DESC)`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_monthly_credit_overrides (
@@ -682,7 +683,7 @@ export async function createCampaignStore(connectionString) {
       return Object.fromEntries(rows.map(({recipe,uses}) => [recipe,uses]));
     },
     async recipeJob(workspace,id,recipe) {
-      const {rows:[row]} = await pool.query(`SELECT id,recipe,task,status,error,outputs,created_at FROM socialforge_recipe_jobs
+      const {rows:[row]} = await pool.query(`SELECT id,recipe,task,status,error,outputs,created_at,overlay FROM socialforge_recipe_jobs
         WHERE workspace=$1 AND ($2::uuid IS NULL OR id=$2) AND ($3::text IS NULL OR recipe=$3)
         ORDER BY created_at DESC LIMIT 1`, [workspace,id,recipe]);
       if (row?.outputs.length) {
@@ -693,7 +694,7 @@ export async function createCampaignStore(connectionString) {
       }
       return row;
     },
-    async startRecipe(workspace,id,recipe,cost,outputCount) {
+    async startRecipe(workspace,id,recipe,cost,outputCount,overlay = null) {
       return lockedMedia(workspace, async client => {
         const {rows:[existing]} = await client.query('SELECT id FROM socialforge_recipe_jobs WHERE workspace=$1 AND id=$2',[workspace,id]);
         if (existing) return {};
@@ -706,7 +707,7 @@ export async function createCampaignStore(connectionString) {
         const usage = await mediaUsage(client,workspace);
         if (usage.count + outputCount > maxMediaAssets || usage.size >= maxMediaBytes) return {error:'Make room in the Media Library for the recipe’s outputs.'};
         if (!await reserveCredits(client,workspace,id,cost,'24 hours')) return {error:'You need ' + cost + ' credits to generate this recipe.'};
-        await client.query('INSERT INTO socialforge_recipe_jobs (id,workspace,recipe,cost) VALUES ($1,$2,$3,$4)',[id,workspace,recipe,cost]);
+        await client.query('INSERT INTO socialforge_recipe_jobs (id,workspace,recipe,cost,overlay) VALUES ($1,$2,$3,$4,$5)',[id,workspace,recipe,cost,overlay]);
         return {started:true};
       });
     },

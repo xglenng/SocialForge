@@ -44,11 +44,12 @@ async function checkRecipe(store,key,workspace,recipe,job) {
       const type = recipe.duration ? 'video/mp4' : 'image/jpeg';
       if (recipe.duration) {
         if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Generation returned an invalid MP4.');
+        if (job.overlay) bytes = await assembleStoryClips([{ bytes }], null, job.overlay, recipe.duration, [recipe.duration]);
       } else {
         bytes = await recipeImageJpeg(bytes);
         if (bytes.length > 8 * 1024 * 1024) throw new Error('The generated image exceeds 8 MB.');
       }
-      items.push({bytes,type,name:recipe.name + (recipe.outputs > 1 ? ' · ' + (index + 1) : '') + (recipe.duration ? '.mp4' : '.jpg')});
+      items.push({bytes,type,name:(job.overlay ? 'Similar video ad' : recipe.name) + (recipe.outputs > 1 ? ' · ' + (index + 1) : '') + (recipe.duration ? '.mp4' : '.jpg')});
     }
     if (await store.finishRecipe(workspace,job.id,items,null) === false) {
       return 'Recipe finished. Make room in the Media Library to save the results.';
@@ -114,11 +115,25 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       } catch (error) { return respond(response,422,{error:error.message}); }
     }
     if (recipe.reference && !image) return respond(response,400,{error:'Add a product photo to use this recipe.'});
-    const claim = await store.startRecipe(workspace,input.requestId,recipe.id,recipe.cost,recipe.outputs);
+    let overlay = null;
+    if (recipe.id === 'multi_shot_video' && input.overlay) {
+      const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
+      const { brand, headline, dashboardTitle, dashboardRows, cta } = input.overlay;
+      overlay = { brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
+        dashboardTitle:clean(dashboardTitle,30), dashboardRows:Array.isArray(dashboardRows)
+          ? dashboardRows.slice(0,3).map(row=>clean(row,24)).filter(Boolean) : [] };
+      if (!overlay.headline || !overlay.cta) return respond(response,400,{error:'The video is missing its overlay copy.'});
+    }
+    const claim = await store.startRecipe(workspace,input.requestId,recipe.id,recipe.cost,recipe.outputs,overlay);
     if (claim.error) return respond(response,409,{error:claim.error});
     if (claim.started) {
       try {
-        const task = await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
+        const task = overlay
+          ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:false,
+            promptText:('One continuous uncut shot for the entire video. Locked-off camera with no zoom or reframing. ' +
+              'Maintain the subject and laptop positions. Leave the upper frame clear for graphics added later. No letters, symbols, interface graphics, or end cards. ' +
+              input.prompt.trim()).slice(0,1000)})
+          : await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
         if (!uuid.test(task.id ?? '')) throw new Error('Generation did not confirm the recipe task.');
         await store.recordRecipeTask(workspace,input.requestId,task.id);
       } catch (error) {
