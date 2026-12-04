@@ -3078,6 +3078,10 @@ function closeAssetPage() {
   el('breadcrumb').innerHTML = 'Workspace <span>/</span> ' + titles[view];
 }
 
+function isRecreatedAd(name) {
+  return /^(?:AI\s*·\s*(?:Ad inspired by\s|Brand ad\s*·)|Similar video ad\.mp4$)/i.test(name);
+}
+
 function renderAssetPage() {
   assetPosterObserver.disconnect();
   const type = el('asset-filter').value;
@@ -3127,7 +3131,7 @@ function renderAssetPage() {
     const post = document.createElement('button');
     post.type = 'button';
     post.className = 'primary';
-    post.textContent = 'Create post';
+    post.textContent = isRecreatedAd(item.name) ? 'Review ad for posting' : 'Create post';
     post.addEventListener('click', () => openCreation(item));
     const download = document.createElement('a');
     download.className = 'secondary';
@@ -3809,7 +3813,7 @@ function showCreationReview() {
   el('creation-saved').textContent = (session.existing ? 'This asset is in the Media Library.' : 'All finished assets were saved to the Media Library.') +
     (session.generationNote ? ' ' + session.generationNote : '');
   const filename = session.assets[0].name.replace(/\.[a-z0-9]+$/i, '');
-  const recreatedAd = /^AI\s*·\s*(?:Ad inspired by\s|Brand ad\s*·)/i.test(filename);
+  const recreatedAd = isRecreatedAd(session.assets[0].name);
   const title = session.title || (recreatedAd ? business() : filename);
   const caption = recreatedAd
     ? ['Meet ' + business() + '.', profile?.offer?.trim(), profile?.cta?.trim(), profile?.ctaUrl || profile?.website]
