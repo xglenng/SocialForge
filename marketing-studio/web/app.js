@@ -3261,12 +3261,12 @@ const creationStyles = {
     ['How it works', 'Illustrate one visible step or benefit with a simple, clear composition.']
   ],
   video: [
-    ['App walkthrough', 'Introduce a workflow through the problem it solves and the steps someone can take.', 'Problem → workflow'],
-    ['Feature reveal', 'Build anticipation around one new feature and end with a clear reveal.', 'Build → payoff'],
-    ['Quick explainer', 'Break one idea into simple, useful steps with short lines.', 'Clear and practical'],
-    ['POV reel', 'Open with a relatable moment and tell the story in a direct, conversational voice.', 'Fast and conversational'],
-    ['Brand story', 'Tell a grounded story about why the business exists and who it helps.', 'Personal and grounded'],
-    ['Auto direction', '', 'Use my brief and brand']
+    ['App walkthrough', 'Introduce a workflow through the problem it solves and the steps someone can take.', 'Problem → workflow', 'walkthrough'],
+    ['Feature reveal', 'Build anticipation around one new feature and end with a clear reveal.', 'Build → payoff', 'reveal'],
+    ['Quick explainer', 'Break one idea into simple, useful steps with short lines.', 'Clear and practical', 'explainer'],
+    ['POV reel', 'Open with a relatable moment and tell the story in a direct, conversational voice.', 'Fast and conversational', 'pov'],
+    ['Brand story', 'Tell a grounded story about why the business exists and who it helps.', 'Personal and grounded', 'story'],
+    ['Auto direction', '', 'Use my brief and brand', 'auto']
   ]
 };
 const creationTuning = [
@@ -3594,8 +3594,6 @@ creationPrompt.elements.brief.addEventListener('input', () => {
   if (creation?.type !== 'video') return;
   if (creation.videoDirection && !creationPrompt.elements.brief.value.endsWith(creation.videoDirection)) {
     creation.videoDirection = '';
-    const styles = creationPrompt.querySelectorAll('[name="style"]');
-    styles[styles.length - 1].checked = true;
     for (const input of creationPrompt.querySelectorAll('[data-tuning-group]:checked')) input.checked = false;
   }
   updateVideoBriefCount();
@@ -3676,7 +3674,8 @@ creationPrompt.addEventListener('submit', async event => {
         channel: session.destinations[0], referenceId
       });
     } else {
-      const input = { brief: brief || 'Create a short brand video about ' + business() + '.' };
+      const [, , , videoStyle] = creationStyles.video[Number(values.get('style'))];
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       const latestBrief = creationPrompt.elements.brief.value.trim();

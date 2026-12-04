@@ -20,6 +20,44 @@ const maiaFocus = {
 };
 const maxVideoBytes = 24 * 1024 * 1024;
 const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const videoStyles = {
+  walkthrough: {
+    hook: 'Open on a concrete task or obstacle that the product helps with.',
+    beats: ['Start the workflow', 'Show what the next step accomplishes'],
+    voice: 'Use a steady, helpful delivery, as if guiding someone through a workflow.',
+    colors: ['#10223c', '#85c8ff', '#f3f8ff'], layout: 'steps', motion: 0.00015
+  },
+  reveal: {
+    hook: 'Build curiosity without naming the feature until the reveal. Make the payoff specific.',
+    beats: ['Set up the before state', 'Reveal the feature', 'Give one practical payoff'],
+    voice: 'Start measured, pause before the reveal, then land the payoff with energy.',
+    colors: ['#200e36', '#f5adff', '#fff2ff'], layout: 'spotlight', motion: 0.00036
+  },
+  explainer: {
+    hook: 'Ask a useful question the audience can answer by the end.',
+    beats: ['Explain the mechanism in plain language', 'Give a concrete example'],
+    voice: 'Use clear, deliberate phrasing and emphasize the key terms.',
+    colors: ['#e9f7ef', '#187447', '#123b2e'], layout: 'panel', motion: 0.00012
+  },
+  pov: {
+    hook: 'Use a recognizable second-person situation in the first line. Skip the brand introduction.',
+    beats: ['Describe the frustration in the moment', 'Show the change in a punchy line'],
+    voice: 'Keep the lines brisk and conversational, like a candid creator talking to a friend.',
+    colors: ['#271710', '#ffab69', '#fff4e7'], layout: 'pov', motion: 0.00055
+  },
+  story: {
+    hook: 'Start with a human problem that explains why the business exists. Avoid a generic slogan.',
+    beats: ['Show who the business helps and their situation', 'Connect a specific brand choice to that need'],
+    voice: 'Read warmly and calmly, with more space between thoughts.',
+    colors: ['#f5ead8', '#9a422f', '#3c261f'], layout: 'editorial', motion: 0.00010
+  },
+  auto: {
+    hook: 'Choose a specific hook based on the brief. Avoid generic promises and brand slogans.',
+    beats: ['Develop the idea with a concrete detail', 'Deliver a useful payoff'],
+    voice: 'Read naturally with light emphasis and a conversational pace.',
+    colors: ['#13263b', '#81e1d3', '#f4fffe'], layout: 'panel', motion: 0.00025
+  }
+};
 let creating = false;
 
 async function openAI(path, apiKey, payload) {
@@ -33,9 +71,9 @@ async function openAI(path, apiKey, payload) {
   return response;
 }
 
-async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey) {
+async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey, style = videoStyles.auto) {
   const promptOnly = !descriptions.length;
-  const beats = promptOnly ? ['Develop the idea', 'Deliver the payoff'] : descriptions;
+  const beats = promptOnly ? style.beats : descriptions;
   const screens = Object.fromEntries(beats.map((description, index) => ['screen' + (index + 1), description]));
   const screenKeys = Object.keys(screens);
   const instructions = [
@@ -46,6 +84,7 @@ async function planDemo(apiKey, brief, direction, descriptions, profile, model =
     promptOnly ? 'Follow the brief’s format, tone, and hook. Do not claim to show a real product interface, customer, footage, or proof.'
       : 'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
     'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
+    promptOnly ? style.hook + ' Use a concrete workflow, audience situation, feature, or offer from the brief or brand context. Treat each named beat as a distinct job for that line.' : '',
     'Return only the words to be spoken in each line, without speaker labels, stage directions, or emoji.'
   ].join(' ');
   const input = JSON.stringify({
@@ -119,12 +158,12 @@ async function narrate(apiKey, line) {
   return { bytes, caption: transcript || line.trim() };
 }
 
-async function narrateSpeech(apiKey, line) {
+async function narrateSpeech(apiKey, line, style) {
   const response = await openAI('audio/speech', apiKey, {
     model: 'gpt-4o-mini-tts',
     voice: 'marin',
     input: line.trim(),
-    instructions: 'Sound like a real studio colleague explaining one thing to another person. Use a relaxed, conversational pace, light emphasis, and natural phrasing. No announcer voice or sales pitch.',
+    instructions: style?.voice ?? 'Sound like a real studio colleague explaining one thing to another person. Use a relaxed, conversational pace, light emphasis, and natural phrasing. No announcer voice or sales pitch.',
     response_format: 'wav'
   });
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -132,7 +171,7 @@ async function narrateSpeech(apiKey, line) {
   return { bytes, caption: line.trim() };
 }
 
-function svgText(text, y, width, size, color) {
+function svgText(text, y, width, size, color, x = 360, align = 'middle', family = 'sans-serif') {
   const lines = [];
   for (const word of text.trim().split(/\s+/u)) {
     for (const part of word.match(new RegExp('.{1,' + width + '}', 'gu')) ?? []) {
@@ -140,9 +179,9 @@ function svgText(text, y, width, size, color) {
       else lines.push(part);
     }
   }
-  return '<text x="360" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="' + size +
+  return '<text x="' + x + '" text-anchor="' + align + '" font-family="' + family + '" font-weight="700" font-size="' + size +
     '" fill="' + color + '">' + lines.map((line, i) =>
-      '<tspan x="360" y="' + (y + i * (size + 6)) + '">' + escapeXml(line) + '</tspan>').join('') + '</text>';
+      '<tspan x="' + x + '" y="' + (y + i * (size + 6)) + '">' + escapeXml(line) + '</tspan>').join('') + '</text>';
 }
 
 function demoCard(title, caption, kind) {
@@ -165,7 +204,32 @@ function demoCard(title, caption, kind) {
     body + '</svg>').render().asPng();
 }
 
-async function renderDemo(directory, plan, screens, narration) {
+function styledVideoCard(brand, caption, kind, index, style) {
+  const [background, accent, ink] = style.colors;
+  const left = style.layout === 'editorial' || style.layout === 'steps';
+  const x = left ? 72 : 360;
+  const align = left ? 'start' : 'middle';
+  const family = style.layout === 'editorial' ? 'serif' : 'sans-serif';
+  const headline = svgText(caption, kind === 'closing' ? 625 : left ? 470 : 555,
+    left ? 22 : 20, style.layout === 'pov' ? 54 : 48, ink, x, align, family);
+  const ornaments = {
+    steps: '<path d="M72 335h576M72 930h576" fill="none" stroke="' + accent + '" stroke-width="4"/>' +
+      (kind === 'beat' ? svgText(String(index).padStart(2, '0'), 410, 8, 32, accent, 72, 'start') : ''),
+    spotlight: '<circle cx="360" cy="630" r="308" fill="none" stroke="' + accent + '" stroke-opacity=".42" stroke-width="3"/>' +
+      '<circle cx="360" cy="630" r="335" fill="none" stroke="' + accent + '" stroke-opacity=".18" stroke-width="2"/>',
+    panel: '<rect x="48" y="387" width="624" height="515" rx="38" fill="' + accent + '" fill-opacity=".12"/>' +
+      '<rect x="285" y="441" width="150" height="7" rx="3" fill="' + accent + '"/>',
+    pov: '<path d="M54 376v-90h90m432 0h90v90m0 519v90h-90m-432 0h-90v-90" fill="none" stroke="' + accent + '" stroke-width="8"/>' +
+      (kind === 'hook' ? svgText('POV', 421, 8, 37, accent) : ''),
+    editorial: '<rect x="57" y="296" width="606" height="676" fill="none" stroke="' + accent + '" stroke-width="2"/>' +
+      '<path d="M72 365h145" stroke="' + accent + '" stroke-width="5"/>'
+  };
+  return new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">' +
+    '<rect width="720" height="1280" fill="' + background + '"/>' + ornaments[style.layout] +
+    svgText(brand, 205, 32, 25, accent, x, align) + headline + '</svg>').render().asPng();
+}
+
+async function renderDemo(directory, plan, screens, narration, style) {
   const transcode = args => run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
     '-protocol_whitelist', 'file', ...args], { cwd: directory, timeout: 25_000 });
   const segments = [];
@@ -175,7 +239,9 @@ async function renderDemo(directory, plan, screens, narration) {
     const overlay = 'card-' + index + '.png';
     const voiceFile = 'voice-' + index + '.wav';
     const segment = 'scene-' + index + '.mkv';
-    await writeFile(join(directory, overlay), demoCard(screen?.focus?.label ?? plan.brand, voice.caption, kind));
+    const card = style ? styledVideoCard(plan.brand, voice.caption, kind, index, style)
+      : demoCard(screen?.focus?.label ?? plan.brand, voice.caption, kind);
+    await writeFile(join(directory, overlay), card);
     await writeFile(join(directory, voiceFile), voice.bytes);
     const args = ['-loop', '1', '-framerate', '30', '-i', overlay, '-f', 'wav', '-i', voiceFile];
     if (screen) {
@@ -193,8 +259,8 @@ async function renderDemo(directory, plan, screens, narration) {
         '[2:v]' + picture + ',setsar=1[screen];[0:v][screen]overlay=x=(W-w)/2:y=552-h/2:eof_action=repeat[out]',
         '-map', '[out]');
     } else {
-      const motion = screens.length ? 'setsar=1'
-        : "scale=1440:2560,zoompan=z='1.015+min(on,150)*0.00025':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=720x1280:fps=30,setsar=1";
+      const motion = !style ? 'setsar=1'
+        : "scale=1440:2560,zoompan=z='1.015+min(on,150)*" + style.motion.toFixed(5) + "':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=720x1280:fps=30,setsar=1";
       args.push('-map', '0:v:0', '-vf', motion);
     }
     await transcode([...args, '-map', '1:a:0', '-af', 'apad=pad_dur=' + (kind === 'closing' ? '2' : '0.12'),
@@ -230,7 +296,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   if (!store || !apiKey || !ffmpeg) return respond(response, 503, { error: 'App demo generation is unavailable.' });
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
-  const { brief, direction = '', screens = [], script, model = 'gpt-5-mini' } = input ?? {};
+  const { brief, direction = '', screens = [], script, model = 'gpt-5-mini', videoStyle = 'auto' } = input ?? {};
   const scriptOnly = url.pathname === '/api/app-demo/script';
   if (!validText(brief, 600) || !Array.isArray(screens) || screens.length > 3 || (!screens.length && (scriptOnly || script !== undefined)) ||
       (direction !== '' && !validText(direction, 300)) ||
@@ -240,6 +306,10 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
       new Set(screens.map(screen => screen.id)).size !== screens.length) {
     return respond(response, 400, { error: 'Add a brief and describe each of your 1 to 3 distinct screens.' });
   }
+  if (typeof videoStyle !== 'string' || !Object.hasOwn(videoStyles, videoStyle)) {
+    return respond(response, 400, { error: 'Choose a supported video style.' });
+  }
+  const style = screens.length ? undefined : videoStyles[videoStyle];
   if (scriptOnly || script === undefined) {
     if (!['gpt-5-mini', 'claude-fable-5-2'].includes(model)) return respond(response, 400, { error: 'Choose a supported script model.' });
     if (model === 'claude-fable-5-2' && !anthropicKey) return respond(response, 503, { error: 'Claude is unavailable in this environment. Choose GPT-5 mini.' });
@@ -282,10 +352,10 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
     directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
     stage = 'script';
-    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile, model, anthropicKey);
+    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile, model, anthropicKey, style);
     stage = 'narration';
     const narration = await Promise.all([plan.title, ...plan.lines, plan.cta].map(async line => {
-      try { return await narrateSpeech(apiKey, line); }
+      try { return await narrateSpeech(apiKey, line, style); }
       catch (error) {
         if (!['Missing narration audio', 'OpenAI HTTP 404'].includes(error.message)) throw error;
         return narrate(apiKey, line);
@@ -293,7 +363,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     }));
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
     stage = 'render';
-    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration);
+    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration, style);
     stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
       name: (screens.length ? 'App demo - ' : 'Video - ') + plan.title.trim() + '.mp4', type: 'video/mp4', bytes
