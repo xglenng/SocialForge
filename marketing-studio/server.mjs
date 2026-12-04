@@ -228,7 +228,7 @@ createServer(async (request, response) => {
       return;
     }
     if (['/api/creative-recipes', '/api/runway-recipes'].includes(url.pathname)) {
-      return await handleRunwayRecipes(request,response,url,workspace,campaignStore,process.env.RUNWAYML_API_SECRET);
+      return await handleRunwayRecipes(request,response,url,workspace,campaignStore,process.env.RUNWAYML_API_SECRET,profile);
     }
     if (/^\/api\/video-reels(?:\/(?:generate|save|clip))?$/.test(url.pathname)) {
       return await handleVideoReels(request, response, url, workspace, campaignStore, process.env.RUNWAYML_API_SECRET, profile);

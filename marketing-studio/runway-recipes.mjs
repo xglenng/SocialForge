@@ -29,11 +29,14 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const checking = new Map();
 function recipeInput(recipe,prompt,image) {
   if (recipe.id === 'product_campaign_image') return {version:'2026-06',prompt,image};
-  const brief = cleanVideoDirection + ' Use clear English for spoken dialogue. ' + prompt;
+  const direction = recipe.id === 'multi_shot_video'
+    ? 'Show the brand’s actual offer in use. When the brief calls for software, show relevant product actions or use supplied screen references. Avoid fabricated UI labels, logos, and claims.'
+    : cleanVideoDirection;
+  const brief = direction + ' Use clear English for spoken dialogue. ' + prompt;
   const options = {duration:recipe.duration,ratio:'720:1280',audio:true};
   return recipe.id === 'product_ad'
     ? {...options,version:'2026-07',productImages:[image],userConcept:brief}
-    : {...options,version:'2026-06',mode:'auto',prompt:brief,...(image ? {firstFrame:image} : {})};
+    : {...options,version:'2026-06',mode:'auto',prompt:brief.slice(0,2500),...(image ? {firstFrame:image} : {})};
 }
 
 async function uploadRecipeReference(key, file) {
@@ -110,7 +113,7 @@ async function checkRecipe(store,key,workspace,recipe,job) {
   return checking.get(token);
 }
 
-export async function handleRunwayRecipes(request,response,url,workspace,store,key) {
+export async function handleRunwayRecipes(request,response,url,workspace,store,key,profile) {
   if (!store) return respond(response,503,{error:'Recipe storage is unavailable.'});
   const recipe = recipes.find(item => item.id === url.searchParams.get('recipe'));
   if (request.method === 'GET' && !url.searchParams.has('recipe')) {
@@ -166,6 +169,16 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
         !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/.test(input.targetLanguage.trim()))) {
       return respond(response,400,{error:'Enter a target language code, such as es or zh-Hant.'});
     }
+    if (recipe.brief !== false && /\[(?:the problem|product or service|product|one benefit|relatable problem|subject|audience|channel|location|lighting and mood)\]/i.test(input.prompt)) {
+      return respond(response,400,{error:'Replace the bracketed example text with details about your business before generating.'});
+    }
+    const brandContext = [
+      ['Brand',profile?.name,100], ['Offer',profile?.offer,300], ['Audience',profile?.audience,150],
+      ['Goal',profile?.goal,120], ['Voice',profile?.voice,100], ['Call to action',profile?.cta,100]
+    ].filter(([, value]) => typeof value === 'string' && value.trim())
+      .map(([label,value,limit]) => label + ': ' + value.trim().slice(0,limit)).join('\n');
+    const brandedPrompt = recipe.brief === false || !brandContext ? input.prompt.trim() :
+      [brandContext,'Creative direction: ' + input.prompt.trim()].join('\n\n');
     let image;
     if (Buffer.isBuffer(input.reference?.bytes)) {
       try {
@@ -200,8 +213,8 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
                   'Match the lighting and energy described here: ' + input.prompt.trim().slice(0,220)
                 : input.prompt.trim())).slice(0,1000)})
           : await runway(key,'/recipes/' + recipe.id,recipe.files
-            ? await documentedRecipeInput(recipe,input,key)
-            : recipeInput(recipe,input.prompt.trim(),image));
+            ? await documentedRecipeInput(recipe,{...input,prompt:brandedPrompt},key)
+            : recipeInput(recipe,brandedPrompt,image));
         if (!uuid.test(task.id ?? '')) throw new Error('Generation did not confirm the recipe task.');
         await store.recordRecipeTask(workspace,input.requestId,task.id);
       } catch (error) {

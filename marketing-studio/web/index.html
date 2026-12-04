@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=recipe-previews">
-<script type="module" src="/app.js?v=recipe-previews"></script>
+<link rel="stylesheet" href="/styles.css?v=recipe-brand-brief">
+<script type="module" src="/app.js?v=recipe-brand-brief"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -440,6 +440,7 @@
       <form method="dialog" class="create-close"><button class="secondary" aria-label="Close Creative Template">×</button></form>
     </div>
     <form class="form-stack" id="creative-recipe-form">
+      <p id="creative-recipe-brand" class="date" hidden></p>
       <label id="creative-recipe-brief">Creative brief<textarea name="prompt" rows="3" maxlength="1500" required placeholder="Describe the product, mood, and what the viewer should see."></textarea></label>
       <label id="creative-recipe-reference-label">Reference image<input id="creative-recipe-reference" type="file" accept=".jpg,.jpeg,.png"></label>
       <div class="form-stack" id="creative-recipe-inputs" hidden></div>

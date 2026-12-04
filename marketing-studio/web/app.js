@@ -2156,6 +2156,27 @@ const runwayGuides = [
     prompt:'Create a coordinated product campaign for [audience]. Show [product] in a clean hero image and in use in relevant settings. Keep colors, lighting, and styling consistent across the set.' }
 ];
 
+function recipeStarter(guide) {
+  if (!profile?.name) return '';
+  const brand = profile.name;
+  const offer = profile.offer?.trim().slice(0,300);
+  const subject = offer ? brand + ' and its offer: ' + offer : brand;
+  switch (guide.id) {
+    case 'multi_shot_video':
+      return 'Create a vertical ad about ' + subject + '. Open with a concrete problem its customers face. Cut to the actual workflow or service that solves it, using close-ups of the key action. Show the immediate result and end on the configured call to action. If this is software, make the product workflow the main visual and use a supplied starting image for screen details. Keep the cuts brisk and use light instrumental audio.';
+    case 'product_ad':
+      return 'Make a short spot for ' + subject + '. Open on a detail from the supplied product photo, show the product in use, and finish on a clean hero shot.';
+    case 'product_ugc':
+      return 'Film a casual creator-led ad for ' + subject + '. Show the supplied product in use and describe one verifiable benefit in a short, conversational line.';
+    case 'marketing_stock_image':
+      return 'Create editorial marketing photos for ' + subject + '. Show customers using the offer in a plausible setting. Use natural light and leave room for ad copy.';
+    case 'product_campaign_image':
+      return 'Create a coordinated campaign for ' + subject + '. Use the supplied product photo to anchor a hero image, a close-up and two scenarios where the product is used.';
+    default:
+      return '';
+  }
+}
+
 function renderCreativeLibrary() {
   const featured = [...recipes].sort((a,b) => b.uses - a.uses).slice(0, 3);
   const useButton = recipe => '<button class="secondary" type="button" data-creative-recipe="' +
@@ -2212,9 +2233,12 @@ for (const container of [el('creative-dashboard'), el('creative-library-list'), 
     el('creative-recipe-captions').value = '';
     const guide = runwayGuides.find(item => item.id === recipe.id);
     const editedPrompt = button.closest('.creative-recipe-card')?.querySelector('textarea')?.value.trim();
-    recipeForm.elements.prompt.value = (idea?.generationBrief || [
-      editedPrompt || guide?.prompt || recipe.description, templateBusinessContext()
-    ].filter(Boolean).join('\n\n')).slice(0,1500);
+    const customPrompt = editedPrompt && editedPrompt !== guide?.prompt ? editedPrompt : '';
+    recipeForm.elements.prompt.value = (idea?.generationBrief || customPrompt ||
+      (guide ? recipeStarter(guide) : '')).slice(0,1500);
+    const brandNote = el('creative-recipe-brand');
+    brandNote.hidden = !profile?.name || recipe.brief === false;
+    brandNote.textContent = profile?.name ? 'Brand profile applied: ' + profile.name : '';
     const prompt = recipeForm.elements.prompt;
     el('creative-recipe-brief').hidden = recipe.brief === false;
     prompt.required = (recipe.brief ?? true) === true;
