@@ -1241,3 +1241,8 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 }
 
 .workspace-nav a[aria-current="page"] { background: var(--soft); color: var(--ink); }
+
+.recipe-guide-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 260px),1fr)); gap:14px; }
+.recipe-guide-grid .creative-recipe-card p { margin:0; }
+.recipe-starter { display:grid; gap:6px; margin-block:8px; }
+.recipe-starter textarea { max-width:100%; resize:vertical; }

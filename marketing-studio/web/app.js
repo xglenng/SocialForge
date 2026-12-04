@@ -2134,31 +2134,55 @@ const recipeForm = el('creative-recipe-form');
 let recipes = [];
 let activeRecipe;
 
-const recipePhotos = {
-  product_ad: ['launch', 'A green coffee cup on a mint display'],
-  multi_shot_video: ['process', 'A florist trimming greenery'],
-  product_campaign_image: ['offer', 'Skincare products on a display pedestal']
-};
+const runwayGuides = [
+  { id:'product_ad', name:'Product Ad', video:true, summary:'Turn a product photo into a short product spot.',
+    inputs:'Product photo. Add the product benefit, setting, lighting, and camera direction.',
+    prompt:'Open on a tight detail of [product] in soft studio light. Pull back to show it in use and highlight [one benefit]. Finish on a clear hero shot against a clean background.' },
+  { id:'product_swap', name:'Product Swap', video:true, summary:'Replace the featured product in an existing video.',
+    inputs:'Original video, a photo of the original product, and photos of the replacement product. This recipe is guided by reference media.' },
+  { id:'product_ugc', name:'Product UGC', video:true, summary:'Make a casual creator-led product video.',
+    inputs:'Creator image and product image. Add product context, delivery style, or dialogue.',
+    prompt:'Film a casual handheld introduction to [product]. Open with [relatable problem], demonstrate the product in hand, and explain [one benefit] in a conversational voice.' },
+  { id:'multi_shot_video', name:'Multi-Shot Video', video:true, summary:'Turn a story into a sequence of shots.',
+    inputs:'In auto mode, write a story brief. Runway also documents a custom mode with 3–5 timed shots.',
+    prompt:'Open with a close-up of [the problem]. Cut to a wider view showing [product or service] in use. Finish on the result and leave space for a short call to action. Use quick cuts and light instrumental audio.' },
+  { id:'ad_localization', name:'Ad Localization', video:false, summary:'Adapt the text in an existing ad image for another language.',
+    inputs:'Source ad image and a target language code, such as es for Spanish. The language setting guides this recipe.' },
+  { id:'marketing_stock_image', name:'Marketing Stock Image', video:false, summary:'Create campaign imagery from a marketing brief.',
+    inputs:'Describe the subject, audience, channel, mood, and scene. A brand logo is optional.',
+    prompt:'Create an editorial lifestyle image of [subject] for [audience] on [channel]. Set it in [location] with [lighting and mood]. Leave clean space on the left for headline copy.' },
+  { id:'product_campaign_image', name:'Product Campaign Image', video:false, summary:'Generate coordinated product images for a campaign.',
+    inputs:'Product photo and a brief describing the audience, settings, and visual direction.',
+    prompt:'Create a coordinated product campaign for [audience]. Show [product] in a clean hero image and in use in relevant settings. Keep colors, lighting, and styling consistent across the set.' }
+];
 
 function renderCreativeLibrary() {
-  const sorted = [...recipes].sort((a,b) => b.uses - a.uses);
-  const card = recipe => {
-    const [photo, description] = recipePhotos[recipe.id] || recipePhotos.product_ad;
-    return '<article class="creative-recipe-card"><img src="/idea-previews/' + photo + '.jpg" alt="' +
-      safe(description) + '" loading="lazy" decoding="async"><h3>' + safe(recipe.name) +
-      '</h3><p class="date">' + safe(recipe.description) + '</p><button class="secondary" type="button" data-creative-recipe="' +
-      safe(recipe.id) + '">Use recipe · ' + recipe.cost + ' credits</button></article>';
+  const featured = [...recipes].sort((a,b) => b.uses - a.uses).slice(0, 3);
+  const useButton = recipe => '<button class="secondary" type="button" data-creative-recipe="' +
+    safe(recipe.id) + '">Use recipe · ' + recipe.cost + ' credits</button>';
+  const card = (guide, showGuide) => {
+    const recipe = recipes.find(item => item.id === guide.id);
+    const docs = 'https://docs.dev.runwayml.com/recipes/' + guide.id.replaceAll('_','-') + '/';
+    return '<article class="creative-recipe-card"><h3>' + safe(guide.name) + '</h3><p class="date">' +
+      safe(guide.summary) + '</p>' + (showGuide
+        ? '<p>' + safe(guide.inputs) + '</p>' +
+          (guide.prompt ? '<details><summary>Starter prompt</summary><label class="recipe-starter">Edit example<textarea rows="4" maxlength="1500">' +
+            safe(guide.prompt) + '</textarea></label></details>' : '') +
+          '<a href="' + docs + '" target="_blank" rel="noopener">Runway guide <span aria-hidden="true">↗</span></a>' : '') +
+      (recipe ? useButton(recipe) : '<p class="date">Available through Runway</p>') + '</article>';
   };
-  const featured = sorted.slice(0, 3);
-  el('creative-trending').innerHTML = featured.map(card).join('');
-  el('creative-trending').hidden = !featured.length;
+  const featuredRail = el('creative-trending');
+  featuredRail.innerHTML = featured.map(recipe => runwayGuides.find(guide => guide.id === recipe.id))
+    .filter(Boolean).map(guide => card(guide,false)).join('');
+  featuredRail.hidden = !featuredRail.children.length;
+  if (view !== 'recipes') return;
   el('creative-library-list').innerHTML = [
-    ['video', 'Video recipes', sorted.filter(recipe => recipe.duration)],
-    ['image', 'Image recipes', sorted.filter(recipe => !recipe.duration)]
-  ].filter(([, , matches]) => matches.length).map(([id, label, matches]) =>
-    '<section class="inspiration-shelf"><h3 id="creative-category-' + id + '">' + label +
-    '</h3><div class="idea-rail" tabindex="0" role="region" aria-labelledby="creative-category-' + id + '">' +
-    matches.map(card).join('') + '</div></section>').join('');
+    ['video', 'Video recipes', runwayGuides.filter(guide => guide.video)],
+    ['image', 'Image recipes', runwayGuides.filter(guide => !guide.video)]
+  ].map(([id, label, matches]) =>
+    '<section class="inspiration-shelf"><h2 id="creative-category-' + id + '">' + label +
+    '</h2><div class="recipe-guide-grid" role="region" aria-labelledby="creative-category-' + id + '">' +
+    matches.map(guide => card(guide,true)).join('') + '</div></section>').join('');
 }
 
 async function loadCreativeLibrary() {
@@ -2184,9 +2208,11 @@ for (const container of [el('creative-dashboard'), el('creative-library-list'), 
     el('creative-recipe-title').textContent = idea?.title || recipe.name;
     recipeForm.reset();
     el('creative-recipe-captions').value = '';
-    const photo = recipePhotos[recipe.id] || recipePhotos.product_ad;
-    recipeForm.elements.prompt.value = idea?.generationBrief ||
-      templateGenerationBrief(recipe.name, recipe.description, photo, templateBusinessContext(), 1500);
+    const guide = runwayGuides.find(item => item.id === recipe.id);
+    const editedPrompt = button.closest('.creative-recipe-card')?.querySelector('textarea')?.value.trim();
+    recipeForm.elements.prompt.value = (idea?.generationBrief || [
+      editedPrompt || guide?.prompt || recipe.description, templateBusinessContext()
+    ].filter(Boolean).join('\n\n')).slice(0,1500);
     el('creative-recipe-reference').required = recipe.reference;
     el('creative-recipe-reference-label').firstChild.textContent = recipe.reference ? 'Product photo' : 'Starting image (optional)';
     recipeForm.querySelector('button').textContent = 'Generate · ' + recipe.cost + ' credits';
