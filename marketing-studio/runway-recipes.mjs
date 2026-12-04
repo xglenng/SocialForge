@@ -129,8 +129,8 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     if (claim.started) {
       try {
         const task = overlay
-          ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:false,
-            promptText:('One continuous uncut shot for the entire video. Locked-off camera with no zoom or reframing. ' +
+          ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:true,
+            promptText:('Use a quiet instrumental soundtrack with no speech. One continuous uncut shot for the entire video. Locked-off camera with no zoom or reframing. ' +
               'Keep the entire person and laptop below the upper 53 percent of the frame. Leave that upper area clear for graphics added later. No letters, symbols, interface graphics, or end cards. ' +
               input.prompt.trim()).slice(0,1000)})
           : await runway(key,'/recipes/' + recipe.id,recipeInput(recipe,input.prompt.trim(),image));
