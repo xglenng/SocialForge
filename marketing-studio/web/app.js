@@ -2163,7 +2163,9 @@ function renderCreativeLibrary() {
   const card = (guide, showGuide) => {
     const recipe = recipes.find(item => item.id === guide.id);
     const docs = 'https://docs.dev.runwayml.com/recipes/' + guide.id.replaceAll('_','-') + '/';
-    return '<article class="creative-recipe-card"><h3>' + safe(guide.name) + '</h3><p class="date">' +
+    const preview = '/idea-previews/recipe-' + guide.id.replaceAll('_','-') + '.jpg';
+    return '<article class="creative-recipe-card"><figure class="recipe-preview"><img src="' + preview +
+      '" alt="" loading="lazy" decoding="async"><figcaption>AI example</figcaption></figure><h3>' + safe(guide.name) + '</h3><p class="date">' +
       safe(guide.summary) + '</p>' + (showGuide
         ? '<p>' + safe(guide.inputs) + '</p>' +
           (guide.prompt ? '<details><summary>Starter prompt</summary><label class="recipe-starter">Edit example<textarea rows="4" maxlength="1500">' +

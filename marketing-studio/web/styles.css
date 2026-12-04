@@ -1246,3 +1246,7 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .recipe-guide-grid .creative-recipe-card p { margin:0; }
 .recipe-starter { display:grid; gap:6px; margin-block:8px; }
 .recipe-starter textarea { max-width:100%; resize:vertical; }
+
+.recipe-preview { position:relative; margin:0; }
+.recipe-preview img { display:block; aspect-ratio:16/10; object-fit:cover; }
+.recipe-preview figcaption { position:absolute; bottom:8px; left:8px; border-radius:6px; padding:3px 7px; background:#172338; color:#fff; font-size:.75rem; }
