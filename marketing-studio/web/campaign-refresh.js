@@ -120,8 +120,8 @@ function profilePhrase(value, limit) {
 
 export function brandedVideoDirection(brand, profile, style, options = []) {
   const name = profilePhrase(brand, 72) || 'this business';
-  const offer = profilePhrase(profile?.offer, 116);
-  const audience = profilePhrase(profile?.audience, 105);
+  const offer = profilePhrase(profile?.offer, 210);
+  const audience = profilePhrase(profile?.audience, 155);
   const cta = profilePhrase(profile?.cta, 48);
   const opening = {
     walkthrough:'Open on a task customers need help with.',
