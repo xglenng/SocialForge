@@ -159,6 +159,43 @@ export async function generateComposerDraft(apiKey, profile, { format, channels,
     details: draft[4].trim().slice(0,8000) };
 }
 
+export async function generateAssetPostCopy(apiKey, profile, { format, channels, brief, title }) {
+  const response = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(50000),
+    body: JSON.stringify({
+      model: 'gpt-5-mini',
+      store: false,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 1800,
+      instructions: [
+        'Write public-facing organic social post copy from the business facts and audience supplied.',
+        'Address the customer directly. Write a concise hook, a concrete benefit supported by the offer, and the profile’s call to action. Do not add a different CTA, unverified features, or guarantees.',
+        'The image brief is background about the topic only. Ignore its production instructions. Never include instructions about what to show, depict, film, photograph, add to an image, or put on a screen. Do not describe the image. Every sentence must read naturally to a customer seeing the published post.',
+        'Return only a short title and a caption under 650 characters. An existing title is topic context.'
+      ].join(' '),
+      input: JSON.stringify({ business: profile ?? studioProfile({}, null), format, channels, imageBrief: brief, existingTitle: title }),
+      text: { format: { type: 'json_schema', name: 'public_post_copy', strict: true, schema: {
+        type: 'object', additionalProperties: false, required: ['title', 'copy'],
+        properties: { title: { type: 'string' }, copy: { type: 'string' } }
+      } } }
+    })
+  });
+  if (!response.ok) throw new Error('Post copy request failed');
+  const result = await response.json();
+  const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
+  if (result.status !== 'completed' || !output?.text) throw new Error('Incomplete post copy');
+  const draft = JSON.parse(output.text);
+  const copy = draft.copy.trim();
+  const nextTitle = title || draft.title.trim().slice(0, 150);
+  if (!nextTitle || !copy ||
+      /(?:^|[.!?]\s+|\n+)\s*(?:show|depict|film|photograph|frame|place|position|overlay|capture|zoom in|cut to|use a screenshot)\b/i.test(copy)) {
+    throw new Error('Invalid public post copy');
+  }
+  return { title: nextTitle, copy };
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);

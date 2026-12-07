@@ -5,7 +5,7 @@ import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import app, { generateComposerDraft } from './dist/server/index.js';
+import app, { generateAssetPostCopy, generateComposerDraft } from './dist/server/index.js';
 import { campaignPeriod, compatibleChannels } from './web/campaign-refresh.js';
 import { createCampaignStore, creditCosts, readJson, respond } from './campaign-store.mjs';
 import { createSignupBilling } from './signup-billing.mjs';
@@ -282,11 +282,9 @@ createServer(async (request, response) => {
         try {
           const asset = (await campaignStore.listMedia(workspace)).find(item => item.id === assetId);
           if (!asset) return respond(response, 404, { error: 'This asset is no longer in your Media Library.' });
-          const draft = await generateComposerDraft(OPENAI_API_KEY, profile, {
-            format, channels, existing,
-            brief: 'Write a short post title and ready-to-publish caption for the business and chosen audience. Use any creative brief as context, without repeating production instructions. Avoid claiming the visual or product shows details that were not provided. ' + brief.trim()
+          const draft = await generateAssetPostCopy(OPENAI_API_KEY, profile, {
+            format, channels, title: existing.title, brief: brief.trim()
           });
-          if (!draft.title || !draft.copy) throw new Error('Draft copy is empty');
           return respond(response, 200, draft);
         } catch (error) {
           console.warn('Included post copy failed:', error.name);
