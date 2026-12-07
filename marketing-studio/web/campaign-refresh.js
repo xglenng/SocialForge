@@ -6,7 +6,7 @@ export const campaignPeriod = key => Object.hasOwn(campaignPeriods, key) ? campa
 export const campaignMediaIndices = ({ mediaPreparation }) => mediaPreparation.indices ??
   Array.from({ length: mediaPreparation.total }, (_, index) => index);
 
-export const maxCampaignDrafts = 100;
+export const maxCampaignDrafts = 200;
 export const draftSlot = ([day, channel, , , , , format, , id]) =>
   id ? 'manual:' + id : [day, channel, format ?? (channel === 'instagram' ? 'reel' : '')].join(':');
 
