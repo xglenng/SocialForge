@@ -3473,6 +3473,7 @@ function showCreationStep(step) {
   const title = el('creation-title');
   title.textContent = ['Create content', 'Choose socials', creation.type === 'video' ? 'Direct your video' : 'Direct your images', 'Review and publish'][step];
   creationStatus.textContent = '';
+  el('creation-review-status').textContent = '';
   title.focus();
   window.scrollTo(0, 0);
 }
@@ -4242,12 +4243,57 @@ async function suggestCreationCopy(session, automatic) {
 
 el('creation-suggest').addEventListener('click', () => void suggestCreationCopy(creation, false));
 
+const creationPostPreview = el('creation-post-preview');
+
+function showUnsavedPostPreview(session, item, title, caption) {
+  const isVideo = item.type === 'video/mp4';
+  const media = document.createElement(isVideo ? 'video' : 'img');
+  media.src = '/api/media/' + encodeURIComponent(item.id);
+  media.style.cssText = 'display:block;width:100%;max-height:55vh;object-fit:contain';
+  if (isVideo) {
+    media.controls = true;
+    media.playsInline = true;
+    media.preload = 'metadata';
+  } else media.alt = 'Selected post image';
+  el('creation-post-preview-title').textContent = title;
+  el('creation-post-preview-destinations').textContent = el('creation-review-destinations').textContent;
+  el('creation-post-preview-media').replaceChildren(media);
+  const captionOutput = el('creation-post-preview-caption');
+  captionOutput.hidden = session.destinations.every(destination => destination === creationStoryDestination);
+  captionOutput.textContent = caption;
+  const needed = Number(session.destinations.some(destination => destination !== creationStoryDestination)) +
+    Number(session.destinations.includes(creationStoryDestination));
+  const full = originalDrafts().length + needed > maxCampaignDrafts;
+  el('creation-post-preview-status').textContent = full
+    ? 'Your campaign is full. You can preview this post now. Free up draft space to save or continue to publishing options.'
+    : '';
+  el('creation-post-preview-continue').hidden = full;
+  creationPostPreview.showModal();
+}
+
+creationPostPreview.addEventListener('close', () => el('creation-post-preview-media').replaceChildren());
+el('creation-post-preview-continue').addEventListener('click', () => {
+  creationPostPreview.close();
+  creationReview.requestSubmit(el('creation-continue-publishing'));
+});
+
 creationReview.addEventListener('submit', async event => {
   event.preventDefault();
   const session = creation;
   if (session.working) return;
   const { title, caption, asset } = Object.fromEntries(new FormData(creationReview));
-  const openPreview = event.submitter?.value === 'preview';
+  const status = el('creation-review-status');
+  status.textContent = '';
+  const item = session.assets.find(candidate => candidate.id === asset);
+  if (!item || !title?.trim() || !caption?.trim()) {
+    status.textContent = 'Choose a concept and enter a title and caption.';
+    return;
+  }
+  if (event.submitter?.value === 'preview') {
+    showUnsavedPostPreview(session, item, title.trim(), caption.trim());
+    return;
+  }
+  const openPreview = event.submitter?.value === 'continue';
   const drafts = originalDrafts();
   const channels = session.destinations.filter(destination => destination !== creationStoryDestination);
   const includeStory = session.destinations.includes(creationStoryDestination);
@@ -4275,7 +4321,7 @@ creationReview.addEventListener('submit', async event => {
     if (companionStory) instagramStories[index] = storyId;
   }
   if (index + additions.length > maxCampaignDrafts) {
-    creationStatus.textContent = 'Your campaign is full. The asset is still in the Media Library.';
+    status.textContent = 'Your campaign is full. Free up draft space to save this post, or use Preview post to review it now.';
     return;
   }
   setCreationWorking(true);
@@ -4284,7 +4330,7 @@ creationReview.addEventListener('submit', async event => {
       source, drafts:[...drafts, ...additions], destinations, media, draftBriefs, instagramStories
     });
     if (!saved) {
-      creationStatus.textContent = 'Could not save the post. Your media is still in the library. Try again.';
+      status.textContent = 'Could not save the post. Your media is still in the library. Try again.';
       return;
     }
     closeCreation();

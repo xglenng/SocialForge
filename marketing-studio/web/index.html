@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=animated-references">
-<script type="module" src="/app.js?v=included-post-copy"></script>
+<script type="module" src="/app.js?v=creation-preview"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -173,6 +173,8 @@
       <button type="submit" class="secondary" name="action" value="draft">Save draft</button>
       <button type="submit" class="primary" name="action" value="preview" id="creation-preview-post" aria-describedby="creation-review-destinations">Preview post</button>
     </div>
+    <button type="submit" id="creation-continue-publishing" value="continue" hidden>Continue to publishing options</button>
+    <p id="creation-review-status" class="date" role="status"></p>
     </section>
   </form>
   <p id="creation-status" role="status" class="account-status"></p>
@@ -354,6 +356,19 @@
       <button class="primary" type="button" id="keep-ai-draft" autofocus>Keep editing</button>
       <button class="secondary" type="button" id="confirm-discard-ai-draft">Discard draft</button>
     </div>
+  </div>
+</dialog>
+<dialog id="creation-post-preview" aria-labelledby="creation-post-preview-title">
+  <div class="dialog-inner">
+    <header class="dialog-top">
+      <h2 id="creation-post-preview-title"></h2>
+      <form method="dialog"><button class="secondary" autofocus>Close preview</button></form>
+    </header>
+    <p id="creation-post-preview-destinations" class="date"></p>
+    <div id="creation-post-preview-media" class="attachments-preview"></div>
+    <p id="creation-post-preview-caption" class="copy"></p>
+    <p id="creation-post-preview-status" class="date"></p>
+    <button id="creation-post-preview-continue" class="secondary" type="button">Continue to publishing options</button>
   </div>
 </dialog>
 <dialog id="preview"><div id="preview-content"></div></dialog>
