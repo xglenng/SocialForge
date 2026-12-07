@@ -3855,14 +3855,18 @@ async function generateCreationVideo(input) {
   return item;
 }
 
+el('creation-video-prompt').addEventListener('input', event => {
+  if (creation?.videoInput) creation.pendingVideoBrief = event.currentTarget.value;
+});
+
 el('creation-video-regenerate').addEventListener('click', async () => {
   const session = creation;
   if (!session?.videoInput || session.working) return;
   const prompt = el('creation-video-prompt');
   const status = el('creation-video-regenerate-status');
   const brief = prompt.value.trim();
-  if (!brief || brief === session.videoInput.brief) {
-    status.textContent = 'Enter a new prompt to regenerate the video.';
+  if (!brief) {
+    status.textContent = 'Enter a prompt to regenerate the video.';
     prompt.focus();
     return;
   }
@@ -3873,6 +3877,8 @@ el('creation-video-regenerate').addEventListener('click', async () => {
     const input = { ...session.videoInput, brief };
     const item = await generateCreationVideo(input);
     session.videoInput = input;
+    delete session.pendingVideoBrief;
+    creationPrompt.elements.brief.value = brief;
     session.assets = [item];
     session.selected = item.id;
     session.brief = [brief, input.direction].filter(Boolean).join('\n');
@@ -3893,11 +3899,10 @@ function showCreationReview() {
   showCreationStep(3);
   const regenerate = el('creation-regenerate-video');
   regenerate.hidden = !session.videoInput;
-  const pendingBrief = session.pendingVideoBrief ?? '';
-  delete session.pendingVideoBrief;
-  regenerate.open = Boolean(pendingBrief);
-  el('creation-video-prompt').value = pendingBrief;
-  el('creation-video-regenerate-status').textContent = pendingBrief
+  const pendingBrief = session.pendingVideoBrief;
+  regenerate.open = pendingBrief !== undefined;
+  el('creation-video-prompt').value = pendingBrief ?? session.videoInput?.brief ?? '';
+  el('creation-video-regenerate-status').textContent = pendingBrief?.trim()
     ? 'Your updated prompt is ready for the next version.' : '';
   el('creation-video-regenerate').textContent = 'Regenerate video · ' + (generationUsage?.costs?.appDemo ?? 30) + ' credits';
   const results = el('creation-results');

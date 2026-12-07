@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=recipe-brand-brief">
-<script type="module" src="/app.js?v=ad-concepts"></script>
+<script type="module" src="/app.js?v=reel-prompt-persistence"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -121,11 +121,12 @@
       <div id="creation-results" class="creation-results"></div>
       <p id="creation-saved" class="date"></p>
       <details id="creation-regenerate-video" class="creation-fieldset" hidden>
-        <summary>Regenerate video with a new prompt</summary>
+        <summary>Regenerate video</summary>
         <div class="form-stack">
-          <label>New video prompt
-            <textarea id="creation-video-prompt" rows="4" maxlength="600" placeholder="Describe what you want to change in the video."></textarea>
+          <label>Video prompt
+            <textarea id="creation-video-prompt" rows="4" maxlength="600" placeholder="Edit the prompt for the next version."></textarea>
           </label>
+          <p class="date">Ask for a cartoon to create illustrated scenes with narration.</p>
           <div class="draft-actions"><button id="creation-video-regenerate" class="secondary" type="button">Regenerate video</button></div>
           <p id="creation-video-regenerate-status" class="account-status" role="status"></p>
         </div>

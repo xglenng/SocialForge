@@ -51,7 +51,7 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
   ].filter(Boolean).join('\n');
 }
 
-async function generateImage(apiKey, workspace, prompt, reference) {
+export async function generateImage(apiKey, workspace, prompt, reference) {
   const input = {
     model:'gpt-image-2.6-flare', prompt, n:1, size:'1024x1280', quality:'medium',
     output_format:'jpeg', output_compression:85,

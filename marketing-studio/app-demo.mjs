@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Resvg } from '@resvg/resvg-js';
 import ffmpeg from 'ffmpeg-static';
+import { generateImage } from './image-generation.mjs';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
 const run = promisify(execFile);
@@ -71,13 +72,14 @@ async function openAI(path, apiKey, payload) {
   return response;
 }
 
-async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey, style = videoStyles.auto) {
+async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey, style = videoStyles.auto, cartoon = false) {
   const promptOnly = !descriptions.length;
   const beats = promptOnly ? style.beats : descriptions;
   const screens = Object.fromEntries(beats.map((description, index) => ['screen' + (index + 1), description]));
   const screenKeys = Object.keys(screens);
   const instructions = [
-    promptOnly ? 'Write a short narrated brand video for animated typography. Use the brief and brand context to choose the topic, structure, and tone. Each beat must make sense as on-screen text and narration without footage.'
+    cartoon ? 'Write a short voiceover for an illustrated cartoon. Follow the requested opening, story beats, and closing call to action. Preserve any requested CTA keyword verbatim.'
+      : promptOnly ? 'Write a short narrated brand video for animated typography. Use the brief and brand context to choose the topic, structure, and tone. Each beat must make sense as on-screen text and narration without footage.'
       : 'Write a short narrated app demo using only the named screens.',
     'Write a spoken opening hook of at most 8 words as the title, exactly one spoken line of at most 11 words for each named screen, and a closing call to action of at most 8 words.',
     'Write all lines as one flowing thought a colleague could say out loud. Use contractions, concrete verbs, and everyday words. Avoid marketing clichés and phrases like “shown here” or “now we see.”',
@@ -229,7 +231,29 @@ function styledVideoCard(brand, caption, kind, index, style) {
     svgText(brand, 205, 32, 25, accent, x, align) + headline + '</svg>').render().asPng();
 }
 
-async function renderDemo(directory, plan, screens, narration, style) {
+async function illustrateCartoon(apiKey, workspace, brief, lines) {
+  const story = lines.join(' / ');
+  return Promise.allSettled(lines.map((line, index) => generateImage(apiKey, workspace, [
+    'Create one portrait 2D cartoon illustration for this beat in a short brand video.',
+    'Use drawn characters, bold clean outlines, flat shading, and a consistent warm editorial comic style. Follow any requested cartoon art direction from the brief.',
+    'Center the main action for a 9:16 crop. Leave the lower quarter simple for captions. Use recognizable props and body language. Do not include generated text, logos, captions, a panel grid, or fake product UI.',
+    'Creative brief: ' + brief,
+    'Story for continuity: ' + story,
+    'Illustrate only beat ' + (index + 1) + ': ' + line
+  ].join('\n')))).then(results => results.map(result => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  }));
+}
+
+function cartoonCaption(caption) {
+  return new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">' +
+    '<rect x="42" y="882" width="636" height="274" rx="35" fill="#231a35" fill-opacity=".93"/>' +
+    '<rect x="292" y="912" width="136" height="6" rx="3" fill="#ffd778"/>' +
+    svgText(caption, 974, 32, 32, '#ffffff') + '</svg>').render().asPng();
+}
+
+async function renderDemo(directory, plan, screens, narration, style, illustrations = []) {
   const transcode = args => run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
     '-protocol_whitelist', 'file', ...args], { cwd: directory, timeout: 25_000 });
   const segments = [];
@@ -239,12 +263,20 @@ async function renderDemo(directory, plan, screens, narration, style) {
     const overlay = 'card-' + index + '.png';
     const voiceFile = 'voice-' + index + '.wav';
     const segment = 'scene-' + index + '.mkv';
-    const card = style ? styledVideoCard(plan.brand, voice.caption, kind, index, style)
+    const illustration = illustrations[index];
+    const card = illustration ? cartoonCaption(voice.caption) : style ? styledVideoCard(plan.brand, voice.caption, kind, index, style)
       : demoCard(screen?.focus?.label ?? plan.brand, voice.caption, kind);
     await writeFile(join(directory, overlay), card);
     await writeFile(join(directory, voiceFile), voice.bytes);
     const args = ['-loop', '1', '-framerate', '30', '-i', overlay, '-f', 'wav', '-i', voiceFile];
-    if (screen) {
+    if (illustration) {
+      const file = 'illustration-' + index + '.jpg';
+      await writeFile(join(directory, file), illustration);
+      args.push('-loop', '1', '-framerate', '30', '-f', 'image2', '-c:v', 'mjpeg', '-i', file,
+        '-filter_complex_threads', '1', '-filter_complex',
+        "[2:v]scale=1440:2560:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1440:2560,zoompan=z='1+min(on,150)*0.00045':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=720x1280:fps=30,setsar=1[scene];[scene][0:v]overlay[out]",
+        '-map', '[out]');
+    } else if (screen) {
       const file = 'screen-' + index;
       const demuxer = mediaTypes.get(screen.type);
       const focus = screen.focus ?? { x: 0.5, y: 0.5, zoom: 1.14 };
@@ -310,6 +342,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     return respond(response, 400, { error: 'Choose a supported video style.' });
   }
   const style = screens.length ? undefined : videoStyles[videoStyle];
+  const cartoon = !screens.length && /\b(?:cartoon|comic[- ](?:book|style)|cel[- ]shaded)\b/i.test(brief);
   if (scriptOnly || script === undefined) {
     if (!['gpt-5-mini', 'claude-fable-5-2'].includes(model)) return respond(response, 400, { error: 'Choose a supported script model.' });
     if (model === 'claude-fable-5-2' && !anthropicKey) return respond(response, 503, { error: 'Claude is unavailable in this environment. Choose GPT-5 mini.' });
@@ -352,9 +385,12 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
     directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
     stage = 'script';
-    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile, model, anthropicKey, style);
+    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile, model, anthropicKey, style, cartoon);
+    const lines = [plan.title, ...plan.lines, plan.cta];
+    stage = 'illustrations';
+    const illustrations = cartoon ? await illustrateCartoon(apiKey, workspace, brief, lines) : [];
     stage = 'narration';
-    const narration = await Promise.all([plan.title, ...plan.lines, plan.cta].map(async line => {
+    const narration = await Promise.all(lines.map(async line => {
       try { return await narrateSpeech(apiKey, line, style); }
       catch (error) {
         if (!['Missing narration audio', 'OpenAI HTTP 404'].includes(error.message)) throw error;
@@ -363,7 +399,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     }));
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
     stage = 'render';
-    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration, style);
+    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration, style, illustrations);
     stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
       name: (screens.length ? 'App demo - ' : 'Video - ') + plan.title.trim() + '.mp4', type: 'video/mp4', bytes
@@ -376,6 +412,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     if (reservation) await store.settleGeneration(workspace, reservation, 0);
     const detail = {
       script: 'Could not write the video script. Try a shorter brief.',
+      illustrations: 'Could not create the cartoon scenes. Try again.',
       narration: 'Could not generate the video voiceover. Try again.',
       render: screens.length ? 'Could not render the video. Check that the selected media opens and try again.' : 'Could not render the video. Try again.',
       save: 'Could not save the video. Try again.'
