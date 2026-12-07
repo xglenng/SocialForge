@@ -1,7 +1,7 @@
 import { animatedReelOptions, animatedReelLooks } from './web/campaign-refresh.js';
 import { createHash } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
-import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
+import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceFrame, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
 import { downloadRunwayAsset, runway } from './video-reels.mjs';
 
 export const similarVideoRenderCost = 130;
@@ -93,7 +93,10 @@ async function checkRecipe(store,key,workspace,recipe,job) {
       await store.finishRecipe(workspace,job.id,[],'Generation could not finish this recipe. Try a different brief or reference.');
       return;
     }
-    if (task.status !== 'SUCCEEDED') return;
+    if (task.status !== 'SUCCEEDED') {
+      return { progress:task.status === 'RUNNING' && typeof task.progress === 'number' &&
+        task.progress >= 0 && task.progress < 1 ? task.progress : null };
+    }
     if (!Array.isArray(task.output) || task.output.length < recipe.outputs) {
       await store.finishRecipe(workspace,job.id,[],'Generation returned fewer assets than expected.');
       return;
@@ -112,7 +115,7 @@ async function checkRecipe(store,key,workspace,recipe,job) {
       items.push({bytes,type,name:(job.overlay ? 'Similar video ad' : recipe.name) + (recipe.outputs > 1 ? ' · ' + (index + 1) : '') + (recipe.duration ? '.mp4' : '.jpg')});
     }
     if (await store.finishRecipe(workspace,job.id,items,null) === false) {
-      return 'Recipe finished. Make room in the Media Library to save the results.';
+      return { progress:null, warning:'Recipe finished. Make room in the Media Library to save the results.' };
     }
   })().finally(()=>checking.delete(token)));
   return checking.get(token);
@@ -134,12 +137,17 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     if (request.method === 'GET') {
       const job = await store.recipeJob(workspace,requestId,recipe.id);
       let warning;
+      let progress = null;
       if (job?.status === 'running') {
-        try { warning = await checkRecipe(store,key,workspace,recipe,job); }
+        try {
+          const result = await checkRecipe(store,key,workspace,recipe,job);
+          warning = result?.warning;
+          progress = result?.progress ?? null;
+        }
         catch { warning = 'Still checking generation status. Try again if this persists.'; }
       }
       const current = job?.status === 'running' ? await store.recipeJob(workspace,job.id,recipe.id) : job;
-      return respond(response,200,{job:current ? {status:current.status,error:current.error?.replace(/Runway/gi, 'Generation'),outputs:current.outputs} : null,warning});
+      return respond(response,200,{job:current ? {status:current.status,error:current.error?.replace(/Runway/gi, 'Generation'),outputs:current.outputs,progress} : null,warning});
     }
     let input;
     try { input = await readReferenceRequest(request, recipe.files); }
@@ -190,9 +198,14 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     const brandedPrompt = recipe.brief === false || !brandContext ? input.prompt.trim() :
       [brandContext,'Creative direction: ' + input.prompt.trim()].join('\n\n');
     let image;
-    if (Buffer.isBuffer(input.reference?.bytes)) {
+    const attachedReference = Buffer.isBuffer(input.reference?.bytes);
+    const libraryReference = recipe.animated && input.referenceId != null;
+    if (attachedReference && libraryReference) return respond(response,400,{error:'Choose one reference.'});
+    if (attachedReference || libraryReference) {
       try {
-        const bytes = await referenceFrame(input.reference,true);
+        const bytes = attachedReference
+          ? await referenceFrame(input.reference,true)
+          : await readReferenceFrame(store,workspace,input.referenceId,true);
         image = {uri:'data:image/jpeg;base64,' + bytes.toString('base64')};
       } catch (error) { return respond(response,422,{error:error.message}); }
     }
@@ -212,9 +225,10 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     if (claim.started) {
       try {
         const task = recipe.animated
-          ? await runway(key,'/text_to_video',{
+          ? await runway(key,image ? '/image_to_video' : '/text_to_video',{
             model:'kling3.0_standard', ratio:'720:1280', duration:recipe.duration, audio:true,
-            promptText:(animatedReelLooks[input.look] + ' Generate continuous subject movement within each shot. Include subtle natural sound. Keep the footage free of on-screen lettering, logos, and fabricated interfaces. ' +
+            ...(image ? {promptImage:image.uri} : {}),
+            promptText:(animatedReelLooks[input.look] + (image ? ' Open on the supplied frame, then animate its subject and carry the reference subject into later shots where appropriate.' : '') + ' Generate continuous subject movement within each shot. Include subtle natural sound. Keep the footage free of on-screen lettering, logos, and fabricated interfaces. ' +
               (input.shots.length === 1 ? 'One continuous shot. ' + input.shots[0].trim() : input.shots.map((shot,index) =>
                 (index * 5) + '–' + ((index + 1) * 5) + ' seconds: ' + shot.trim()).join(' '))).slice(0,1000),
             ...(input.shots.length > 1 ? {providerSettings:{multiPrompt:input.shots.map(shot=>({

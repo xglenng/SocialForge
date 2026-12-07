@@ -3646,6 +3646,9 @@ creationSocials.addEventListener('submit', async event => {
   el('creation-animation').hidden = !isVideo;
   el('creation-animation-status').textContent = '';
   el('creation-animation-result').replaceChildren();
+  el('creation-animation-progress').hidden = true;
+  creationPrompt.elements.animationReferenceId.replaceChildren(new Option('No library reference', ''));
+  el('creation-animation-reference-clear').hidden = true;
   updateAnimationMode();
   const mediaPanel = el('creation-media');
   creationPrompt.classList.toggle('is-video', isVideo);
@@ -3821,7 +3824,52 @@ function updateAnimationMode() {
   el('creation-storyboard').hidden = true;
 }
 
-creationPrompt.elements.animationLook.addEventListener('change', updateAnimationMode);
+creationPrompt.elements.animationLook.addEventListener('change', async () => {
+  updateAnimationMode();
+  const session = creation;
+  if (!session || !creationPrompt.elements.animationLook.value || session.loadingAnimationReferences) return;
+  session.loadingAnimationReferences = true;
+  const select = creationPrompt.elements.animationReferenceId;
+  const status = el('creation-animation-reference-status');
+  status.hidden = true;
+  try {
+    const { items } = await mediaRequest('/api/media');
+    if (creation !== session) return;
+    const selected = select.value;
+    select.replaceChildren(new Option('No library reference', ''), ...items
+      .filter(item => ['image/jpeg','video/mp4'].includes(item.type))
+      .map(item => new Option(item.name,item.id)));
+    if ([...select.options].some(option => option.value === selected)) select.value = selected;
+  } catch {
+    if (creation === session) {
+      status.textContent = 'The Media Library could not be loaded. You can still attach a file.';
+      status.hidden = false;
+    }
+  } finally {
+    session.loadingAnimationReferences = false;
+  }
+});
+
+const animationReferenceId = creationPrompt.elements.animationReferenceId;
+const animationReferenceFile = creationPrompt.elements.animationReferenceFile;
+const clearAnimationReference = el('creation-animation-reference-clear');
+function updateAnimationReferenceClear() {
+  clearAnimationReference.hidden = !animationReferenceId.value && !animationReferenceFile.files.length;
+}
+animationReferenceId.addEventListener('change', () => {
+  if (animationReferenceId.value) animationReferenceFile.value = '';
+  updateAnimationReferenceClear();
+});
+animationReferenceFile.addEventListener('change', () => {
+  if (animationReferenceFile.files.length) animationReferenceId.value = '';
+  updateAnimationReferenceClear();
+});
+clearAnimationReference.addEventListener('click', () => {
+  animationReferenceId.value = '';
+  animationReferenceFile.value = '';
+  updateAnimationReferenceClear();
+  animationReferenceId.focus();
+});
 el('creation-storyboard-button').addEventListener('click', () => {
   const panel = el('creation-storyboard');
   const brief = creationPrompt.elements.brief.value;
@@ -3862,6 +3910,7 @@ async function generateAnimatedReel(option) {
   const session = creation;
   if (!session || session.working) return;
   const status = el('creation-animation-status');
+  const progress = el('creation-animation-progress');
   const shots = [...el('creation-storyboard').querySelectorAll('[data-animated-shot]')]
     .slice(0, option.duration / 5).map(input => input.value.trim());
   if (shots.length !== option.duration / 5 || shots.some(shot => !shot)) {
@@ -3877,16 +3926,32 @@ async function generateAnimatedReel(option) {
   const look = creationPrompt.elements.animationLook.value;
   const requestId = previous || crypto.randomUUID();
   const path = recipePath({recipe:option, requestId});
+  const file = animationReferenceFile.files[0];
+  const referenceId = animationReferenceId.value;
+  if (!previous && file) {
+    const maxSize = file.type === 'image/jpeg' ? 8 : file.type === 'video/mp4' ? 24 : 0;
+    if (!maxSize || !file.size || file.size > maxSize * 1024 * 1024) {
+      status.textContent = 'Choose a JPEG up to 8 MB or an MP4 up to 24 MB.';
+      return;
+    }
+  }
   setCreationWorking(true);
-  status.textContent = option.duration === 5 ? 'Generating the opening shot…' : 'Generating the animated reel…';
+  progress.removeAttribute('value');
+  progress.hidden = false;
+  const generating = option.duration === 5 ? 'Generating the opening shot…' : 'Generating the animated reel…';
+  status.textContent = generating;
   try {
     if (!previous) {
       sessionStorage.setItem(jobKey, requestId);
       try {
-        await mediaRequest(path,{
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({requestId,prompt:shots.join(' '),quotedCost:option.cost,look,shots})
-        });
+        const payload = {requestId,prompt:shots.join(' '),quotedCost:option.cost,look,shots,
+          ...(referenceId ? {referenceId} : {})};
+        const body = file ? new FormData() : JSON.stringify(payload);
+        if (file) {
+          body.set('input', JSON.stringify(payload));
+          body.set('reference', file);
+        }
+        await mediaRequest(path,{method:'POST',body,...(file ? {} : {headers:{'Content-Type':'application/json'}})});
       } catch (error) {
         const known = await mediaRequest(path);
         if (!known.job || known.job.status === 'failed') {
@@ -3896,13 +3961,18 @@ async function generateAnimatedReel(option) {
       }
     }
     for (let attempt = 0; attempt < 100; attempt++) {
-      const {job} = await mediaRequest(path);
+      const {job,warning} = await mediaRequest(path);
+      if (job?.status === 'running' && typeof job.progress === 'number') {
+        progress.value = Math.max(progress.position >= 0 ? progress.value : 0, Math.min(99, Math.floor(job.progress * 100)));
+      }
+      status.textContent = warning || generating;
       if (!job || ['failed','completed'].includes(job.status)) sessionStorage.removeItem(jobKey);
       if (!job || job.status === 'failed' || (job.status === 'completed' && !job.outputs?.length)) {
         throw new Error(job?.error || 'The finished video could not be found.');
       }
       if (job?.outputs?.length) {
         const item = job.outputs[0];
+        progress.value = 100;
         status.textContent = 'Saved to your Media Library.';
         if (option.duration === 5) {
           const video = document.createElement('video');
@@ -3927,6 +3997,7 @@ async function generateAnimatedReel(option) {
     status.textContent = error.message;
   } finally {
     if (creation === session) {
+      progress.hidden = progress.value !== 100;
       setCreationWorking(false);
       const button = [...el('creation-storyboard').querySelectorAll('button')]
         [option.duration === 5 ? 0 : 1];

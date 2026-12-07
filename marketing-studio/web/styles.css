@@ -1260,3 +1260,5 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   padding:0;
 }
 .asset-icon-action svg { width:20px; height:20px; }
+
+#creation-animation-progress { width:100%; accent-color:var(--accent); }

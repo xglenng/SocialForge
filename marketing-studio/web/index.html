@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=media-action-icons">
-<script type="module" src="/app.js?v=media-action-icons"></script>
+<link rel="stylesheet" href="/styles.css?v=animated-references">
+<script type="module" src="/app.js?v=animated-references"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -118,8 +118,17 @@
       </label>
       <div id="creation-animation-controls" class="form-stack" hidden>
         <p class="date">Review and edit the free storyboard before generating. Opening tests save to the Media Library.</p>
+        <fieldset class="creation-fieldset form-stack" aria-describedby="creation-animation-reference-help">
+          <legend>Reference attachment (optional)</legend>
+          <label>Choose from Media Library <select name="animationReferenceId"><option value="">No library reference</option></select></label>
+          <label>Or attach a JPEG or MP4 <input name="animationReferenceFile" type="file" accept="image/jpeg,video/mp4"></label>
+          <button type="button" class="secondary" id="creation-animation-reference-clear" hidden>Clear reference</button>
+          <p id="creation-animation-reference-help" class="date">The reference sets the opening frame. For an MP4, SocialForge uses its first frame. JPEG up to 8 MB or MP4 up to 24 MB.</p>
+          <p id="creation-animation-reference-status" class="date" role="status" hidden></p>
+        </fieldset>
         <button type="button" class="secondary" id="creation-storyboard-button">Preview storyboard · Free</button>
         <section id="creation-storyboard" class="form-stack" hidden></section>
+        <progress id="creation-animation-progress" max="100" aria-label="Animated video generation" hidden></progress>
         <p id="creation-animation-status" role="status"></p>
         <div id="creation-animation-result"></div>
       </div>
