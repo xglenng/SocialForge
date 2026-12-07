@@ -25,6 +25,7 @@ const { PORT = '10000', SOCIALFORGE_HOST = '0.0.0.0', SOCIALFORGE_USERNAME = 'so
 const localSetup = SOCIALFORGE_LOCAL_SETUP === '1' && ['127.0.0.1', '::1'].includes(SOCIALFORGE_HOST) && Boolean(DATABASE_URL);
 if (!SOCIALFORGE_PASSWORD && !localSetup) throw new Error('Set SOCIALFORGE_PASSWORD or enable loopback account setup with a database.');
 
+const includedCopyInFlight = new Set();
 const campaignStore = DATABASE_URL ? await createCampaignStore(DATABASE_URL) : null;
 
 const signupBilling = createSignupBilling(campaignStore, process.env);
@@ -257,13 +258,14 @@ createServer(async (request, response) => {
       await handleMedia(request, response, url, workspace, campaignStore);
       return;
     }
-    if (url.pathname === '/api/post-draft') {
+    if (['/api/post-draft', '/api/post-draft/asset-copy'].includes(url.pathname)) {
+      const included = url.pathname.endsWith('/asset-copy');
       if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
       if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to generate a draft.' });
       if (!campaignStore || !OPENAI_API_KEY) return respond(response, 503, { error: 'AI draft generation is unavailable.' });
       let input;
       try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid draft request.' }); }
-      const { format, channels, brief, existing } = input ?? {};
+      const { format, channels, brief, existing, assetId } = input ?? {};
       if (!Array.isArray(channels) || !channels.length || channels.length > 3 ||
           new Set(channels).size !== channels.length ||
           !channels.every(channel => ['instagram','facebook','tiktok'].includes(channel)) ||
@@ -272,6 +274,26 @@ createServer(async (request, response) => {
           typeof brief !== 'string' || brief.length > 1200 ||
           !existing || !['title','copy','details'].every(field => typeof existing[field] === 'string' && existing[field].length <= 8000)) {
         return respond(response, 400, { error: 'Choose a compatible post format and keep your prompt under 1,200 characters.' });
+      }
+      if (included) {
+        if (typeof assetId !== 'string' || assetId.length > 64) return respond(response, 400, { error: 'Choose media for the post first.' });
+        if (includedCopyInFlight.has(workspace)) return respond(response, 429, { error: 'A title and caption are already being written. Try again in a moment.' });
+        includedCopyInFlight.add(workspace);
+        try {
+          const asset = (await campaignStore.listMedia(workspace)).find(item => item.id === assetId);
+          if (!asset) return respond(response, 404, { error: 'This asset is no longer in your Media Library.' });
+          const draft = await generateComposerDraft(OPENAI_API_KEY, profile, {
+            format, channels, existing,
+            brief: 'Write a short post title and ready-to-publish caption for the business and chosen audience. Use any creative brief as context, without repeating production instructions. Avoid claiming the visual or product shows details that were not provided. ' + brief.trim()
+          });
+          if (!draft.title || !draft.copy) throw new Error('Draft copy is empty');
+          return respond(response, 200, draft);
+        } catch (error) {
+          console.warn('Included post copy failed:', error.name);
+          return respond(response, 502, { error: 'Could not write suggestions. Try again or enter your own title and caption.' });
+        } finally {
+          includedCopyInFlight.delete(workspace);
+        }
       }
       const reservation = await campaignStore.reserveGeneration(workspace, creditCosts.post);
       if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.post + ' credits to generate this draft.' });

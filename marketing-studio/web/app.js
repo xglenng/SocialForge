@@ -3483,7 +3483,7 @@ function setCreationWorking(working) {
   for (const section of [creationPrompt, creationReview]) {
     for (const control of section.querySelectorAll('button, select, input, textarea')) {
       const editableVideoBrief = control.id === 'creation-brief' && creation.type === 'video';
-      control.disabled = working && !editableVideoBrief;
+      control.disabled = (working && !editableVideoBrief) || (control.id === 'creation-suggest' && Boolean(creation.copyPending));
     }
   }
 }
@@ -3647,6 +3647,7 @@ creationSocials.addEventListener('submit', async event => {
   if (creation.assets.length) return showCreationReview();
   const session = creation;
   showCreationStep(2);
+  showImageBriefIdeas();
   creationPrompt.elements.brief.disabled = false;
   if (session.sourcesType === session.type) return;
   const isVideo = session.type === 'video';
@@ -3999,7 +4000,6 @@ async function generateAnimatedReel(option) {
           el('creation-animation-result').replaceChildren(video);
         } else {
           session.assets = [item];
-          session.title = item.name.replace(/\.mp4$/i, '');
           session.brief = shots.join('\n');
           showCreationReview();
         }
@@ -4024,6 +4024,40 @@ async function generateAnimatedReel(option) {
   }
 }
 
+function imageBriefIdeas() {
+  const offer = profile?.offer?.trim() || 'the business’s main offer';
+  const audience = profile?.audience?.trim() || 'the customers who use it';
+  const context = ' Brand: ' + business().slice(0, 65) + '. Offer: ' + offer.slice(0, 145).replace(/[.!?]+$/, '') +
+    '. Audience: ' + audience.slice(0, 110).replace(/[.!?]+$/, '') + '.';
+  return [
+    ['Show the workflow', 'Show a customer doing one specific task with the service. Use a real screenshot if provided; otherwise show the action and its visible result in a realistic setting.' + context],
+    ['Show the before and after', 'Show the same customer before and after one part of the service solves a practical problem. Make the change visible in the action or workspace.' + context],
+    ['Show a day in the life', 'Show a recognizable moment in the customer’s workday when the service helps with a specific task. Make the task clear through the person’s actions and surroundings.' + context]
+  ];
+}
+
+function showImageBriefIdeas() {
+  const panel = el('creation-image-ideas');
+  panel.hidden = creation.type !== 'image';
+  if (panel.hidden) return;
+  const choices = panel.querySelector('.draft-actions');
+  choices.replaceChildren();
+  for (const [label, idea] of imageBriefIdeas()) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary';
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      const field = creationPrompt.elements.brief;
+      if (field.value.trim() && field.value !== creation.imageIdea && !window.confirm('Replace the current creative direction with this suggested brief?')) return;
+      field.value = creation.imageIdea = idea;
+      field.focus();
+      field.setSelectionRange(0, 0);
+    });
+    choices.append(button);
+  }
+}
+
 creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
   if (creation?.type === 'video' && creationPrompt.elements.animationLook.value) return;
@@ -4031,8 +4065,9 @@ creationPrompt.addEventListener('submit', async event => {
   const session = creation;
   const values = new FormData(creationPrompt);
   const direction = session.type === 'image' ? el('creation-direction').textContent : '';
-  const brief = String(values.get('brief')).trim();
-  const title = brief.split(/[\n.!?]/)[0].trim().slice(0, 100) || creationStyles[session.type][Number(values.get('style'))][0] + ' for ' + business();
+  const customBrief = String(values.get('brief')).trim();
+  const brief = customBrief || (session.type === 'image' ? imageBriefIdeas()[0][1] : '');
+  const title = customBrief.split(/[\n.!?]/)[0].trim().slice(0, 100) || creationStyles[session.type][Number(values.get('style'))][0] + ' for ' + business();
   setCreationWorking(true);
   el('creation-progress').hidden = false;
   creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : 'Rendering your video… You can edit the prompt for the next version.';
@@ -4055,8 +4090,6 @@ creationPrompt.addEventListener('submit', async event => {
     if (!session.assets.length) throw new Error('The generated assets could not be loaded. Check the Media Library.');
     session.selected = null;
     session.brief = session.videoInput?.brief ?? [brief, direction].filter(Boolean).join('\n');
-    session.title = session.type === 'video'
-      ? session.assets[0].name.replace(/^(?:App demo|Video) - /, '').replace(/\.mp4$/i, '') : title;
     showCreationReview();
   } catch (error) {
     creationStatus.textContent = error.message;
@@ -4150,16 +4183,16 @@ function showCreationReview() {
   });
   el('creation-saved').textContent = (session.existing ? 'This asset is in the Media Library.' : 'All finished assets were saved to the Media Library.') +
     (session.generationNote ? ' ' + session.generationNote : '');
-  const filename = session.assets[0].name.replace(/\.[a-z0-9]+$/i, '');
-  const recreatedAd = isRecreatedAd(session.assets[0].name);
-  const title = session.title || (recreatedAd ? business() : filename);
-  const caption = recreatedAd
-    ? ['Meet ' + business() + '.', profile?.offer?.trim(), profile?.cta?.trim(), profile?.ctaUrl || profile?.website]
-      .filter(Boolean).join('\n\n')
-    : title;
-  if (!creationReview.elements.title.value) creationReview.elements.title.value = title.slice(0, 150);
-  if (!creationReview.elements.caption.value) creationReview.elements.caption.value = caption.slice(0, 1500);
+  const copyStatus = el('creation-copy-status');
+  if (!session.copyRequested) {
+    copyStatus.hidden = true;
+    copyStatus.textContent = '';
+  }
   updateCreationTiming();
+  if (!session.copyRequested) {
+    session.copyRequested = true;
+    void suggestCreationCopy(session, true);
+  }
 }
 
 function updateCreationTiming() {
@@ -4169,32 +4202,45 @@ function updateCreationTiming() {
     creation.destinations.map(destination => destination === creationStoryDestination ? labels.story : channels[destination][0]).join(', ');
 }
 
-el('creation-suggest').addEventListener('click', async () => {
-  const session = creation;
-  if (session.working) return;
-  setCreationWorking(true);
-  creationStatus.textContent = 'Writing a caption…';
+async function suggestCreationCopy(session, automatic) {
+  if (session.copyPending || (!automatic && session.working)) return;
+  session.copyPending = true;
+  const status = el('creation-copy-status');
+  const button = el('creation-suggest');
   const fields = creationReview.elements;
+  const originalTitle = fields.title.value;
+  const originalCaption = fields.caption.value;
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = 'Writing a title and caption…';
   try {
-    const result = await mediaRequest('/api/post-draft', {
+    const asset = session.assets.find(item => item.id === session.selected) || session.assets[0];
+    const result = await mediaRequest('/api/post-draft/asset-copy', {
       method:'POST', headers:{ 'Content-Type':'application/json' },
+      signal:AbortSignal.timeout(60000),
       body: JSON.stringify({
+        assetId: asset.id,
         format: session.destinations.every(destination => destination === creationStoryDestination)
           ? 'story' : session.type === 'video' ? 'reel' : 'graphic',
         channels:[...new Set(session.destinations.map(destination => destination === creationStoryDestination ? 'instagram' : destination))],
-        brief:session.brief ?? '', existing:{ title:fields.title.value, copy:fields.caption.value, details:'' }
+        brief: (session.brief || (isRecreatedAd(asset.name) ? '' : asset.name.replace(/\.[a-z0-9]+$/i, ''))).slice(0, 1200),
+        existing:{ title:originalTitle, copy:originalCaption, details:'' }
       })
     });
-    fields.title.value = result.title;
-    fields.caption.value = result.copy.slice(0, 1500);
-    creationStatus.textContent = 'Caption ready to review.';
+    if (creation !== session) return;
+    if (fields.title.value === originalTitle && (!automatic || !originalTitle)) fields.title.value = result.title.slice(0, 150);
+    if (fields.caption.value === originalCaption && (!automatic || !originalCaption)) fields.caption.value = result.copy.slice(0, 1500);
+    status.textContent = 'Title and caption suggestions are ready to review.';
   } catch (error) {
-    creationStatus.textContent = error.message;
+    if (creation === session) status.textContent = error.name === 'TimeoutError'
+      ? 'Suggestions took too long. Try again or enter your own title and caption.' : error.message;
   } finally {
-    setCreationWorking(false);
-    void loadGenerationUsage();
+    session.copyPending = false;
+    if (creation === session) button.disabled = session.working;
   }
-});
+}
+
+el('creation-suggest').addEventListener('click', () => void suggestCreationCopy(creation, false));
 
 creationReview.addEventListener('submit', async event => {
   event.preventDefault();
