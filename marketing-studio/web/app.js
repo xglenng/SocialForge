@@ -659,6 +659,7 @@ function renderDatedGallery() {
 
 let postedCalendarDrafts = new Map();
 const activePublications = new Set();
+const publicationFeedback = new Map();
 const calendarStates = { posted: 'Posted', drafted: 'Drafted', expired: 'Expired' };
 const publicationKey = index => assets[index]?.[8] ?? index;
 const publishedPlatforms = index => postedCalendarDrafts.get(publicationKey(index)) ?? [];
@@ -759,6 +760,7 @@ function preview(index, finalReview = false) {
   const pendingInstagram = canPublishInstagram && (!instagramPosted ||
     (isImmediate(index) && storyIndex >= 0 && !publishedPlatforms(storyIndex).includes('instagram')));
   const pendingFacebook = canPublishFacebook && !facebookPosted;
+  const feedback = publicationFeedback.get(publicationKey(index));
   const publishAction = `
     ${storyParent !== null ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>` : ''}
     ${pendingInstagram || pendingFacebook ? `<button class="primary" type="button" id="publish-selected"
@@ -811,6 +813,7 @@ function preview(index, finalReview = false) {
       </div>
       <footer class="draft-actions post-preview-footer">
         ${calendarAction}
+        <p id="publish-result" class="publish-result" role="status"${feedback ? ' data-tone="' + safe(feedback.tone) + '"' : ' hidden'}>${safe(feedback?.message ?? '')}</p>
         ${isDashboardHidden(index) ? '<button type="button" class="secondary" id="restore-dashboard-row">Restore to dashboard</button>' : ''}
         ${finalReview ? `
           <button class="secondary" type="button" id="review-add-to-plan">${icon('calendar')} Add to schedule</button>
@@ -834,10 +837,32 @@ function preview(index, finalReview = false) {
     previewDialog.showModal();
   }
 }
+function showPublishResult(key, published, pending, failed) {
+  const list = new Intl.ListFormat('en');
+  const message = [
+    published.length ? 'Published to ' + list.format(published) + '.' : '',
+    pending.length ? 'Publication still unconfirmed for ' + list.format(pending) + '.' : '',
+    failed.length ? 'Could not publish to ' + list.format(failed) + '.' : ''
+  ].filter(Boolean).join(' ');
+  const tone = pending.length || (published.length && failed.length)
+    ? 'warning' : failed.length ? 'error' : 'success';
+  publicationFeedback.set(key, { message, tone });
+  const result = el('publish-result');
+  if (result && activeAsset !== null && publicationKey(activeAsset) === key) {
+    result.textContent = message;
+    result.dataset.tone = tone;
+    result.hidden = false;
+  }
+  announce(message, tone);
+}
+
 async function publishSelected(button, index) {
   const key = publicationKey(index);
   if (button.disabled || activePublications.has(key)) return;
   activePublications.add(key);
+  publicationFeedback.delete(key);
+  const previousResult = el('publish-result');
+  if (previousResult) previousResult.hidden = true;
   button.disabled = true;
   button.textContent = 'Publishing…';
   const { instagram, facebook } = button.dataset;
@@ -845,15 +870,22 @@ async function publishSelected(button, index) {
   if (storyCheckbox) storyCheckbox.disabled = true;
   try {
     const instagramSelected = instagram === 'true';
-    if (instagramSelected && !isImmediate(index) && !await setImmediateTiming(index, false, false)) return;
+    if (instagramSelected && !isImmediate(index) && !await setImmediateTiming(index, false, false)) {
+      showPublishResult(key, [], [], [instagram === 'true' && 'Instagram', facebook === 'true' && 'Facebook'].filter(Boolean));
+      return;
+    }
     if (!button.isConnected || activeAsset !== index) return;
     const expectedVersion = version;
     const results = await Promise.all([
       instagramSelected && publishInstagramNow(button, index, expectedVersion, Boolean(storyCheckbox?.checked)),
       facebook === 'true' && publishFacebookNow(index, expectedVersion)
     ]);
-    if (results[0]) button.dataset.instagram = 'false';
-    if (results[1]) button.dataset.facebook = 'false';
+    const [ig, fb] = results;
+    const outcomes = [ig, fb].filter(Boolean);
+    if (ig?.complete) button.dataset.instagram = 'false';
+    if (fb?.complete) button.dataset.facebook = 'false';
+    showPublishResult(key, outcomes.flatMap(outcome => outcome.published),
+      outcomes.flatMap(outcome => outcome.pending ?? []), outcomes.flatMap(outcome => outcome.failed ?? []));
   } finally {
     activePublications.delete(key);
     const finished = button.dataset.instagram === 'false' && button.dataset.facebook === 'false';
@@ -877,15 +909,14 @@ async function publishFacebookNow(index, expectedVersion) {
     if (post === 'published') {
       markCalendarPosted(key, 'facebook');
       status.textContent = 'Published to Facebook.';
-      announce(status.textContent, 'success');
-      return true;
+      return { complete: true, published: ['Facebook'] };
     }
     status.textContent = 'Facebook is processing the video. Select Publish again to check.';
+    return { published: [], pending: ['Facebook'] };
   } catch (error) {
     status.textContent = 'Facebook: ' + error.message;
-    announce(status.textContent, 'error');
+    return { published: [], failed: ['Facebook'] };
   }
-  return false;
 }
 
 async function publishInstagramNow(button, index, expectedVersion, includeStory) {
@@ -894,6 +925,9 @@ async function publishInstagramNow(button, index, expectedVersion, includeStory)
   const progress = el('post-now-progress');
   progress.hidden = false;
   let processingStory = false;
+  const postLabel = assets[index][6] === 'story' ? 'Instagram Story' : 'Instagram';
+  const published = () => processingStory ? [postLabel] : [];
+  const pendingLabel = () => processingStory ? 'Instagram Story' : postLabel;
   status.textContent = 'Submitting media to Instagram…';
   try {
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -909,8 +943,7 @@ async function publishInstagramNow(button, index, expectedVersion, includeStory)
           if (storyIndex >= 0) markCalendarPosted(publicationKey(storyIndex), 'instagram');
         }
         status.textContent = result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.';
-        announce(status.textContent, 'success');
-        return true;
+        return { complete: true, published: result.hasStory ? [postLabel, 'Instagram Story'] : [postLabel] };
       }
       processingStory = result.post === 'published';
       const outcome = processingStory ? result.story : result.post;
@@ -923,24 +956,24 @@ async function publishInstagramNow(button, index, expectedVersion, includeStory)
           'media-error':'Meta could not process the attachment. Check the format and try again.',
           failed:'Instagram could not publish this media. Check the account and attachment.'
         }[outcome] ?? 'Could not publish.');
-        announce(status.textContent, outcome === 'check-instagram' ? '' : 'error');
-        break;
+        return outcome === 'check-instagram'
+          ? { published: published(), pending: [pendingLabel()] }
+          : { published: published(), failed: [pendingLabel()] };
       }
       if (attempt === 11) {
         status.textContent = prefix + 'Meta is still processing. Select Publish again to check.';
-        announce(status.textContent);
-        break;
+        return { published: published(), pending: [pendingLabel()] };
       }
       status.textContent = prefix + 'Meta is processing the ' + (processingStory ? 'Story' : 'post') + '…';
       await new Promise(resolve => setTimeout(resolve, 10000));
     }
   } catch (error) {
     status.textContent = 'Instagram: ' + error.message;
-    announce(status.textContent, 'error');
+    return { published: published(), failed: [pendingLabel()] };
   } finally {
     progress.hidden = true;
   }
-  return false;
+  return { published: published(), pending: [pendingLabel()] };
 }
 async function setImmediateTiming(index, finalReview = false, refreshPreview = true) {
   const group = campaignTimingGroup(campaign, index);

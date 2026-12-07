@@ -744,6 +744,18 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 @keyframes create-post-glimmer {0%, 55% {transform:translateX(-105%)} 84%, 100% {transform:translateX(105%)}}
 @media(prefers-reduced-motion:reduce) {#create-post::after {animation:none}}
 
+.publish-result {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-weight: 700;
+}
+.publish-result[data-tone="success"] { color: #176344; background: #effaf4; }
+.publish-result[data-tone="warning"] { color: #704600; background: #fff6da; }
+.publish-result[data-tone="error"] { color: #922d34; background: #fff1f2; }
+:root .toast[data-tone="warning"] { background: #704600; color: #fff; }
 :root .toast[data-tone="success"] {background:#176344;color:#fff}
 :root .toast[data-tone="error"] {background:#922d34;color:#fff}
 
