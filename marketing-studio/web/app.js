@@ -3,6 +3,8 @@ import { animatedReelOptions, animatedReelStoryboard, reelCreditCost, campaignTi
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
+  download: '<path d="M12 4v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/>',
   upload: '<path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/>',
   wand: '<path d="m4 20 2 2L20 8l-2-2L4 20Zm10-10 2 2M5 3v6M2 6h6m11 8v5m-2.5-2.5h5M12 2v4m-2-2h4"/>',
   credits: '<circle cx="15" cy="8" r="5"/><path d="M15 6v4M9 12a5 5 0 1 0 6 6m-7-4v4"/>',
@@ -3243,14 +3245,18 @@ function renderAssetPage() {
     post.textContent = isRecreatedAd(item.name) ? 'Review ad for posting' : 'Create post';
     post.addEventListener('click', () => openCreation(item));
     const download = document.createElement('a');
-    download.className = 'secondary';
+    download.className = 'secondary asset-icon-action';
     download.href = url;
     download.download = item.name;
-    download.textContent = 'Download';
+    download.setAttribute('aria-label', 'Download');
+    download.title = 'Download';
+    download.innerHTML = icon('download');
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'secondary';
-    remove.textContent = 'Remove';
+    remove.className = 'secondary asset-icon-action';
+    remove.setAttribute('aria-label', 'Remove');
+    remove.title = 'Remove';
+    remove.innerHTML = icon('trash');
     remove.addEventListener('click', async () => {
       if (!window.confirm('Remove this file from the Media Library?')) return;
       remove.disabled = true;

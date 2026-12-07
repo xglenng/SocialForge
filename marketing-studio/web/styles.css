@@ -1250,3 +1250,13 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .recipe-preview { position:relative; margin:0; }
 .recipe-preview img { display:block; aspect-ratio:16/10; object-fit:cover; }
 .recipe-preview figcaption { position:absolute; bottom:8px; left:8px; border-radius:6px; padding:3px 7px; background:#172338; color:#fff; font-size:.75rem; }
+
+.asset-caption .asset-icon-action {
+  display:inline-grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  min-height:44px;
+  padding:0;
+}
+.asset-icon-action svg { width:20px; height:20px; }
