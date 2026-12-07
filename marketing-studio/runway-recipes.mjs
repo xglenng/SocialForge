@@ -1,3 +1,4 @@
+import { animatedReelOptions, animatedReelLooks } from './web/campaign-refresh.js';
 import { createHash } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
 import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
@@ -25,6 +26,10 @@ const recipes = [
     {name:'referenceImage',label:'Brand logo (optional)',type:'image/jpeg',optional:true}
   ]}
 ];
+const animatedRecipes = Object.values(animatedReelOptions).map((option, index) => ({
+  ...option, name:index === 0 ? 'Animated opening shot' : 'Animated reel', outputs:1, animated:true
+}));
+
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const checking = new Map();
 function recipeInput(recipe,prompt,image) {
@@ -115,7 +120,7 @@ async function checkRecipe(store,key,workspace,recipe,job) {
 
 export async function handleRunwayRecipes(request,response,url,workspace,store,key,profile) {
   if (!store) return respond(response,503,{error:'Recipe storage is unavailable.'});
-  const recipe = recipes.find(item => item.id === url.searchParams.get('recipe'));
+  const recipe = [...recipes,...animatedRecipes].find(item => item.id === url.searchParams.get('recipe'));
   if (request.method === 'GET' && !url.searchParams.has('recipe')) {
     const trends = await store.recipeTrends();
     return respond(response,200,{enabled:Boolean(key),recipes:recipes.map(item=>({...item,uses:trends[item.id] ?? 0}))});
@@ -162,6 +167,11 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
         ((recipe.brief ?? true) === true && !input.prompt.trim()) || input.prompt.length > 1500 || input.quotedCost !== recipe.cost) {
       return respond(response,400,{error:'Enter a short brief and check the recipe price.'});
     }
+    if (recipe.animated && (typeof input.look !== 'string' || !Object.hasOwn(animatedReelLooks,input.look) ||
+        !Array.isArray(input.shots) || input.shots.length !== recipe.duration / 5 ||
+        input.shots.some(shot => typeof shot !== 'string' || !shot.trim() || shot.length > 320))) {
+      return respond(response,400,{error:'Review the storyboard and choose an animation look.'});
+    }
     if (recipe.files?.some(field => !field.optional && !Buffer.isBuffer(input.files?.[field.name]?.bytes))) {
       return respond(response,400,{error:'Add the required reference files.'});
     }
@@ -201,7 +211,17 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
     if (claim.error) return respond(response,409,{error:claim.error});
     if (claim.started) {
       try {
-        const task = overlay
+        const task = recipe.animated
+          ? await runway(key,'/text_to_video',{
+            model:'kling3.0_standard', ratio:'720:1280', duration:recipe.duration, audio:true,
+            promptText:(animatedReelLooks[input.look] + ' Generate continuous subject movement within each shot. Include subtle natural sound. Keep the footage free of on-screen lettering, logos, and fabricated interfaces. ' +
+              (input.shots.length === 1 ? 'One continuous shot. ' + input.shots[0].trim() : input.shots.map((shot,index) =>
+                (index * 5) + '–' + ((index + 1) * 5) + ' seconds: ' + shot.trim()).join(' '))).slice(0,1000),
+            ...(input.shots.length > 1 ? {providerSettings:{multiPrompt:input.shots.map(shot=>({
+              prompt:(animatedReelLooks[input.look] + ' ' + shot.trim()).slice(0,512), duration:5
+            }))}} : {})
+          })
+          : overlay
           ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:true,
             promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Keep the footage free of lettering and logos. ' +
               (overlay.layout === 'upper_dashboard' ? 'Keep the upper half clear for a separate overlay and keep the subject below it. ' : '') +

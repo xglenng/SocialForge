@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=dashboard-rows';
+import { animatedReelOptions, animatedReelStoryboard, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=animated-storyboard';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -3637,6 +3637,10 @@ creationSocials.addEventListener('submit', async event => {
   creationPrompt.elements.brief.disabled = false;
   if (session.sourcesType === session.type) return;
   const isVideo = session.type === 'video';
+  el('creation-animation').hidden = !isVideo;
+  el('creation-animation-status').textContent = '';
+  el('creation-animation-result').replaceChildren();
+  updateAnimationMode();
   const mediaPanel = el('creation-media');
   creationPrompt.classList.toggle('is-video', isVideo);
   mediaPanel.hidden = isVideo;
@@ -3804,8 +3808,133 @@ async function generateCreationImages(session, input) {
   return result.outputIds.map(id => items.find(item => item.id === id)).filter(Boolean);
 }
 
+function updateAnimationMode() {
+  const animated = creation?.type === 'video' && Boolean(creationPrompt.elements.animationLook.value);
+  el('creation-animation-controls').hidden = !animated;
+  el('creation-standard-output').hidden = animated;
+  el('creation-storyboard').hidden = true;
+}
+
+creationPrompt.elements.animationLook.addEventListener('change', updateAnimationMode);
+el('creation-storyboard-button').addEventListener('click', () => {
+  const panel = el('creation-storyboard');
+  const brief = creationPrompt.elements.brief.value;
+  const shots = animatedReelStoryboard(brief, business());
+  panel.replaceChildren();
+  for (const [index, shot] of shots.entries()) {
+    const label = document.createElement('label');
+    label.textContent = ['Opening shot', 'Product or action', 'Closing shot'][index] + ' · ' + index * 5 + '–' + (index + 1) * 5 + 's';
+    const prompt = document.createElement('textarea');
+    prompt.value = shot;
+    prompt.dataset.animatedShot = '';
+    prompt.maxLength = 320;
+    prompt.rows = 3;
+    label.append(prompt);
+    panel.append(label);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'draft-actions';
+  for (const [key, option] of Object.entries(animatedReelOptions)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = key === 'opening' ? 'secondary' : 'primary';
+    button.textContent = sessionStorage.getItem(animationJobKey(option))
+      ? 'Check ' + (key === 'opening' ? 'opening shot' : 'full reel') + ' progress'
+      : (key === 'opening' ? 'Test opening shot' : 'Generate full reel') + ' · ' + option.cost + ' credits';
+    button.addEventListener('click', () => void generateAnimatedReel(option));
+    actions.append(button);
+  }
+  panel.append(actions);
+  panel.hidden = false;
+});
+
+function animationJobKey(option) {
+  return 'socialforge:animated-reel:' + workspace + ':' + option.id;
+}
+
+async function generateAnimatedReel(option) {
+  const session = creation;
+  if (!session || session.working) return;
+  const status = el('creation-animation-status');
+  const shots = [...el('creation-storyboard').querySelectorAll('[data-animated-shot]')]
+    .slice(0, option.duration / 5).map(input => input.value.trim());
+  if (shots.length !== option.duration / 5 || shots.some(shot => !shot)) {
+    status.textContent = 'Describe each shot before generating.';
+    return;
+  }
+  const jobKey = animationJobKey(option);
+  const previous = sessionStorage.getItem(jobKey);
+  if (!previous && generationUsage?.creditsRemaining < option.cost) {
+    status.textContent = 'You need ' + option.cost + ' credits for this render.';
+    return;
+  }
+  const look = creationPrompt.elements.animationLook.value;
+  const requestId = previous || crypto.randomUUID();
+  const path = recipePath({recipe:option, requestId});
+  setCreationWorking(true);
+  status.textContent = option.duration === 5 ? 'Generating the opening shot…' : 'Generating the animated reel…';
+  try {
+    if (!previous) {
+      sessionStorage.setItem(jobKey, requestId);
+      try {
+        await mediaRequest(path,{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({requestId,prompt:shots.join(' '),quotedCost:option.cost,look,shots})
+        });
+      } catch (error) {
+        const known = await mediaRequest(path);
+        if (!known.job || known.job.status === 'failed') {
+          sessionStorage.removeItem(jobKey);
+          throw error;
+        }
+      }
+    }
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const {job} = await mediaRequest(path);
+      if (!job || ['failed','completed'].includes(job.status)) sessionStorage.removeItem(jobKey);
+      if (!job || job.status === 'failed' || (job.status === 'completed' && !job.outputs?.length)) {
+        throw new Error(job?.error || 'The finished video could not be found.');
+      }
+      if (job?.outputs?.length) {
+        const item = job.outputs[0];
+        status.textContent = 'Saved to your Media Library.';
+        if (option.duration === 5) {
+          const video = document.createElement('video');
+          video.controls = true;
+          video.playsInline = true;
+          video.preload = 'metadata';
+          video.style.maxWidth = 'min(100%, 320px)';
+          video.src = '/api/media/' + encodeURIComponent(item.id);
+          el('creation-animation-result').replaceChildren(video);
+        } else {
+          session.assets = [item];
+          session.title = item.name.replace(/\.mp4$/i, '');
+          session.brief = shots.join('\n');
+          showCreationReview();
+        }
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+    status.textContent = 'Generation is still running. Use the same action to check progress without starting again.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    if (creation === session) {
+      setCreationWorking(false);
+      const button = [...el('creation-storyboard').querySelectorAll('button')]
+        [option.duration === 5 ? 0 : 1];
+      if (button) button.textContent = sessionStorage.getItem(jobKey)
+        ? 'Check ' + (option.duration === 5 ? 'opening shot' : 'full reel') + ' progress'
+        : (option.duration === 5 ? 'Test opening shot' : 'Generate full reel') + ' · ' + option.cost + ' credits';
+    }
+    void loadGenerationUsage();
+  }
+}
+
 creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
+  if (creation?.type === 'video' && creationPrompt.elements.animationLook.value) return;
   if (creation.working) return;
   const session = creation;
   const values = new FormData(creationPrompt);

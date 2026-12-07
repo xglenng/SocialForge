@@ -99,3 +99,25 @@ export function isImmediatePost(campaign, index) {
   const parent = instagramStoryParent(campaign, index);
   return Boolean(campaign.immediate?.[parent ?? index] || campaign.immediate?.[index]);
 }
+
+const animatedCreditsPerSecond = 13;
+export const animatedReelOptions = {
+  opening: { id:'animated_opening', duration:5, cost:5 * animatedCreditsPerSecond },
+  full: { id:'animated_reel', duration:15, cost:15 * animatedCreditsPerSecond }
+};
+export const animatedReelLooks = {
+  cartoon:'Original 2D cartoon animation. Bold outlines, flat shading, consistent drawn characters and prop designs. Animate body and hands within the shot.',
+  realism:'Photorealistic original footage with natural lighting, believable human motion and consistent people and props.'
+};
+
+export function animatedReelStoryboard(brief, brand) {
+  const sections = [...brief.matchAll(/(?:^|\n|\*\*)\s*\**(on-screen hook|hook|show|close|cta)\s*:\**\s*/gi)];
+  const parts = Object.fromEntries(sections.map((match, index) => [
+    match[1].toLowerCase(), brief.slice(match.index + match[0].length, sections[index + 1]?.index).trim()
+  ]));
+  const opening = parts['on-screen hook'] || parts.hook || brief.trim().split(/\n/)[0];
+  const middle = parts.show || 'Show one concrete action that demonstrates ' + brand + ' in use.';
+  const close = [parts.close, parts.cta].filter(Boolean).join(' ') ||
+    'Show the result of that action and leave space for a call to action.';
+  return [opening || 'Open on a recognizable problem your audience faces.', middle, close].map(shot=>shot.slice(0,320));
+}

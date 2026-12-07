@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=recipe-brand-brief">
-<script type="module" src="/app.js?v=reel-prompt-persistence"></script>
+<script type="module" src="/app.js?v=animated-storyboard"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -107,7 +107,24 @@
       <label><span id="creation-upload-label">Upload media</span><input id="creation-upload" type="file" accept="image/jpeg,video/mp4"><small class="date">JPEG or MP4. Uploads are saved to your Media Library.</small></label>
       </div>
     </details>
-    <section class="creation-output" aria-label="Generation settings">
+    <fieldset id="creation-animation" class="creation-fieldset form-stack" hidden>
+      <legend>Video look</legend>
+      <label>Generation mode
+        <select name="animationLook">
+          <option value="">Narration and illustrated cards</option>
+          <option value="cartoon">Animated cartoon</option>
+          <option value="realism">Animated realism</option>
+        </select>
+      </label>
+      <div id="creation-animation-controls" class="form-stack" hidden>
+        <p class="date">Review and edit the free storyboard before generating. Opening tests save to the Media Library.</p>
+        <button type="button" class="secondary" id="creation-storyboard-button">Preview storyboard · Free</button>
+        <section id="creation-storyboard" class="form-stack" hidden></section>
+        <p id="creation-animation-status" role="status"></p>
+        <div id="creation-animation-result"></div>
+      </div>
+    </fieldset>
+    <section id="creation-standard-output" class="creation-output" aria-label="Generation settings">
       <p id="creation-brand" class="date"></p>
       <p id="creation-video-output" class="date" hidden><strong>Vertical video · 9:16</strong><br>Narration and animated text based on your brief.</p>
       <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
