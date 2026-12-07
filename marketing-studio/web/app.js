@@ -2098,6 +2098,18 @@ async function videoReferenceJpeg(file) {
   }
 }
 
+async function pngReferenceAsJpeg(file) {
+  if (file.size > 8 * 1024 * 1024) throw new Error('Reference images can be up to 8 MB.');
+  let jpeg;
+  try {
+    const bitmap = await createImageBitmap(file);
+    try { jpeg = await referenceJpeg(bitmap,bitmap.width,bitmap.height); }
+    finally { bitmap.close(); }
+  } catch { jpeg = null; }
+  if (!jpeg) throw new Error('Could not open this PNG. Try a JPEG instead.');
+  return new File([jpeg],file.name.replace(/\.png$/i,'') + '.jpg',{type:'image/jpeg'});
+}
+
 async function generationRequest(input, data) {
   const file = input.files[0];
   if (!file) return {headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
@@ -2117,13 +2129,8 @@ async function generationRequest(input, data) {
     type = 'image/jpeg';
     name = file.name.replace(/\.[^.]+$/i,'-reference.jpg');
   } else if (extension === 'png') {
-    try {
-      const bitmap = await createImageBitmap(file);
-      try { body = await referenceJpeg(bitmap,bitmap.width,bitmap.height); }
-      finally { bitmap.close(); }
-    } catch { body = null; }
-    if (!body) throw new Error('Could not open this PNG. Try a JPEG instead.');
-    name = file.name.replace(/\.png$/i,'.jpg');
+    body = await pngReferenceAsJpeg(file);
+    name = body.name;
   }
   const form = new FormData();
   form.set('input',JSON.stringify(data));
@@ -3687,7 +3694,7 @@ creationSocials.addEventListener('submit', async event => {
     return;
   }
   el('creation-media-title').textContent = 'Add a brand reference (optional)';
-  el('creation-media-help').textContent = 'Use a product photo, screenshot, or clip to guide the look.';
+  el('creation-media-help').textContent = 'Use a logo, product photo, screenshot, or clip to guide the look.';
   upload.disabled = true;
   try {
     const { items } = await mediaRequest('/api/media');
@@ -3715,13 +3722,13 @@ el('creation-upload').addEventListener('change', async event => {
   creationStatus.textContent = 'Uploading your reference…';
   const sources = el('creation-sources');
   try {
-    const { item } = await uploadLibraryFile(file);
-    const selects = Array.from(sources.querySelectorAll('select'));
-    for (const select of selects) select.add(new Option(item.name, item.id));
-    const firstEmpty = selects.find(select => !select.value);
-    if (firstEmpty) {
-      firstEmpty.value = item.id;
-      firstEmpty.dispatchEvent(new Event('change', { bubbles:true }));
+    const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
+    const { item } = await uploadLibraryFile(isPng ? await pngReferenceAsJpeg(file) : file);
+    const select = sources.querySelector('select');
+    if (select) {
+      select.add(new Option(item.name,item.id));
+      select.value = item.id;
+      select.dispatchEvent(new Event('change', { bubbles:true }));
     }
     creationStatus.textContent = 'Reference saved to the Media Library.';
   } catch (error) {
