@@ -112,7 +112,7 @@ async function checkRecipe(store,key,workspace,recipe,job) {
         bytes = await recipeImageJpeg(bytes);
         if (bytes.length > 8 * 1024 * 1024) throw new Error('The generated image exceeds 8 MB.');
       }
-      items.push({bytes,type,name:(job.overlay ? 'Similar video ad' : recipe.name) + (recipe.outputs > 1 ? ' · ' + (index + 1) : '') + (recipe.duration ? '.mp4' : '.jpg')});
+      items.push({bytes,type,name:(job.overlay && !recipe.animated ? 'Similar video ad' : recipe.name) + (recipe.outputs > 1 ? ' · ' + (index + 1) : '') + (recipe.duration ? '.mp4' : '.jpg')});
     }
     if (await store.finishRecipe(workspace,job.id,items,null) === false) {
       return { progress:null, warning:'Recipe finished. Make room in the Media Library to save the results.' };
@@ -220,6 +220,21 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
           ? dashboardRows.slice(0,3).map(row=>clean(row,24)).filter(Boolean) : [] };
       if (!overlay.headline || !overlay.cta) return respond(response,400,{error:'The video is missing its overlay copy.'});
     }
+    let animatedShots;
+    if (recipe.animated) {
+      const profileCta = typeof profile?.cta === 'string' ? profile.cta.trim().replace(/[↗.!?\s]+$/, '') : '';
+      const closing = input.shots.length - 1;
+      const explicitCta = input.shots.length > 1
+        ? input.shots[closing].match(/(?:^|[.!?]\s+|\n)CTA:\s*([^\n]+)/i)?.[1]?.trim().replace(/[↗.!?\s]+$/, '') : '';
+      const cta = explicitCta || profileCta;
+      const removeCta = text => [explicitCta, profileCta].filter(Boolean).reduce((shot, phrase) =>
+        shot.replaceAll(new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[↗.!?]*', 'gi'), ''), text);
+      animatedShots = input.shots.map(shot => removeCta(shot.replace(/(?:^|(?<=[.!?])\s+|\n)CTA:\s*[^\n]*/gi, ''))
+        .trim() || 'Continue the visual story and show the customer benefit.');
+      if (input.shots.length > 1 && cta) {
+        overlay = { captions: [{ start: recipe.duration - 3, end: recipe.duration, text: cta.slice(0, 75) }] };
+      }
+    }
     const claim = await store.startRecipe(workspace,input.requestId,recipe.id,recipe.cost,recipe.outputs,overlay);
     if (claim.error) return respond(response,409,{error:claim.error});
     if (claim.started) {
@@ -229,10 +244,10 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
             model:'kling3.0_standard', ratio:'720:1280', duration:recipe.duration, audio:true,
             ...(image ? {promptImage:image.uri} : {}),
             promptText:(animatedReelLooks[input.look] + (image ? ' Open on the supplied frame, then animate its subject and carry the reference subject into later shots where appropriate.' : '') + ' Generate continuous subject movement within each shot. Include subtle natural sound. Keep the footage free of on-screen lettering, logos, and fabricated interfaces. ' +
-              (input.shots.length === 1 ? 'One continuous shot. ' + input.shots[0].trim() : input.shots.map((shot,index) =>
+              (input.shots.length === 1 ? 'One continuous shot. ' + animatedShots[0] : animatedShots.map((shot,index) =>
                 (index * 5) + '–' + ((index + 1) * 5) + ' seconds: ' + shot.trim()).join(' '))).slice(0,1000),
-            ...(input.shots.length > 1 ? {providerSettings:{multiPrompt:input.shots.map(shot=>({
-              prompt:(animatedReelLooks[input.look] + ' ' + shot.trim()).slice(0,512), duration:5
+            ...(input.shots.length > 1 ? {providerSettings:{multiPrompt:animatedShots.map(shot=>({
+              prompt:(cleanVideoDirection + ' ' + animatedReelLooks[input.look] + ' ' + shot).slice(0,512), duration:5
             }))}} : {})
           })
           : overlay
