@@ -3978,10 +3978,11 @@ async function generateAnimatedReel(option) {
   const path = recipePath({recipe:option, requestId});
   const file = animationReferenceFile.files[0];
   const referenceId = animationReferenceId.value;
+  const isPng = file && (file.type === 'image/png' || /\.png$/i.test(file.name));
   if (!previous && file) {
-    const maxSize = file.type === 'image/jpeg' ? 8 : file.type === 'video/mp4' ? 24 : 0;
+    const maxSize = isPng || file.type === 'image/jpeg' ? 8 : file.type === 'video/mp4' ? 24 : 0;
     if (!maxSize || !file.size || file.size > maxSize * 1024 * 1024) {
-      status.textContent = 'Choose a JPEG up to 8 MB or an MP4 up to 24 MB.';
+      status.textContent = 'Choose a JPEG or PNG up to 8 MB, or an MP4 up to 24 MB.';
       return;
     }
   }
@@ -3992,6 +3993,7 @@ async function generateAnimatedReel(option) {
   status.textContent = generating;
   try {
     if (!previous) {
+      const attachment = isPng ? await pngReferenceAsJpeg(file) : file;
       sessionStorage.setItem(jobKey, requestId);
       try {
         const payload = {requestId,prompt:shots.join(' '),quotedCost:option.cost,look,shots,
@@ -3999,7 +4001,7 @@ async function generateAnimatedReel(option) {
         const body = file ? new FormData() : JSON.stringify(payload);
         if (file) {
           body.set('input', JSON.stringify(payload));
-          body.set('reference', file);
+          body.set('reference', attachment);
         }
         await mediaRequest(path,{method:'POST',body,...(file ? {} : {headers:{'Content-Type':'application/json'}})});
       } catch (error) {

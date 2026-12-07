@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=publish-result">
-<script type="module" src="/app.js?v=publish-result"></script>
+<script type="module" src="/app.js?v=reel-png-reference"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -125,9 +125,9 @@
         <fieldset class="creation-fieldset form-stack" aria-describedby="creation-animation-reference-help">
           <legend>Reference attachment (optional)</legend>
           <label>Choose from Media Library <select name="animationReferenceId"><option value="">No library reference</option></select></label>
-          <label>Or attach a JPEG or MP4 <input name="animationReferenceFile" type="file" accept="image/jpeg,video/mp4"></label>
+          <label>Or attach a JPEG, PNG, or MP4 <input name="animationReferenceFile" type="file" accept="image/jpeg,image/png,video/mp4,.png"></label>
           <button type="button" class="secondary" id="creation-animation-reference-clear" hidden>Clear reference</button>
-          <p id="creation-animation-reference-help" class="date">The reference sets the opening frame. For an MP4, SocialForge uses its first frame. JPEG up to 8 MB or MP4 up to 24 MB.</p>
+          <p id="creation-animation-reference-help" class="date">The reference sets the opening frame. For an MP4, SocialForge uses its first frame. JPEG or PNG up to 8 MB, or MP4 up to 24 MB. Transparent PNG areas use a white background.</p>
           <p id="creation-animation-reference-status" class="date" role="status" hidden></p>
         </fieldset>
         <button type="button" class="secondary" id="creation-storyboard-button">Preview storyboard · Free</button>
