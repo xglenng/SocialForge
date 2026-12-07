@@ -110,14 +110,45 @@ export const animatedReelLooks = {
   realism:'Photorealistic original footage with natural lighting, believable human motion and consistent people and props.'
 };
 
-export function animatedReelStoryboard(brief, brand) {
+function profilePhrase(value, limit) {
+  if (typeof value !== 'string') return '';
+  const phrase = value.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '');
+  if (phrase.length <= limit) return phrase;
+  const cut = phrase.slice(0, limit + 1).lastIndexOf(' ');
+  return phrase.slice(0, cut > 0 ? cut : limit).replace(/[,:;]+$/, '');
+}
+
+export function brandedVideoDirection(brand, profile, style, options = []) {
+  const name = profilePhrase(brand, 72) || 'this business';
+  const offer = profilePhrase(profile?.offer, 116);
+  const audience = profilePhrase(profile?.audience, 66);
+  const cta = profilePhrase(profile?.cta, 48);
+  const opening = {
+    walkthrough:'Open on a task customers need help with.',
+    reveal:'Build curiosity around a real part of the offer.',
+    explainer:'Open with one question customers actually ask.',
+    pov:'Start in a recognizable moment from the customer’s point of view.',
+    story:'Start with the customer problem that motivated the business.',
+    auto:'Open with a specific customer problem or goal.'
+  }[style] || 'Open with a specific customer problem or goal.';
+  const show = offer ? 'Show how ' + name + ' helps through this offer: ' + offer + '.'
+    : 'Show one real product or service from ' + name + ' in use.';
+  return [
+    'Hook: ' + opening + (audience ? ' Speak to ' + audience + '.' : ''),
+    'Show: ' + show + (options.length ? ' ' + options.join(' ') : ''),
+    'Close: End on the benefit for a customer.',
+    cta ? 'CTA: ' + cta + '.' : 'CTA: Invite viewers to learn more about ' + name + '.'
+  ];
+}
+
+export function animatedReelStoryboard(brief, brand, profile) {
   const sections = [...brief.matchAll(/(?:^|\n|\*\*)\s*\**(on-screen hook|hook|show|close|cta)\s*:\**\s*/gi)];
   const parts = Object.fromEntries(sections.map((match, index) => [
     match[1].toLowerCase(), brief.slice(match.index + match[0].length, sections[index + 1]?.index).trim()
   ]));
   const opening = parts['on-screen hook'] || parts.hook || brief.trim().split(/\n/)[0];
-  const middle = parts.show || 'Show one concrete action that demonstrates ' + brand + ' in use.';
-  const close = [parts.close, parts.cta].filter(Boolean).join(' ') ||
-    'Show the result of that action and leave space for a call to action.';
+  const [, show, closeDirection, cta] = brandedVideoDirection(brand, profile, 'auto');
+  const middle = parts.show || show.replace(/^Show: /, '');
+  const close = [parts.close || closeDirection.replace(/^Close: /, ''), parts.cta || cta].join(' ');
   return [opening || 'Open on a recognizable problem your audience faces.', middle, close].map(shot=>shot.slice(0,320));
 }

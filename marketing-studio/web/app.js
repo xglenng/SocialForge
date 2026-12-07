@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedReelOptions, animatedReelStoryboard, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=animated-storyboard';
+import { animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=branded-video-prompts';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -3763,7 +3763,7 @@ creationPrompt.elements.brief.addEventListener('input', () => {
 
 function updateCreationDirection() {
   const index = Number(creationPrompt.elements.style.value);
-  const [, direction] = creationStyles[creation.type][index];
+  const [, direction, , videoStyle] = creationStyles[creation.type][index];
   const options = Array.from(creationPrompt.querySelectorAll('[data-tuning-group]:checked'), input =>
     input.dataset.tuningGroup + ': ' + input.value + '.');
   if (creation.type === 'image') {
@@ -3776,7 +3776,12 @@ function updateCreationDirection() {
     ? brief.value.slice(0, -previous.length) : brief.value).trim();
   const separator = custom ? '\n\n' : '';
   const room = brief.maxLength - custom.length - separator.length;
-  const generated = [direction, ...options].filter(Boolean).join(' ').slice(0, Math.max(0, room)).trimEnd();
+  const [hook, show, close, cta] = brandedVideoDirection(business(), profile, videoStyle);
+  const essentials = [hook, show, close, cta].join('\n');
+  const tuning = options.length ? ' ' + options.join(' ') : '';
+  const generated = essentials.length <= room
+    ? [hook, show + tuning.slice(0, Math.max(0, room - essentials.length)).trimEnd(), close, cta].join('\n')
+    : custom ? '' : essentials.slice(0, Math.max(0, room)).trimEnd();
   creation.videoDirection = generated ? separator + generated : '';
   brief.value = custom + creation.videoDirection;
   updateVideoBriefCount();
@@ -3873,7 +3878,10 @@ clearAnimationReference.addEventListener('click', () => {
 el('creation-storyboard-button').addEventListener('click', () => {
   const panel = el('creation-storyboard');
   const brief = creationPrompt.elements.brief.value;
-  const shots = animatedReelStoryboard(brief, business());
+  const previous = creation.videoDirection;
+  const custom = previous && brief.endsWith(previous)
+    ? brief.slice(0, -previous.length).trim() : brief.trim();
+  const shots = animatedReelStoryboard(custom || brief, business(), profile);
   panel.replaceChildren();
   for (const [index, shot] of shots.entries()) {
     const label = document.createElement('label');
