@@ -1,3 +1,4 @@
+import { suggestWebsiteProfile } from './website-profile.mjs';
 import { createMetaAdConnection } from './meta-ad-connection.mjs';
 import { handleCompetitors } from './competitors.mjs';
 import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
@@ -160,6 +161,19 @@ createServer(async (request, response) => {
     if (url.pathname === '/api/setup') return await accounts.setup(request, response, origin.origin);
     if (url.pathname === '/api/business-invites' || url.pathname === '/api/business-invites/accept') {
       return await accounts.invite(request, response, origin.origin, workspace, url.pathname.endsWith('/accept'));
+    }
+    if (url.pathname === '/api/business/website-preview' && request.method === 'POST') {
+      if (!workspace || request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to refresh your business profile.' });
+      const profile = await accounts.readProfile(workspace);
+      if (!profile?.website) return respond(response, 400, { error: 'Save your website in the business profile first.' });
+      if (!OPENAI_API_KEY) return respond(response, 503, { error: 'Website refresh is unavailable.' });
+      try {
+        const suggestions = await suggestWebsiteProfile(profile.website, OPENAI_API_KEY);
+        return respond(response, 200, { website: profile.website, suggestions });
+      } catch (error) {
+        console.error('Business website refresh failed:', error.name, error.code ?? '');
+        return respond(response, 502, { error: 'Could not read business details from your website. Try again or edit the profile directly.' });
+      }
     }
     if (url.pathname === '/api/business') return await accounts.business(request, response, origin.origin, workspace);
 

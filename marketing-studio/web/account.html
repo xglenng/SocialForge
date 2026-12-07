@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=mobile-single-scroll">
-<script src="/account.js?v=usage-admin" defer></script>
+<script src="/account.js?v=website-refresh" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -96,6 +96,15 @@
       <div class="form-grid">
         <label>Business name<input name="name" maxlength="500" required></label>
         <label>Website<input name="website" type="url" maxlength="500" required></label>
+      </div>
+      <div id="website-refresh" class="form-stack" hidden>
+        <div><button type="button" class="secondary" id="website-refresh-button">Refresh from website</button></div>
+        <p id="website-refresh-status" role="status"></p>
+        <div id="website-refresh-review" class="form-stack" hidden>
+          <strong>Review website suggestions</strong>
+          <div id="website-refresh-changes" class="form-stack"></div>
+          <div><button type="button" class="secondary" id="website-refresh-apply">Apply selected changes</button></div>
+        </div>
       </div>
       <label>What you offer<textarea name="offer" maxlength="500" required></textarea></label>
       <label>Target audience<textarea name="audience" maxlength="500" required></textarea></label>

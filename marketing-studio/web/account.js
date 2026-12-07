@@ -226,6 +226,8 @@ if (billingStep) {
     for (const [key, value] of Object.entries(data.profile)) {
       if (profileForm.elements[key]) profileForm.elements[key].value = value;
     }
+    savedWebsite = data.profile.website;
+    el('website-refresh').hidden = !data.configured || !savedWebsite;
     el('invite-email-field').hidden = data.configured;
     el('invite-email-field').firstChild.textContent = 'Email address';
     profileForm.elements.email.disabled = data.configured;
@@ -294,4 +296,74 @@ profileForm.addEventListener('submit', event => {
   } else {
     send(profileForm, '/api/business', 'PUT', { profile, email, password }, openWorkspace);
   }
+});
+
+const websiteRefreshLabels = {
+  offer: 'What you offer', audience: 'Target audience', cta: 'Call to action', ctaUrl: 'Call-to-action link'
+};
+const websiteReview = el('website-refresh-review');
+const websiteChanges = el('website-refresh-changes');
+const websiteStatus = el('website-refresh-status');
+let savedWebsite;
+
+el('website-refresh-button').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  if (profileForm.elements.website.value.trim() !== savedWebsite) {
+    websiteStatus.textContent = 'Save the new website address before refreshing.';
+    return;
+  }
+  button.disabled = true;
+  websiteReview.hidden = true;
+  websiteStatus.textContent = 'Reading your website…';
+  try {
+    const { suggestions, website } = await request('/api/business/website-preview', { method: 'POST' });
+    if (profileForm.elements.website.value.trim() !== website) {
+      websiteStatus.textContent = 'The website address changed. Reopen the saved profile to refresh.';
+      return;
+    }
+    websiteChanges.replaceChildren();
+    for (const [key, label] of Object.entries(websiteRefreshLabels)) {
+      const current = profileForm.elements[key].value;
+      const suggested = suggestions[key];
+      if (!suggested || current === suggested) continue;
+      const row = document.createElement('div');
+      const choice = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = true;
+      checkbox.dataset.field = key;
+      checkbox.value = suggested;
+      choice.append(checkbox, ' ' + label);
+      const before = document.createElement('p');
+      before.textContent = 'Current · ' + current;
+      const after = document.createElement('p');
+      after.textContent = 'Suggested · ' + suggested;
+      row.append(choice, before, after);
+      websiteChanges.append(row);
+    }
+    websiteReview.hidden = !websiteChanges.childElementCount;
+    websiteStatus.textContent = websiteReview.hidden
+      ? 'No changes found in the business details on your website.'
+      : 'Choose the changes you want to apply, then save your business profile.';
+  } catch (error) {
+    websiteStatus.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+el('website-refresh-apply').addEventListener('click', () => {
+  if (profileForm.elements.website.value.trim() !== savedWebsite) {
+    websiteReview.hidden = true;
+    websiteStatus.textContent = 'Save the new website address before refreshing.';
+    return;
+  }
+  const selected = websiteChanges.querySelectorAll('input:checked');
+  if (!selected.length) {
+    websiteStatus.textContent = 'Select at least one change to apply.';
+    return;
+  }
+  for (const checkbox of selected) profileForm.elements[checkbox.dataset.field].value = checkbox.value;
+  websiteReview.hidden = true;
+  websiteStatus.textContent = 'Suggestions applied. Save your business profile to use them in new content.';
 });
