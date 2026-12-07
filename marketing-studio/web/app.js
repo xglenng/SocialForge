@@ -4024,7 +4024,6 @@ async function generateAnimatedReel(option) {
       }
       if (job?.outputs?.length) {
         const item = job.outputs[0];
-        progress.value = 100;
         status.textContent = 'Saved to your Media Library.';
         if (option.duration === 5) {
           const video = document.createElement('video');
@@ -4048,7 +4047,7 @@ async function generateAnimatedReel(option) {
     status.textContent = error.message;
   } finally {
     if (creation === session) {
-      progress.hidden = progress.value !== 100;
+      progress.hidden = true;
       setCreationWorking(false);
       const button = [...el('creation-storyboard').querySelectorAll('button')]
         [option.duration === 5 ? 0 : 1];
