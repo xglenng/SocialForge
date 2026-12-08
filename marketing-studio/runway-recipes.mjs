@@ -219,6 +219,11 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
         dashboardTitle:clean(dashboardTitle,30), dashboardRows:Array.isArray(dashboardRows)
           ? dashboardRows.slice(0,3).map(row=>clean(row,24)).filter(Boolean) : [] };
       if (!overlay.headline || !overlay.cta) return respond(response,400,{error:'The video is missing its overlay copy.'});
+      try {
+        overlay.captions = parseVideoCaptions(input.captions, recipe.duration);
+      } catch (error) {
+        return respond(response,400,{error:error.message});
+      }
     }
     let animatedShots;
     if (recipe.animated) {
@@ -252,7 +257,7 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
           })
           : overlay
           ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:true,
-            promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Keep the footage free of lettering and logos. ' +
+            promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Use unmarked props and plain backgrounds. Render no visible text, captions, logos, or graphic overlays. ' +
               (overlay.layout === 'upper_dashboard' ? 'Keep the upper half clear for a separate overlay and keep the subject below it. ' : '') +
               (overlay.layout === 'presenter_demo'
                 ? 'One continuous centered, direct-to-camera chest-up shot of an original presenter. Keep space above their head. ' +

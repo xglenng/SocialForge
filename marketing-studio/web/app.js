@@ -3357,7 +3357,7 @@ async function generateSimilarImage(pending) {
           pending.overlay = overlay;
           sessionStorage.setItem(similarImageKey, JSON.stringify(pending));
         }
-        await post(path, { requestId: pending.requestId, quotedCost: pending.recipe.cost, prompt: pending.prompt, overlay: pending.overlay });
+        await post(path, { requestId: pending.requestId, quotedCost: pending.recipe.cost, prompt: pending.prompt, overlay: pending.overlay, captions: pending.captions });
       }
       ({ job } = await mediaRequest(path));
       while (job?.status === 'running') {

@@ -1,5 +1,6 @@
 import { isSavedMetaAdImage } from './ad-reference.js?v=1';
 import { searchDirectory } from './competitor-directory.js';
+import { parseVideoCaptions } from './video-captions.js';
 
 const el = id => document.getElementById(id);
 const searchDialog = el('competitor-search-dialog');
@@ -638,12 +639,39 @@ conceptsForm.addEventListener('submit',async event => {
 
 const adDialog = el('adaptation');
 const adForm = el('adapt-form');
+const captionInput = adForm.elements.captions;
+const captionPreview = el('adapt-caption-preview');
+const captionCheck = el('adapt-caption-check');
+
+captionInput.addEventListener('input', () => {
+  captionInput.setCustomValidity('');
+  captionPreview.replaceChildren();
+});
+
+captionCheck.addEventListener('click', () => {
+  try {
+    const cues = parseVideoCaptions(captionInput.value, adReference.recipe.duration);
+    if (!cues.length) {
+      captionPreview.textContent = 'Add a caption to preview its timing.';
+      return;
+    }
+    const list = element('ul');
+    for (const cue of cues) list.append(element('li', cue.start + '–' + cue.end + 's · ' + cue.text));
+    captionPreview.replaceChildren(list);
+  } catch (error) {
+    captionPreview.textContent = error.message;
+  }
+});
 
 async function openAdCreator(item, saved, source) {
   if (adapting) return;
   const video = Boolean(referenceMedia(item).videoUrl);
   const reference = adReference = { item, saved, source, video };
   adForm.reset();
+  captionInput.setCustomValidity('');
+  captionPreview.replaceChildren();
+  el('adapt-video-options').hidden = !video;
+  captionCheck.disabled = true;
   el('adapt-source').textContent = item.title;
   el('adapt-preview').replaceChildren(referencePreview(item, { allowSound: true }));
   el('adapt-status').textContent = '';
@@ -667,12 +695,13 @@ async function openAdCreator(item, saved, source) {
       if (adReference !== reference || !adDialog.open) return;
       const cost = recipe.cost + state.cost;
       el('adapt-generate').textContent = 'Generate video · ' + cost + ' credits';
+      reference.recipe = recipe;
+      captionCheck.disabled = false;
       if (!Number.isFinite(creditsRemaining)) throw new Error();
       if (creditsRemaining < cost) {
         el('adapt-status').textContent = 'You need ' + (cost - creditsRemaining) + ' more credits (' + creditsRemaining + ' available).';
         return;
       }
-      reference.recipe = recipe;
       el('adapt-generate').disabled = false;
     } catch {
       if (adReference === reference && adDialog.open) el('adapt-status').textContent = 'Video generation is currently unavailable.';
@@ -690,13 +719,22 @@ adForm.addEventListener('submit', async event => {
   if (adapting || !adReference) return;
   const { item, saved, source, video, recipe } = adReference;
   if (video && !recipe) return;
+  if (video) {
+    try {
+      parseVideoCaptions(captionInput.value, recipe.duration);
+    } catch (error) {
+      captionInput.setCustomValidity(error.message);
+      captionInput.reportValidity();
+      return;
+    }
+  }
   try {
     adapting = true;
     el('adapt-generate').disabled = true;
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
       reference: adReferenceRequest(item,saved,source),
       direction: adForm.elements.direction.value.trim(),
-      ...(video ? { recipe: { id: recipe.id, cost: recipe.cost }, requestId: crypto.randomUUID() } : {})
+      ...(video ? { recipe: { id: recipe.id, cost: recipe.cost }, requestId: crypto.randomUUID(), captions: captionInput.value.trim() } : {})
     }));
     location.assign('/?library=media');
   } catch (error) {

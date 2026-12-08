@@ -75,6 +75,15 @@
         <label>Creative direction <span class="date">(optional)</span>
           <textarea name="direction" rows="3" maxlength="550" placeholder="Describe the scene, mood, or message for your brand"></textarea>
         </label>
+        <div id="adapt-video-options" class="form-stack" hidden>
+          <p class="date">SocialForge uses the reference shots to plan framing and pacing. The video model receives a visual brief with no source frames or captions.</p>
+          <label>Timed captions <span class="date">(optional)</span>
+            <textarea name="captions" rows="3" maxlength="1600" aria-describedby="adapt-caption-help" placeholder="0-3 | Your opening line"></textarea>
+          </label>
+          <p id="adapt-caption-help" class="date">Enter one start-end | caption per line. Times are in seconds for the new ad. SocialForge adds this exact text after rendering, alongside the branded hook and call to action.</p>
+          <button id="adapt-caption-check" class="secondary" type="button">Preview caption timing</button>
+          <div id="adapt-caption-preview" class="date" aria-live="polite"></div>
+        </div>
         <p id="adapt-status" class="account-status" role="status"></p>
       </form>
     </div>
