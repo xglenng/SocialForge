@@ -34,12 +34,12 @@ function wrapLines(text, width) {
   return lines;
 }
 
-function titleCard(text, { background, top, fontSize, width }) {
+function titleCard(text, { background, top, fontSize, width, plateColor = "#112c22" }) {
   const lines = wrapLines(text, width);
   const height = lines.length * (fontSize + 10) + 38;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">
     ${background ? '<rect width="720" height="1280" fill="#15543e"/><path d="M0 400L720 120V0H0Z" fill="#1c644d"/>' : ''}
-    <rect x="48" y="${top - fontSize - 8}" width="624" height="${height}" rx="22" fill="#112c22" fill-opacity=".9"/>
+    <rect x="48" y="${top - fontSize - 8}" width="624" height="${height}" rx="22" fill="${plateColor}" fill-opacity=".9"/>
     <text x="360" y="${top}" fill="#fff" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="${fontSize}">
       ${lines.map((line, i) => `<tspan x="360" y="${top + i * (fontSize + 10)}">${escapeXml(line)}</tspan>`).join('')}
     </text>
@@ -221,7 +221,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
       if (!text && !demo) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');
       await writeFile(path,demo ? socialForgeDemoFrame(demo === 'review') :
-        dashboard ? dashboardOverlay(text, overlay.dashboardRows) : titleCard(text,{top,fontSize,width}));
+        dashboard ? dashboardOverlay(text, overlay.dashboardRows) : titleCard(text,{top,fontSize,width,plateColor:overlay?.neutralCaptions ? '#151515' : undefined}));
       const inputIndex = inputs.length + Number(Boolean(audio)) + overlayInputs.length;
       const next = 'overlay' + overlayInputs.length;
       filters.push(`[${videoOutput}][${inputIndex}:v]overlay=enable='${timing}'[${next}]`);

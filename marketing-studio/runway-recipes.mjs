@@ -215,12 +215,13 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
       const { brand, headline, dashboardTitle, dashboardRows, cta } = input.overlay;
       overlay = { layout: input.overlay.layout === 'upper_dashboard' && clean(dashboardTitle,30)
-        ? 'upper_dashboard' : input.overlay.layout === 'presenter_demo' ? 'presenter_demo' : 'full_frame', brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
+        ? 'upper_dashboard' : ['presenter_demo', 'interview'].includes(input.overlay.layout) ? input.overlay.layout : 'full_frame', brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
         dashboardTitle:clean(dashboardTitle,30), dashboardRows:Array.isArray(dashboardRows)
           ? dashboardRows.slice(0,3).map(row=>clean(row,24)).filter(Boolean) : [] };
       if (!overlay.headline || !overlay.cta) return respond(response,400,{error:'The video is missing its overlay copy.'});
       try {
         overlay.captions = parseVideoCaptions(input.captions, recipe.duration);
+        overlay.neutralCaptions = true;
       } catch (error) {
         return respond(response,400,{error:error.message});
       }
@@ -257,7 +258,7 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
           })
           : overlay
           ? await runway(key,'/text_to_video',{model:'kling3.0_standard',ratio:'720:1280',duration:recipe.duration,audio:true,
-            promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Use unmarked props and plain backgrounds. Render no visible text, captions, logos, or graphic overlays. ' +
+            promptText:('Create original branded footage. Include a quiet instrumental soundtrack. Use unmarked props and backgrounds. Keep camera-facing phone, tablet and computer screens out of frame. Render no text, logos, notifications, app interfaces or graphic overlays. ' +
               (overlay.layout === 'upper_dashboard' ? 'Keep the upper half clear for a separate overlay and keep the subject below it. ' : '') +
               (overlay.layout === 'presenter_demo'
                 ? 'One continuous centered, direct-to-camera chest-up shot of an original presenter. Keep space above their head. ' +
@@ -265,7 +266,9 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
                   overlay.headline.split(/\s+/).slice(0, 7).join(' ') + '." Pause briefly, then say: "' +
                   overlay.cta.split(/\s+/).slice(0, 6).join(' ') + '." Finish speaking by second 8, close your mouth naturally, and hold eye contact through the end. ' +
                   'Match the lighting and energy described here: ' + input.prompt.trim().slice(0,220)
-                : input.prompt.trim())).slice(0,1000)})
+                : overlay.layout === 'interview'
+                  ? 'Keep the newly cast interview subject on camera throughout their answer. Follow the described shot size, eyeline, and microphone placement. Use cuts between interview angles or speakers only. Speak naturally about the brand’s offer. Keep phones and screens out of the shot. Shot direction: ' + input.prompt.trim().slice(0,440)
+                  : input.prompt.trim())).slice(0,1000)})
           : await runway(key,'/recipes/' + recipe.id,recipe.files
             ? await documentedRecipeInput(recipe,{...input,prompt:brandedPrompt},key)
             : recipeInput(recipe,brandedPrompt,image));
