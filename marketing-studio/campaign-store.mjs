@@ -327,6 +327,10 @@ export async function createCampaignStore(connectionString) {
       checkout_id text PRIMARY KEY, workspace text NOT NULL, credits integer NOT NULL,
       created_at timestamptz NOT NULL DEFAULT now()
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_test_credit_grants (
+      id uuid PRIMARY KEY, workspace text NOT NULL, credits integer NOT NULL CHECK (credits BETWEEN 1 AND 10000),
+      granted_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+    )`);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -806,6 +810,21 @@ export async function createCampaignStore(connectionString) {
         return Boolean(result.rowCount);
       });
     },
+    async grantTestCredits(workspace, id, credits, actor) {
+      return lockedMedia(workspace, async client => {
+        const inserted = await client.query(`INSERT INTO socialforge_test_credit_grants (id, workspace, credits, granted_by)
+          VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`, [id, workspace, credits, actor]);
+        if (!inserted.rowCount) {
+          const { rows: [existing] } = await client.query(
+            'SELECT workspace, credits, granted_by FROM socialforge_test_credit_grants WHERE id = $1', [id]);
+          return existing?.workspace === workspace && existing.credits === credits && existing.granted_by === actor
+            ? 'duplicate' : 'conflict';
+        }
+        await client.query(`INSERT INTO socialforge_credit_wallets (workspace, balance) VALUES ($1,$2)
+          ON CONFLICT (workspace) DO UPDATE SET balance = socialforge_credit_wallets.balance + EXCLUDED.balance`, [workspace, credits]);
+        return 'granted';
+      });
+    },
     currentUsage,
     async reserveCampaign(workspace, cost = creditCosts.campaign) {
       return lockedMedia(workspace, async client => {
@@ -1280,7 +1299,7 @@ export async function createCampaignStore(connectionString) {
         return result;
       });
     },
-    async listActiveAccountUsage(ownerLogin) {
+    async listActiveAccountUsage(ownerLogin, includeWorkspace = false) {
       const { rows } = await pool.query(`
         WITH accounts AS (
           SELECT workspace, email AS login, profile->>'name' AS name, billing_subscription_id AS subscription
@@ -1313,6 +1332,7 @@ export async function createCampaignStore(connectionString) {
           if (!plan) return null;
           const allowance = account.custom_allowance ?? creditPlans[plan] ?? null;
           return {
+            ...(includeWorkspace ? { workspace: account.workspace } : {}),
             login: account.login, name: account.name, plan, customAllowance: account.custom_allowance !== null,
             monthlyUsed: Math.max(0, account.used - account.reserved), allowance,
             monthlyRemaining: allowance === null ? null : Math.max(0, allowance - account.used),

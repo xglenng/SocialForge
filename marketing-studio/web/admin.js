@@ -70,12 +70,48 @@ async function setupMetaAdLibrary() {
   });
 }
 
+const grantForm = el('admin-credit-grant');
+let pendingGrant;
+grantForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = grantForm.querySelector('button');
+  if (button.disabled) return;
+  const status = el('admin-credit-grant-status');
+  const target = grantForm.elements.target.value;
+  const credits = grantForm.elements.credits.valueAsNumber;
+  if (pendingGrant?.target !== target || pendingGrant?.credits !== credits) {
+    pendingGrant = { target, credits, id: crypto.randomUUID() };
+  }
+  button.disabled = true;
+  status.textContent = 'Granting test credits…';
+  try {
+    const { result, usage } = await request('/api/admin/test-credits', 'POST', pendingGrant);
+    status.textContent = (result === 'duplicate' ? 'Grant already applied. ' : credits.toLocaleString() + ' test credits granted. ') +
+      usage.creditsRemaining.toLocaleString() + ' credits available.';
+    grantForm.elements.credits.value = '';
+    pendingGrant = null;
+    void loadActiveUsers();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 async function loadActiveUsers() {
   const section = el('admin-users');
   const status = el('admin-users-status');
   section.hidden = false;
   try {
     const { users } = await request('/api/admin/users');
+    const workspaces = new Map(users.filter(user => user.workspace).map(user => [user.workspace, user.name || user.workspace]));
+    if (workspaces.size) {
+      const select = grantForm.elements.target;
+      const selected = select.value;
+      select.replaceChildren(new Option('Choose workspace', ''), ...[...workspaces].map(([id, name]) => new Option(name, id)));
+      if (workspaces.has(selected)) select.value = selected;
+      grantForm.hidden = false;
+    }
     const count = new Intl.NumberFormat('en-US');
     const number = value => value === null ? '—' : count.format(value);
     el('admin-users-rows').replaceChildren(...users.map(user => {

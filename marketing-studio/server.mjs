@@ -193,11 +193,32 @@ createServer(async (request, response) => {
       response.writeHead(401, { 'Cache-Control': 'no-store' }).end('This workspace is unavailable.');
       return;
     }
+    if (url.pathname === '/api/admin/test-credits') {
+      if (workspace !== ownerWorkspace || request.headers.origin !== origin.origin) {
+        return respond(response, 403, { error: 'Open SocialForge as the owner to grant test credits.' });
+      }
+      if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
+      if (!campaignStore) return respond(response, 503, { error: 'Credit storage is unavailable.' });
+      let input;
+      try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid grant request.' }); }
+      const { target, id, credits } = input ?? {};
+      if (typeof target !== 'string' || typeof id !== 'string' ||
+          !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ||
+          !Number.isInteger(credits) || credits < 1 || credits > 10000) {
+        return respond(response, 400, { error: 'Select a workspace and enter 1 to 10,000 test credits.' });
+      }
+      if (target !== ownerWorkspace && !await accounts.readProfile(target)) {
+        return respond(response, 404, { error: 'Workspace not found.' });
+      }
+      const result = await campaignStore.grantTestCredits(target, id, credits, SOCIALFORGE_USERNAME);
+      if (result === 'conflict') return respond(response, 409, { error: 'This grant request already exists with different details.' });
+      return respond(response, 200, { result, credits, usage: await campaignStore.currentUsage(target) });
+    }
     if (url.pathname === '/api/admin/users') {
       if (!await accounts.canViewAccountUsage(request, workspace)) return respond(response, 403, { error: 'Account usage admin access is required.' });
       if (request.method !== 'GET') return respond(response, 405, { error: 'Method not allowed.' });
       if (!campaignStore) return respond(response, 503, { error: 'Account usage requires shared storage.' });
-      return respond(response, 200, { users: await campaignStore.listActiveAccountUsage(SOCIALFORGE_PASSWORD ? SOCIALFORGE_USERNAME : null) });
+      return respond(response, 200, { users: await campaignStore.listActiveAccountUsage(SOCIALFORGE_PASSWORD ? SOCIALFORGE_USERNAME : null, workspace === ownerWorkspace) });
     }
     if (url.pathname === '/admin' || url.pathname === '/admin.js') {
       if (!await accounts.canManageMetaAdLibrary(request, workspace) && !await accounts.canViewAccountUsage(request, workspace)) {

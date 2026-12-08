@@ -7,7 +7,7 @@
 <link rel="icon" href="/socialforge-icon.svg">
 <link rel="stylesheet" href="/styles.css?v=admin-settings">
 <script src="/theme.js"></script>
-<script src="/admin.js?v=usage-admin" defer></script>
+<script src="/admin.js?v=test-credit-grants" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell admin-shell">
@@ -27,6 +27,12 @@
     <section id="admin-users" aria-labelledby="admin-users-title" hidden>
       <h2 id="admin-users-title">Active users</h2>
       <p>Credits are shared by workspace. Monthly usage resets on the first day of the month in Mountain Time.</p>
+      <form id="admin-credit-grant" class="form-stack" hidden>
+        <label>Workspace<select name="target" required></select></label>
+        <label>Test credits<input name="credits" type="number" min="1" max="10000" step="1" required></label>
+        <div><button class="secondary" type="submit">Grant test credits</button></div>
+        <p id="admin-credit-grant-status" role="status"></p>
+      </form>
       <p id="admin-users-status" role="status">Loading accounts…</p>
       <div id="admin-users-table" class="admin-table-scroll" tabindex="0" role="region" aria-label="Active user plans and credit usage" hidden>
         <table class="admin-table">
