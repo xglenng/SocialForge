@@ -32,6 +32,18 @@ function element(tag, value, className) {
   return node;
 }
 
+function allCompetitorsIcon() {
+  const badge = brandIcon(null, '');
+  badge.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false">
+    <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+    <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+    <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+    <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+  </svg>`;
+  return badge;
+}
+
 function brandIcon(website, symbol = '◇') {
   const badge = element('span', symbol, 'research-avatar');
   badge.setAttribute('aria-hidden', 'true');
@@ -255,7 +267,7 @@ function render() {
     return item;
   }
   el('watchlist').replaceChildren(
-    tile('All', brandIcon(null, '▦'), !selectedName, () => selectCompetitor('')),
+    tile('All', allCompetitorsIcon(), !selectedName, () => selectCompetitor('')),
     ...filters.map(item => {
       const wrapper = element('div', '', 'research-tile-wrapper');
       const remove = button('×', () => removeCompetitor(item), busy);
