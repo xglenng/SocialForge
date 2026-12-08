@@ -1873,6 +1873,7 @@ function exportCalendar() {
 async function loadGenerationUsage() {
   try {
     generationUsage = await mediaRequest('/api/generation-usage');
+    updateCreationScriptModels();
     clearTimeout(usageRefreshTimer);
     if (generationUsage.campaignPending) usageRefreshTimer = setTimeout(loadGenerationUsage, 15000);
     const reset = new Intl.DateTimeFormat('en-US', { dateStyle:'medium', timeZone:'America/Denver' }).format(new Date(generationUsage.resetAt));
@@ -3511,6 +3512,15 @@ function showCreationStep(step) {
   window.scrollTo(0, 0);
 }
 
+function updateCreationScriptModels() {
+  const select = creationPrompt.elements.scriptModel;
+  const claude = select.options[1];
+  const available = generationUsage?.claudeScriptAvailable === true;
+  claude.disabled = !available;
+  claude.textContent = 'Claude · Fable 5.2' + (generationUsage && !available ? ' (unavailable)' : '');
+  if (!available && select.value === claude.value) select.value = 'gpt-5-mini';
+}
+
 function setCreationWorking(working) {
   creation.working = working;
   el('creation-back').disabled = working;
@@ -3537,6 +3547,7 @@ function openCreation(asset) {
   creationSocials.reset();
   creationPrompt.reset();
   creationReview.reset();
+  updateCreationScriptModels();
   setCreationWorking(false);
   creationPage.hidden = false;
   creationPage.parentElement.classList.add('is-creating');
@@ -3868,6 +3879,12 @@ async function generateCreationImages(session, input) {
 
 function updateAnimationMode() {
   const animated = creation?.type === 'video' && Boolean(creationPrompt.elements.animationLook.value);
+  const { opening, full } = animatedReelOptions;
+  for (const option of creationPrompt.elements.animationLook.options) {
+    if (!option.value) continue;
+    const label = option.value === 'cartoon' ? 'Animated cartoon' : 'Animated realism';
+    option.textContent = 'Runway · ' + label + ' · ' + opening.cost + ' opening / ' + full.cost + ' full reel credits';
+  }
   el('creation-animation-controls').hidden = !animated;
   el('creation-standard-output').hidden = animated;
   el('creation-storyboard').hidden = true;
@@ -4141,7 +4158,7 @@ creationPrompt.addEventListener('submit', async event => {
       });
     } else {
       const [, , , videoStyle] = creationStyles.video[Number(values.get('style'))];
-      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, aspectRatio: values.get('aspectRatio'), screens: await narratedVideoSource(session) };
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, model: values.get('scriptModel'), aspectRatio: values.get('aspectRatio'), screens: await narratedVideoSource(session) };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       const latestBrief = creationPrompt.elements.brief.value.trim();

@@ -141,6 +141,13 @@
     <section id="creation-standard-output" class="creation-output" aria-label="Generation settings">
       <p id="creation-brand" class="date"></p>
       <div id="creation-video-output" hidden>
+        <label>Script model
+          <select name="scriptModel" aria-describedby="creation-script-help">
+            <option value="gpt-5-mini">OpenAI · GPT-5 mini</option>
+            <option value="claude-fable-5-2" disabled>Claude · Fable 5.2</option>
+          </select>
+        </label>
+        <p class="date" id="creation-script-help">The selected model writes the script. OpenAI provides the voiceover.</p>
         <label>Video format
           <select name="aspectRatio">
             <option value="9:16">Vertical · 9:16</option>

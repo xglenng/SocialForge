@@ -328,7 +328,10 @@ createServer(async (request, response) => {
       }
     }
     if (url.pathname === '/api/generation-usage' && request.method === 'GET') {
-      return campaignStore ? respond(response, 200, await campaignStore.currentUsage(workspace))
+      return campaignStore ? respond(response, 200, {
+        ...await campaignStore.currentUsage(workspace),
+        claudeScriptAvailable: Boolean(process.env.ANTHROPIC_API_KEY)
+      })
         : respond(response, 503, { error: 'Generation requires shared workspace storage.' });
     }
     if (url.pathname === '/api/campaign/retry-media' && request.method === 'POST') {
