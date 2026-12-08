@@ -175,7 +175,7 @@ function referenceDate(item) {
   return Date.parse(date) || 0;
 }
 
-function referencePreview(item) {
+function referencePreview(item, { allowSound = false } = {}) {
   const { videoUrl, thumbnailUrl } = referenceMedia(item);
   const preview = element('div', '', 'research-preview');
   const fallback = element('span', 'Preview unavailable', 'research-preview-fallback');
@@ -194,7 +194,7 @@ function referencePreview(item) {
 
   if (videoUrl) {
     const video = element('video');
-    video.muted = true;
+    video.muted = !allowSound;
     video.playsInline = true;
     video.loop = true;
     video.preload = thumbnailUrl ? 'none' : 'metadata';
@@ -214,14 +214,29 @@ function referencePreview(item) {
     };
     video.addEventListener('play', () => { toggle.textContent = 'Pause preview'; });
     video.addEventListener('pause', () => { toggle.textContent = 'Play preview'; });
-    video.addEventListener('error', () => { video.remove(); toggle.remove(); fallback.hidden = Boolean(preview.querySelector('img')); });
-    preview.addEventListener('pointerenter', event => {
-      if (event.pointerType === 'mouse' && !matchMedia('(prefers-reduced-motion: reduce)').matches) play();
-    });
-    preview.addEventListener('pointerleave', event => {
-      if (event.pointerType === 'mouse') video.pause();
+    const sound = allowSound ? element('button', 'Mute', 'research-play research-sound') : null;
+    if (sound) {
+      sound.type = 'button';
+      sound.addEventListener('click', () => { video.muted = !video.muted; });
+      video.addEventListener('volumechange', () => {
+        sound.textContent = video.muted ? 'Unmute' : 'Mute';
+      });
+    } else {
+      preview.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse' && !matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+      });
+      preview.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'mouse') video.pause();
+      });
+    }
+    video.addEventListener('error', () => {
+      video.remove();
+      toggle.remove();
+      sound?.remove();
+      fallback.hidden = Boolean(preview.querySelector('img'));
     });
     preview.append(video, toggle);
+    if (sound) preview.append(sound);
   }
   return preview;
 }
@@ -630,7 +645,7 @@ async function openAdCreator(item, saved, source) {
   const reference = adReference = { item, saved, source, video };
   adForm.reset();
   el('adapt-source').textContent = item.title;
-  el('adapt-preview').replaceChildren(referencePreview(item));
+  el('adapt-preview').replaceChildren(referencePreview(item, { allowSound: true }));
   el('adapt-status').textContent = '';
   el('adapt-generate').textContent = 'Generate 1 image · ' + (state.cost + 5) + ' credits';
   if (video) el('adapt-generate').textContent = 'Generate video';

@@ -814,6 +814,8 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   font-size:.8rem;
   cursor:pointer;
 }
+.research-preview .research-sound {left:auto;right:10px}
+
 
 .competitor-card {border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:16px;overflow-wrap:anywhere}
 .competitor-card h3,.competitor-card p {margin:0 0 8px}
