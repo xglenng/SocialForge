@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=publish-result">
-<script type="module" src="/app.js?v=video-format"></script>
+<script type="module" src="/app.js?v=reel-style-reference"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -96,7 +96,15 @@
       <legend>Use a suggested brief</legend>
       <div class="draft-actions"></div>
     </fieldset>
-    <fieldset class="creation-fieldset"><legend id="creation-style-legend">Creative style</legend><div id="creation-styles" class="creation-styles"></div></fieldset>
+    <fieldset class="creation-fieldset"><legend id="creation-style-legend">Creative style</legend><div id="creation-styles" class="creation-styles"></div>
+        <label id="creation-video-look" hidden>Video look
+          <select name="animationLook">
+            <option value="">Narration and illustrated cards</option>
+            <option value="cartoon">Animated cartoon</option>
+            <option value="realism">Animated realism</option>
+          </select>
+        </label>
+      </fieldset>
       <details class="creation-tuning">
         <summary id="creation-tuning-label">Fine-tune the prompt</summary>
         <div id="creation-tuning-options"></div>
@@ -111,17 +119,8 @@
       <label><span id="creation-upload-label">Upload media</span><input id="creation-upload" type="file" accept="image/jpeg,image/png,video/mp4,.png"><small class="date">JPEG, PNG, or MP4. PNG references are saved as JPEGs with a white background.</small></label>
       </div>
     </details>
-    <fieldset id="creation-animation" class="creation-fieldset form-stack" hidden>
-      <legend>Video look</legend>
-      <label>Generation mode
-        <select name="animationLook">
-          <option value="">Narration and illustrated cards</option>
-          <option value="cartoon">Animated cartoon</option>
-          <option value="realism">Animated realism</option>
-        </select>
-      </label>
-      <div id="creation-animation-controls" class="form-stack" hidden>
-        <p class="date">Review and edit the free storyboard before generating. Opening tests save to the Media Library.</p>
+    <div class="form-stack creation-render-settings">
+      <div id="creation-animation" class="form-stack" hidden>
         <fieldset class="creation-fieldset form-stack" aria-describedby="creation-animation-reference-help">
           <legend>Reference attachment (optional)</legend>
           <label>Choose from Media Library <select name="animationReferenceId"><option value="">No library reference</option></select></label>
@@ -130,13 +129,15 @@
           <p id="creation-animation-reference-help" class="date">The reference sets the opening frame. For an MP4, SocialForge uses its first frame. JPEG or PNG up to 8 MB, or MP4 up to 24 MB. Transparent PNG areas use a white background.</p>
           <p id="creation-animation-reference-status" class="date" role="status" hidden></p>
         </fieldset>
+        <div id="creation-animation-controls" class="form-stack" hidden>
+        <p class="date">Review and edit the free storyboard before generating. Opening tests save to the Media Library.</p>
         <button type="button" class="secondary" id="creation-storyboard-button">Preview storyboard · Free</button>
         <section id="creation-storyboard" class="form-stack" hidden></section>
         <progress id="creation-animation-progress" max="100" aria-label="Animated video generation" hidden></progress>
         <p id="creation-animation-status" role="status"></p>
         <div id="creation-animation-result"></div>
+        </div>
       </div>
-    </fieldset>
     <section id="creation-standard-output" class="creation-output" aria-label="Generation settings">
       <p id="creation-brand" class="date"></p>
       <div id="creation-video-output" hidden>
@@ -154,6 +155,7 @@
       <p class="date" id="creation-cost-help"></p>
       <progress id="creation-progress" aria-label="Generating content" hidden></progress>
     </section>
+    </div>
   </form>
   <form id="creation-review" class="form-stack" hidden>
     <section class="creation-review-media" aria-labelledby="creation-review-media-title">

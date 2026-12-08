@@ -3686,6 +3686,7 @@ creationSocials.addEventListener('submit', async event => {
   if (session.sourcesType === session.type) return;
   const isVideo = session.type === 'video';
   el('creation-animation').hidden = !isVideo;
+  el('creation-video-look').hidden = !isVideo;
   el('creation-animation-status').textContent = '';
   el('creation-animation-result').replaceChildren();
   el('creation-animation-progress').hidden = true;
@@ -3726,6 +3727,7 @@ creationSocials.addEventListener('submit', async event => {
   button.disabled = false;
   if (isVideo) {
     session.sourcesType = 'video';
+    void loadVideoReferences(session);
     return;
   }
   el('creation-media-title').textContent = 'Add a brand reference (optional)';
@@ -3869,19 +3871,23 @@ function updateAnimationMode() {
   el('creation-animation-controls').hidden = !animated;
   el('creation-standard-output').hidden = animated;
   el('creation-storyboard').hidden = true;
+  el('creation-animation-reference-help').textContent = (animated
+    ? 'A photo sets the opening frame. For an MP4, the reel uses its first frame.'
+    : 'The narrated video uses your image or plays your clip during the walkthrough.') +
+    ' JPEG or PNG up to 8 MB, or MP4 up to 24 MB. Transparent PNG areas use a white background.';
 }
 
-creationPrompt.elements.animationLook.addEventListener('change', async () => {
-  updateAnimationMode();
-  const session = creation;
-  if (!session || !creationPrompt.elements.animationLook.value || session.loadingAnimationReferences) return;
+creationPrompt.elements.animationLook.addEventListener('change', updateAnimationMode);
+
+async function loadVideoReferences(session) {
+  if (session.loadingAnimationReferences) return;
   session.loadingAnimationReferences = true;
   const select = creationPrompt.elements.animationReferenceId;
   const status = el('creation-animation-reference-status');
   status.hidden = true;
   try {
     const { items } = await mediaRequest('/api/media');
-    if (creation !== session) return;
+    if (creation !== session || session.type !== 'video') return;
     const selected = select.value;
     select.replaceChildren(new Option('No library reference', ''), ...items
       .filter(item => ['image/jpeg','video/mp4'].includes(item.type))
@@ -3895,7 +3901,7 @@ creationPrompt.elements.animationLook.addEventListener('change', async () => {
   } finally {
     session.loadingAnimationReferences = false;
   }
-});
+}
 
 const animationReferenceId = creationPrompt.elements.animationReferenceId;
 const animationReferenceFile = creationPrompt.elements.animationReferenceFile;
@@ -4093,6 +4099,26 @@ function showImageBriefIdeas() {
   }
 }
 
+async function narratedVideoSource(session) {
+  const file = animationReferenceFile.files[0];
+  let id = animationReferenceId.value;
+  let name = animationReferenceId.selectedOptions[0]?.textContent ?? '';
+  if (file) {
+    const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
+    const maxSize = isPng || file.type === 'image/jpeg' ? 8 : file.type === 'video/mp4' ? 24 : 0;
+    if (!maxSize || !file.size || file.size > maxSize * 1024 * 1024) {
+      throw new Error('Choose a JPEG or PNG up to 8 MB, or an MP4 up to 24 MB.');
+    }
+    if (session.uploadedVideoReference?.file !== file) {
+      const { item } = await uploadLibraryFile(isPng ? await pngReferenceAsJpeg(file) : file);
+      session.uploadedVideoReference = { file, item };
+    }
+    id = session.uploadedVideoReference.item.id;
+    name = file.name;
+  }
+  return id ? [{ id, description: ('User-provided reel media: ' + name.replace(/\.[a-z0-9]+$/i, '')).slice(0, 140) }] : [];
+}
+
 creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
   if (creation?.type === 'video' && creationPrompt.elements.animationLook.value) return;
@@ -4115,7 +4141,7 @@ creationPrompt.addEventListener('submit', async event => {
       });
     } else {
       const [, , , videoStyle] = creationStyles.video[Number(values.get('style'))];
-      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, aspectRatio: values.get('aspectRatio') };
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, aspectRatio: values.get('aspectRatio'), screens: await narratedVideoSource(session) };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       const latestBrief = creationPrompt.elements.brief.value.trim();
