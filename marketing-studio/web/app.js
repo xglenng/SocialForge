@@ -4115,7 +4115,7 @@ creationPrompt.addEventListener('submit', async event => {
       });
     } else {
       const [, , , videoStyle] = creationStyles.video[Number(values.get('style'))];
-      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle };
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, aspectRatio: values.get('aspectRatio') };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       const latestBrief = creationPrompt.elements.brief.value.trim();

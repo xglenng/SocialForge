@@ -19,6 +19,7 @@ const maiaFocus = {
   'maia-draft': { label: 'THE REPLY DRAFT', x: 0.46, y: 0.44, zoom: 1.18 },
   'maia-calendar': { label: 'THE APPOINTMENT', x: 0.28, y: 0.65, zoom: 1.58 }
 };
+const videoFrames = { '9:16': [720, 1280], '1:1': [1080, 1080], '4:5': [1080, 1350], '16:9': [1280, 720] };
 const maxVideoBytes = 24 * 1024 * 1024;
 const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const videoStyles = {
@@ -253,7 +254,7 @@ function cartoonCaption(caption) {
     svgText(caption, 974, 32, 32, '#ffffff') + '</svg>').render().asPng();
 }
 
-async function renderDemo(directory, plan, screens, narration, style, illustrations = []) {
+async function renderDemo(directory, plan, screens, narration, style, illustrations = [], aspectRatio = '9:16') {
   const transcode = args => run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
     '-protocol_whitelist', 'file', ...args], { cwd: directory, timeout: 25_000 });
   const segments = [];
@@ -301,7 +302,10 @@ async function renderDemo(directory, plan, screens, narration, style, illustrati
     segments.push('file ' + segment);
   }
   await writeFile(join(directory, 'scenes.txt'), segments.join('\n') + '\n');
-  await transcode(['-f', 'concat', '-safe', '1', '-i', 'scenes.txt', '-vf', 'fps=30',
+  const [width, height] = videoFrames[aspectRatio];
+  const outputFilter = aspectRatio === '9:16' ? 'fps=30' :
+    `fps=30,scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=0x191522,setsar=1`;
+  await transcode(['-f', 'concat', '-safe', '1', '-i', 'scenes.txt', '-vf', outputFilter,
     '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'demo.mp4']);
   const output = join(directory, 'demo.mp4');
@@ -328,7 +332,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   if (!store || !apiKey || !ffmpeg) return respond(response, 503, { error: 'App demo generation is unavailable.' });
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
-  const { brief, direction = '', screens = [], script, model = 'gpt-5-mini', videoStyle = 'auto' } = input ?? {};
+  const { brief, direction = '', screens = [], script, model = 'gpt-5-mini', videoStyle = 'auto', aspectRatio = '9:16' } = input ?? {};
   const scriptOnly = url.pathname === '/api/app-demo/script';
   if (!validText(brief, 600) || !Array.isArray(screens) || screens.length > 3 || (!screens.length && (scriptOnly || script !== undefined)) ||
       (direction !== '' && !validText(direction, 300)) ||
@@ -340,6 +344,9 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   }
   if (typeof videoStyle !== 'string' || !Object.hasOwn(videoStyles, videoStyle)) {
     return respond(response, 400, { error: 'Choose a supported video style.' });
+  }
+  if (typeof aspectRatio !== 'string' || !Object.hasOwn(videoFrames, aspectRatio)) {
+    return respond(response, 400, { error: 'Choose a supported video format.' });
   }
   const style = screens.length ? undefined : videoStyles[videoStyle];
   const cartoon = !screens.length && /\b(?:cartoon|comic[- ](?:book|style)|cel[- ]shaded)\b/i.test(brief);
@@ -399,7 +406,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     }));
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
     stage = 'render';
-    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration, style, illustrations);
+    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration, style, illustrations, aspectRatio);
     stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
       name: (screens.length ? 'App demo - ' : 'Video - ') + plan.title.trim() + '.mp4', type: 'video/mp4', bytes

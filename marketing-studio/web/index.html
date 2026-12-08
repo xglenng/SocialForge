@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=publish-result">
-<script type="module" src="/app.js?v=animation-progress"></script>
+<script type="module" src="/app.js?v=video-format"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -139,7 +139,17 @@
     </fieldset>
     <section id="creation-standard-output" class="creation-output" aria-label="Generation settings">
       <p id="creation-brand" class="date"></p>
-      <p id="creation-video-output" class="date" hidden><strong>Vertical video · 9:16</strong><br>Narration and animated text based on your brief.</p>
+      <div id="creation-video-output" hidden>
+        <label>Video format
+          <select name="aspectRatio">
+            <option value="9:16">Vertical · 9:16</option>
+            <option value="4:5">Portrait · 4:5</option>
+            <option value="1:1">Square · 1:1</option>
+            <option value="16:9">Landscape · 16:9</option>
+          </select>
+        </label>
+        <p class="date">Narration and animated text based on your brief. Alternate formats fit the full scene inside the frame.</p>
+      </div>
       <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
       <p class="date" id="creation-cost-help"></p>
       <progress id="creation-progress" aria-label="Generating content" hidden></progress>
