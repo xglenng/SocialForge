@@ -101,6 +101,10 @@ export function isImmediatePost(campaign, index) {
 }
 
 const animatedCreditsPerSecond = 13;
+export function requiresVideoScreenCapture(brief) {
+  return /\b(?:screen\s*(?:capture|recording|shot)|screenshot)\s+required\b/i.test(brief);
+}
+
 export const animatedReelOptions = {
   opening: { id:'animated_opening', duration:5, cost:5 * animatedCreditsPerSecond },
   full: { id:'animated_reel', duration:15, cost:15 * animatedCreditsPerSecond }

@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=draft-limit-200';
+import { requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=draft-limit-200';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -3888,12 +3888,21 @@ function updateAnimationMode() {
   el('creation-animation-controls').hidden = !animated;
   el('creation-standard-output').hidden = animated;
   el('creation-storyboard').hidden = true;
+  updateScreenCaptureRequirement();
   el('creation-animation-reference-help').textContent = (animated
     ? 'A photo sets the opening frame. For an MP4, the reel uses its first frame.'
     : 'The narrated video uses your image or plays your clip during the walkthrough.') +
     ' JPEG or PNG up to 8 MB, or MP4 up to 24 MB. Transparent PNG areas use a white background.';
 }
 
+function updateScreenCaptureRequirement() {
+  const required = creation?.type === 'video' && !creationPrompt.elements.animationLook.value &&
+    requiresVideoScreenCapture(creationPrompt.elements.brief.value);
+  el('creation-screen-capture-confirmation').hidden = !required;
+  el('creation-screen-capture-help').hidden = !required;
+}
+
+creationPrompt.elements.brief.addEventListener('input', updateScreenCaptureRequirement);
 creationPrompt.elements.animationLook.addEventListener('change', updateAnimationMode);
 
 async function loadVideoReferences(session) {
@@ -3927,14 +3936,17 @@ function updateAnimationReferenceClear() {
   clearAnimationReference.hidden = !animationReferenceId.value && !animationReferenceFile.files.length;
 }
 animationReferenceId.addEventListener('change', () => {
+  creationPrompt.elements.screenCapture.checked = false;
   if (animationReferenceId.value) animationReferenceFile.value = '';
   updateAnimationReferenceClear();
 });
 animationReferenceFile.addEventListener('change', () => {
+  creationPrompt.elements.screenCapture.checked = false;
   if (animationReferenceFile.files.length) animationReferenceId.value = '';
   updateAnimationReferenceClear();
 });
 clearAnimationReference.addEventListener('click', () => {
+  creationPrompt.elements.screenCapture.checked = false;
   animationReferenceId.value = '';
   animationReferenceFile.value = '';
   updateAnimationReferenceClear();
@@ -4145,6 +4157,12 @@ creationPrompt.addEventListener('submit', async event => {
   const direction = session.type === 'image' ? el('creation-direction').textContent : '';
   const customBrief = String(values.get('brief')).trim();
   const brief = customBrief || (session.type === 'image' ? imageBriefIdeas()[0][1] : '');
+  const screenCapture = values.get('screenCapture') === 'on';
+  if (session.type === 'video' && requiresVideoScreenCapture(brief) && (!screenCapture ||
+      !(values.get('animationReferenceId') || animationReferenceFile.files.length))) {
+    creationStatus.textContent = 'Attach the requested screenshot or recording and confirm that it shows the app screen.';
+    return;
+  }
   const title = customBrief.split(/[\n.!?]/)[0].trim().slice(0, 100) || creationStyles[session.type][Number(values.get('style'))][0] + ' for ' + business();
   setCreationWorking(true);
   el('creation-progress').hidden = false;
@@ -4158,7 +4176,7 @@ creationPrompt.addEventListener('submit', async event => {
       });
     } else {
       const [, , , videoStyle] = creationStyles.video[Number(values.get('style'))];
-      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, model: values.get('scriptModel'), aspectRatio: values.get('aspectRatio'), screens: await narratedVideoSource(session) };
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, screenCapture, model: values.get('scriptModel'), aspectRatio: values.get('aspectRatio'), screens: await narratedVideoSource(session) };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       const latestBrief = creationPrompt.elements.brief.value.trim();

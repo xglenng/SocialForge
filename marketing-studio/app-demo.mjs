@@ -1,3 +1,4 @@
+import { requiresVideoScreenCapture } from './web/campaign-refresh.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -332,7 +333,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   if (!store || !apiKey || !ffmpeg) return respond(response, 503, { error: 'App demo generation is unavailable.' });
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
-  const { brief, direction = '', screens = [], script, model = 'gpt-5-mini', videoStyle = 'auto', aspectRatio = '9:16' } = input ?? {};
+  const { brief, direction = '', screens = [], script, screenCapture, model = 'gpt-5-mini', videoStyle = 'auto', aspectRatio = '9:16' } = input ?? {};
   const scriptOnly = url.pathname === '/api/app-demo/script';
   if (!validText(brief, 600) || !Array.isArray(screens) || screens.length > 3 || (!screens.length && (scriptOnly || script !== undefined)) ||
       (direction !== '' && !validText(direction, 300)) ||
@@ -341,6 +342,9 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
         validText(screen.description, 140)) ||
       new Set(screens.map(screen => screen.id)).size !== screens.length) {
     return respond(response, 400, { error: 'Add a brief and describe each of your 1 to 3 distinct screens.' });
+  }
+  if (!scriptOnly && script === undefined && requiresVideoScreenCapture(brief) && (!screens.length || screenCapture !== true)) {
+    return respond(response, 400, { error: 'Attach the requested screenshot or recording and confirm that it shows the app screen before rendering.' });
   }
   if (typeof videoStyle !== 'string' || !Object.hasOwn(videoStyles, videoStyle)) {
     return respond(response, 400, { error: 'Choose a supported video style.' });

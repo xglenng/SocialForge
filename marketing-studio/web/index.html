@@ -141,6 +141,11 @@
     <section id="creation-standard-output" class="creation-output" aria-label="Generation settings">
       <p id="creation-brand" class="date"></p>
       <div id="creation-video-output" hidden>
+        <label id="creation-screen-capture-confirmation" hidden>
+          <input type="checkbox" name="screenCapture">
+          My attachment shows the requested app screen.
+        </label>
+        <p class="date" id="creation-screen-capture-help" hidden>Attach the requested screenshot or recording. A logo alone can’t show the workflow.</p>
         <label>Script model
           <select name="scriptModel" aria-describedby="creation-script-help">
             <option value="gpt-5-mini">OpenAI · GPT-5 mini</option>
