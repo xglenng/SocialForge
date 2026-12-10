@@ -571,6 +571,56 @@ const conceptsStatus = el('ad-concepts-status');
 const conceptsResults = el('ad-concepts-results');
 let conceptReference;
 let conceptsRunning = false;
+const briefButton = el('ad-brief-write');
+const briefEditor = el('ad-brief-editor');
+const briefScript = el('ad-brief-script');
+const briefShots = el('ad-brief-shots');
+const briefFootage = el('ad-brief-footage');
+
+function useConceptInVideo(brief) {
+  sessionStorage.setItem('socialforge-competitor-brief',brief);
+  location.assign('/?create=ad-concept');
+}
+
+briefButton.addEventListener('click', async () => {
+  if (conceptsRunning || !conceptReference) return;
+  const concept = conceptsForm.elements.concept.value.trim();
+  if (!concept) {
+    conceptsStatus.textContent = 'Paste a concept or select one below.';
+    conceptsForm.elements.concept.focus();
+    return;
+  }
+  conceptsRunning = conceptsButton.disabled = briefButton.disabled = true;
+  briefEditor.hidden = true;
+  conceptsStatus.textContent = 'Writing the brief with OpenAI…';
+  try {
+    const brief = await request('POST',{...conceptReference, output:'brief', concept});
+    briefScript.value = brief.script;
+    briefShots.value = brief.shotList;
+    briefFootage.value = brief.requiredFootage;
+    el('ad-brief-status').textContent = '';
+    briefEditor.hidden = false;
+    conceptsStatus.textContent = 'Brief ready to edit.';
+    if (conceptsDialog.open) briefScript.focus();
+  } catch (error) {
+    conceptsStatus.textContent = error.message;
+  } finally {
+    conceptsRunning = conceptsButton.disabled = briefButton.disabled = false;
+  }
+});
+
+el('ad-brief-use').addEventListener('click', () => {
+  const script = briefScript.value.trim();
+  const shots = briefShots.value.trim();
+  const footage = briefFootage.value.trim();
+  const brief = [shots, script && 'Narration: ' + script,
+    footage && (/\b(?:screen|screenshot|calendar|app interface)\b/i.test(footage) ? 'Screen capture required: ' : 'Required footage: ') + footage].filter(Boolean).join('\n');
+  if (!script || !shots || brief.length > 600) {
+    el('ad-brief-status').textContent = 'Include a script and shot list and keep the combined prompt within 600 characters.';
+    return;
+  }
+  useConceptInVideo(brief);
+});
 
 function adReferenceRequest(item,saved,source) {
   return saved && isSavedMetaAdImage(item) ? {action:'adapt-saved-meta-image',url:item.url}
@@ -585,6 +635,8 @@ function openAdConcepts(item,saved) {
   }
   conceptReference = adReferenceRequest(item,saved);
   conceptsForm.reset();
+  briefEditor.hidden = true;
+  briefButton.textContent = 'Write brief · ' + state.cost + ' credits';
   conceptsButton.textContent = 'Find 3 concepts · ' + state.cost + ' credits';
   el('ad-concepts-source').textContent = item.title;
   conceptsStatus.textContent = '';
@@ -623,10 +675,15 @@ conceptsForm.addEventListener('submit',async event => {
       use.addEventListener('click',()=>{
         const brief = prompt.value.trim();
         if (!brief) { prompt.focus(); return; }
-        sessionStorage.setItem('socialforge-competitor-brief',brief);
-        location.assign('/?create=ad-concept');
+        useConceptInVideo(brief);
       });
-      card.append(element('h3',idea.title),element('strong',idea.hook),element('h4','Shot list'),shots,label,use);
+      const writeBrief = element('button','Use concept for brief','secondary');
+      writeBrief.type = 'button';
+      writeBrief.addEventListener('click',()=>{
+        conceptsForm.elements.concept.value = prompt.value.trim();
+        briefButton.focus();
+      });
+      card.append(element('h3',idea.title),element('strong',idea.hook),element('h4','Shot list'),shots,label,writeBrief,use);
       conceptsResults.append(card);
     }
   } catch (error) {

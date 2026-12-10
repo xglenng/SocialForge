@@ -104,8 +104,20 @@
           <textarea name="goal" rows="2" maxlength="350" placeholder="Example: Show how our product solves a common problem"></textarea>
         </label>
         <button id="ad-concepts-generate" class="primary" type="submit">Find ad concepts</button>
+        <label>Existing concept <span class="date">(optional)</span>
+          <textarea name="concept" rows="3" maxlength="600" placeholder="Paste a concept or choose one below"></textarea>
+        </label>
+        <button id="ad-brief-write" class="secondary" type="button">Write brief</button>
       </form>
       <p id="ad-concepts-status" class="account-status" role="status"></p>
+      <section id="ad-brief-editor" class="form-stack" hidden aria-label="Ad brief">
+        <h3>Ad brief</h3>
+        <label>Script <textarea id="ad-brief-script" rows="3"></textarea></label>
+        <label>Shot list <textarea id="ad-brief-shots" rows="4"></textarea></label>
+        <label>Required footage <textarea id="ad-brief-footage" rows="2"></textarea></label>
+        <p id="ad-brief-status" role="status" class="date"></p>
+        <button id="ad-brief-use" class="secondary" type="button">Use brief in Create video</button>
+      </section>
       <div id="ad-concepts-results" class="form-stack"></div>
     </div>
   </dialog>
