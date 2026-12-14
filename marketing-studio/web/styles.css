@@ -1358,3 +1358,5 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 }
 
 .industry-video-example{display:block;width:100%;aspect-ratio:16/10;object-fit:contain;background:#15181d}
+
+#creation-post-preview-continue { width: 100%; min-height: 48px; font-size: 1rem; }
