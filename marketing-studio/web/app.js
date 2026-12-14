@@ -3703,13 +3703,11 @@ creationSocials.addEventListener('submit', async event => {
   el('creation-animation-progress').hidden = true;
   creationPrompt.elements.animationReferenceId.replaceChildren(new Option('No library reference', ''));
   el('creation-animation-reference-clear').hidden = true;
-  updateAnimationMode();
   const mediaPanel = el('creation-media');
   creationPrompt.classList.toggle('is-video', isVideo);
   mediaPanel.hidden = isVideo;
   mediaPanel.open = false;
   el('creation-direction-preview').hidden = isVideo;
-  el('creation-video-output').hidden = !isVideo;
   el('creation-brief-count').hidden = !isVideo;
   el('creation-style-legend').textContent = isVideo ? 'Start with a style' : 'Creative style';
   el('creation-tuning-label').textContent = isVideo ? 'Fine-tune structure, text, tone, and hook' : 'Fine-tune the prompt';
@@ -3730,6 +3728,7 @@ creationSocials.addEventListener('submit', async event => {
   el('creation-cost-help').textContent = isVideo
     ? videoCost + ' credits when the finished video is saved to your Media Library.'
     : '5 credits per image saved. Four finished images use 20 credits.';
+  updateAnimationMode();
   el('creation-tuning-options').innerHTML = creationTuning.filter(group => !group.type || group.type === session.type)
     .map(group => '<fieldset class="creation-fieldset"><legend>' + safe(group.label) + '</legend><div class="creation-styles">' +
       group.options.map(option => '<label><input type="checkbox" data-tuning-group="' + safe(group.label) + '" value="' +
@@ -3877,28 +3876,56 @@ async function generateCreationImages(session, input) {
   return result.outputIds.map(id => items.find(item => item.id === id)).filter(Boolean);
 }
 
+const animatedVideoDirections = {
+  creator: 'Open with a fictional creator speaking directly to the camera. Use a natural handheld vertical shot, a relatable hook, and show the benefit in action. Avoid invented testimonials and readable interfaces.',
+  product: 'Use original live-action-style motion. Open on the product or service in use, show one concrete step, and finish on the result. Avoid invented brand marks or interfaces.',
+  realism: 'Use lifelike movement and intentionally composed live-action-style shots.',
+  cartoon: 'Use expressive animated characters and clear motion.'
+};
+
 function updateAnimationMode() {
-  const animated = creation?.type === 'video' && Boolean(creationPrompt.elements.animationLook.value);
+  const isVideo = creation?.type === 'video';
+  const picker = creationPrompt.elements.animationLook;
+  picker.required = isVideo;
+  picker.disabled = !isVideo;
+  const mode = isVideo ? picker.value : '';
+  const animated = Object.hasOwn(animatedVideoDirections, mode);
+  const existing = mode === 'existing';
+  const cards = mode === 'cards';
   const { opening, full } = animatedReelOptions;
-  for (const option of creationPrompt.elements.animationLook.options) {
-    if (!option.value) continue;
-    const label = option.value === 'cartoon' ? 'Animated cartoon' : 'Animated realism';
-    option.textContent = 'Runway · ' + label + ' · ' + opening.cost + ' opening / ' + full.cost + ' full reel credits';
+  for (const option of picker.options) {
+    if (!Object.hasOwn(animatedVideoDirections, option.value)) continue;
+    if (!option.dataset.label) option.dataset.label = option.textContent;
+    option.textContent = option.dataset.label + ' · ' + opening.cost + ' opening / ' + full.cost + ' full reel credits';
   }
-  animationReferenceFile.multiple = !animated;
+  animationReferenceFile.multiple = mode === 'walkthrough';
   updateAnimationReferenceClear();
+  el('creation-animation').hidden = !isVideo || !mode || cards;
   el('creation-animation-controls').hidden = !animated;
-  el('creation-standard-output').hidden = animated;
+  el('creation-standard-output').hidden = isVideo && (!mode || animated);
+  el('creation-video-output').hidden = !isVideo || existing;
   el('creation-storyboard').hidden = true;
   updateScreenCaptureRequirement();
-  el('creation-animation-reference-help').textContent = (animated
-    ? 'A photo sets the opening frame. For an MP4, the reel uses its first frame.'
-    : 'Choose one image or up to two MP4 clips. Clips play in order with narration replacing their original audio.') +
-    ' JPEG or PNG up to 8 MB, or MP4 up to 24 MB. Transparent PNG areas use a white background.';
+  if (isVideo) {
+    const guidance = {
+      walkthrough: 'Show your real app or service footage. Narration plays over your full recordings.',
+      existing: 'Use a ready-to-post MP4 with its original sound. No generation credits.',
+      cards: 'Create motion graphics with narration and illustrated cards.'
+    };
+    el('creation-video-look-help').textContent = guidance[mode] || animatedVideoDirections[mode] || 'Pick how your video should be made.';
+    el('creation-generate-label').textContent = existing ? 'Review video' : 'Generate video';
+    el('creation-credit-count').textContent = existing ? '0' : String(generationUsage?.costs?.appDemo ?? 30);
+    el('creation-cost-help').textContent = existing ? 'Uses your uploaded video. No generation credits.'
+      : (generationUsage?.costs?.appDemo ?? 30) + ' credits when the finished video is saved to your Media Library.';
+  }
+  el('creation-animation-reference-help').textContent = animated
+    ? 'A JPEG or PNG up to 8 MB, or the first frame of an MP4 up to 24 MB, guides the opening.'
+    : existing ? 'Choose one MP4 up to 24 MB.'
+      : 'Choose one or two MP4 recordings, up to 24 MB each. Narration replaces their original audio.';
 }
 
 function updateScreenCaptureRequirement() {
-  const required = creation?.type === 'video' && !creationPrompt.elements.animationLook.value &&
+  const required = creation?.type === 'video' && creationPrompt.elements.animationLook.value === 'walkthrough' &&
     requiresVideoScreenCapture(creationPrompt.elements.brief.value);
   el('creation-screen-capture-confirmation').hidden = !required;
   el('creation-screen-capture-help').hidden = !required;
@@ -3919,7 +3946,11 @@ async function loadVideoReferences(session) {
     const selected = select.value;
     select.replaceChildren(new Option('No library reference', ''), ...items
       .filter(item => ['image/jpeg','video/mp4'].includes(item.type))
-      .map(item => new Option(item.name,item.id)));
+      .map(item => {
+        const option = new Option(item.name,item.id);
+        option.dataset.type = item.type;
+        return option;
+      }));
     if ([...select.options].some(option => option.value === selected)) select.value = selected;
   } catch {
     if (creation === session) {
@@ -3980,7 +4011,10 @@ el('creation-storyboard-button').addEventListener('click', () => {
   const previous = creation.videoDirection;
   const custom = previous && brief.endsWith(previous)
     ? brief.slice(0, -previous.length).trim() : brief.trim();
-  const shots = animatedReelStoryboard(custom || brief, business(), profile);
+  const mode = creationPrompt.elements.animationLook.value;
+  if (!Object.hasOwn(animatedVideoDirections, mode)) return;
+  const shots = animatedReelStoryboard(custom || brief, business(), profile)
+    .map(shot => (animatedVideoDirections[mode] + ' ' + shot).slice(0, 320));
   panel.replaceChildren();
   for (const [index, shot] of shots.entries()) {
     const label = document.createElement('label');
@@ -4010,7 +4044,7 @@ el('creation-storyboard-button').addEventListener('click', () => {
 });
 
 function animationJobKey(option) {
-  return 'socialforge:animated-reel:' + workspace + ':' + option.id;
+  return 'socialforge:animated-reel:' + workspace + ':' + creationPrompt.elements.animationLook.value + ':' + option.id;
 }
 
 async function generateAnimatedReel(option) {
@@ -4030,7 +4064,9 @@ async function generateAnimatedReel(option) {
     status.textContent = 'You need ' + option.cost + ' credits for this render.';
     return;
   }
-  const look = creationPrompt.elements.animationLook.value;
+  const mode = creationPrompt.elements.animationLook.value;
+  if (!Object.hasOwn(animatedVideoDirections, mode)) return;
+  const look = mode === 'cartoon' ? 'cartoon' : 'realism';
   const requestId = previous || crypto.randomUUID();
   const path = recipePath({recipe:option, requestId});
   if (animationReferenceFile.files.length > 1) {
@@ -4154,11 +4190,15 @@ function showImageBriefIdeas() {
   }
 }
 
-async function narratedVideoSource(session) {
+async function narratedVideoSource(session, requireVideo = false) {
   const files = orderedReferenceFiles();
   const describe = name => ('User-provided reel media: ' + name.replace(/\.[a-z0-9]+$/i, '')).slice(0, 140);
+  if (requireVideo && files.some(file => file.type !== 'video/mp4')) throw new Error('Choose an MP4 recording.');
   if (!files.length) {
     const id = animationReferenceId.value;
+    if (requireVideo && animationReferenceId.selectedOptions[0]?.dataset.type !== 'video/mp4') {
+      throw new Error('Choose an MP4 from your Media Library or upload one.');
+    }
     return id ? [{ id, description: describe(animationReferenceId.selectedOptions[0]?.textContent ?? '') }] : [];
   }
   if (files.length > 2 || (files.length === 2 && files.some(file => file.type !== 'video/mp4'))) {
@@ -4187,7 +4227,8 @@ async function narratedVideoSource(session) {
 
 creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
-  if (creation?.type === 'video' && creationPrompt.elements.animationLook.value) return;
+  const mode = creationPrompt.elements.animationLook.value;
+  if (creation?.type === 'video' && (!mode || Object.hasOwn(animatedVideoDirections, mode))) return;
   if (creation.working) return;
   const session = creation;
   const values = new FormData(creationPrompt);
@@ -4195,15 +4236,15 @@ creationPrompt.addEventListener('submit', async event => {
   const customBrief = String(values.get('brief')).trim();
   const brief = customBrief || (session.type === 'image' ? imageBriefIdeas()[0][1] : '');
   const screenCapture = values.get('screenCapture') === 'on';
-  if (session.type === 'video' && requiresVideoScreenCapture(brief) && (!screenCapture ||
-      !(values.get('animationReferenceId') || animationReferenceFile.files.length))) {
+  if (session.type === 'video' && mode === 'walkthrough' && requiresVideoScreenCapture(brief) && !screenCapture) {
     creationStatus.textContent = 'Attach the requested screenshot or recording and confirm that it shows the app screen.';
     return;
   }
   const title = customBrief.split(/[\n.!?]/)[0].trim().slice(0, 100) || creationStyles[session.type][Number(values.get('style'))][0] + ' for ' + business();
   setCreationWorking(true);
   el('creation-progress').hidden = false;
-  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…' : 'Rendering your video… You can edit the prompt for the next version.';
+  creationStatus.textContent = session.type === 'image' ? 'Creating four concepts…'
+    : mode === 'existing' ? 'Preparing your video for review…' : 'Rendering your video… You can edit the prompt for the next version.';
   try {
     if (session.type === 'image') {
       const referenceId = values.get('source0') || undefined;
@@ -4211,9 +4252,16 @@ creationPrompt.addEventListener('submit', async event => {
         title, copy: '', brief: [brief, direction].filter(Boolean).join('\n'),
         channel: session.destinations[0], referenceId
       });
+    } else if (mode === 'existing') {
+      const [screen] = await narratedVideoSource(session, true);
+      const { items } = await mediaRequest('/api/media');
+      const item = items.find(item => item.id === screen?.id && item.type === 'video/mp4');
+      if (!item) throw new Error('Choose an MP4 from your Media Library or upload one.');
+      session.videoInput = null;
+      session.assets = [item];
     } else {
       const [, , , videoStyle] = creationStyles.video[Number(values.get('style'))];
-      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, screenCapture, model: values.get('scriptModel'), aspectRatio: values.get('aspectRatio'), screens: await narratedVideoSource(session) };
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, screenCapture, model: values.get('scriptModel'), aspectRatio: values.get('aspectRatio'), screens: mode === 'walkthrough' ? await narratedVideoSource(session, true) : [] };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       const latestBrief = creationPrompt.elements.brief.value.trim();

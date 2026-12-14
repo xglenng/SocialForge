@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=video-dropdowns">
-<script type="module" src="/app.js?v=two-walkthrough-clips"></script>
+<script type="module" src="/app.js?v=choose-video-mode"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -98,11 +98,17 @@
     </fieldset>
     <fieldset class="creation-fieldset"><legend id="creation-style-legend">Creative style</legend><div id="creation-styles" class="creation-styles"></div>
         <label id="creation-video-look" hidden>Video look
-          <select name="animationLook">
-            <option value="">Narration and illustrated cards</option>
+          <select name="animationLook" aria-describedby="creation-video-look-help">
+            <option value="" selected disabled>Choose a video type</option>
+            <option value="walkthrough">Narrated screen recording</option>
+            <option value="existing">Use an existing video</option>
+            <option value="creator">Creator-led Reel</option>
+            <option value="product">Product or service demo</option>
+            <option value="realism">Cinematic live-action style</option>
             <option value="cartoon">Animated cartoon</option>
-            <option value="realism">Animated realism</option>
+            <option value="cards">Narration and illustrated cards</option>
           </select>
+          <small id="creation-video-look-help" class="date">Pick how your video should be made.</small>
         </label>
       </fieldset>
       <details class="creation-tuning">
