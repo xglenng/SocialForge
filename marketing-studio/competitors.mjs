@@ -89,18 +89,22 @@ async function write(apiKey, instructions, context, research, thumbnail, frames 
     })}
   }) : outputKind === 'brief' ? object({script:string, shotList:string, requiredFootage:string}) :
     outputKind === 'video' ? object({ brief: string, hook: string, dashboardTitle: string, dashboardRows: string, cta: string, layout: { type: 'string', enum: ['full_frame', 'upper_dashboard', 'presenter_demo', 'interview'] } }) : object({ brief: string });
-  const response = await fetch('https://api.openai.com/v1/responses', {
+  const payload = {
+    store: false, max_output_tokens: 3200, instructions,
+    text: { format: { type: 'json_schema', name: 'competitor_research', strict: true, schema } },
+    input: images.length ? [{ role: 'user', content: [
+      { type: 'input_text', text: JSON.stringify(context) },
+      ...images.map(image_url => ({ type: 'input_image', image_url, detail: 'high' }))
+    ] }] : JSON.stringify(context),
+    ...(research ? { tools: [{ type: 'web_search' }], tool_choice: 'required' } : {})
+  };
+  const request = (model, reasoning) => fetch('https://api.openai.com/v1/responses', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'gpt-5-mini', store: false, max_output_tokens: 3200, instructions,
-      text: { format: { type: 'json_schema', name: 'competitor_research', strict: true, schema } },
-      input: images.length ? [{ role: 'user', content: [
-        { type: 'input_text', text: JSON.stringify(context) },
-        ...images.map(image_url => ({ type: 'input_image', image_url, detail: 'high' }))
-      ] }] : JSON.stringify(context), ...(research ? { reasoning: { effort: 'low' }, tools: [{ type: 'web_search' }], tool_choice: 'required' } : {})
-    })
+    body: JSON.stringify({ ...payload, model, ...(reasoning ? { reasoning } : {}) })
   });
+  let response = await request('gpt-5-mini', { effort: 'low' });
+  if (response.status === 404) response = await request('gpt-4.1-mini');
   if (!response.ok) throw new Error('Competitor research API HTTP ' + response.status);
   const result = await response.json();
   const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
@@ -315,7 +319,12 @@ export async function handleCompetitors(request, response, url, workspace, profi
     return respond(response, 200, { brief, brandName: brand.name, savedAdUrl, overlay });
   } catch (error) {
     await store.settleGeneration(workspace, reservation, 0);
-    console.warn('Competitor research failed:', error.name);
-    return respond(response, 502, { error: 'Could not complete AI research. No credits were charged.' });
+    const upstream = /^Competitor research API HTTP (\d+)$/.exec(error.message)?.[1];
+    console.warn('Competitor research failed:', input.action, input.output ?? 'default', upstream ? 'HTTP ' + upstream : error.name);
+    const message = upstream === '403' || upstream === '404'
+      ? 'The AI research model is currently unavailable. Try again later.'
+      : upstream === '429' ? 'AI research is temporarily limited. Try again later.'
+        : 'Could not complete AI research. Try again.';
+    return respond(response, 502, { error: message + ' No credits were charged.' });
   }
 }
