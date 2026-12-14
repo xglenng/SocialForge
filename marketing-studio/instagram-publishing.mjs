@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
-import { sendMedia } from './media.mjs';
+import { sendMedia, storyPhoto } from './media.mjs';
 import { instagramCaption } from './web/caption-hashtags.js';
 import { creatorScheduleKey, destinationsFor } from './web/campaign-refresh.js';
 
@@ -13,8 +13,8 @@ const keyFor = (draft, date) => createHash('sha256').update(draft[8] ?? JSON.str
 
 export function createInstagramPublishing(store, { callback, mediaKey, accountToken, graphFor }) {
   const sign = payload => createHmac('sha256', mediaKey).update('instagram-publish-media:' + payload).digest();
-  function mediaUrl(workspace, id, video) {
-    const payload = Buffer.from(JSON.stringify([workspace, id, Date.now() + 3_600_000])).toString('base64url');
+  function mediaUrl(workspace, id, video, story = false) {
+    const payload = Buffer.from(JSON.stringify([workspace, id, Date.now() + 3_600_000, story && !video])).toString('base64url');
     return callback.origin + instagramMediaPath + payload + '.' + sign(payload).toString('base64url') +
       (video ? '/video.mp4' : '/photo.jpg');
   }
@@ -23,10 +23,14 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
     const match = /^([A-Za-z0-9_-]{1,220})\.([A-Za-z0-9_-]{43})\/(photo\.jpg|video\.mp4)$/.exec(url.pathname.slice(instagramMediaPath.length));
     if (mediaKey && match && ['GET','HEAD'].includes(request.method) && url.origin === callback.origin &&
         timingSafeEqual(sign(match[1]), Buffer.from(match[2], 'base64url'))) {
-      const [workspace, id, expires] = JSON.parse(Buffer.from(match[1], 'base64url').toString('utf8'));
+      const [workspace, id, expires, fitStoryPhoto] = JSON.parse(Buffer.from(match[1], 'base64url').toString('utf8'));
       if (Date.now() < expires) {
         const file = await store.readMedia(workspace, id);
         if (file?.type === (match[3] === 'photo.jpg' ? 'image/jpeg' : 'video/mp4')) {
+          if (fitStoryPhoto === true && file.type === 'image/jpeg') {
+            try { return sendMedia(request,response,await storyPhoto(workspace,id,file)); }
+            catch { return respond(response,422,{error:'Could not prepare this Story photo.'}); }
+          }
           return sendMedia(request, response, file);
         }
       }
@@ -70,7 +74,7 @@ export function createInstagramPublishing(store, { callback, mediaKey, accountTo
           const children = await Promise.all(part.ids.map(id => create({ image_url:mediaUrl(workspace,id,false), is_carousel_item:'true' })));
           job.container_id = await create({ media_type:'CAROUSEL', children:children.join(','), caption:part.caption });
         } else {
-          const params = { [part.video ? 'video_url' : 'image_url']:mediaUrl(workspace,part.ids[0],part.video) };
+          const params = { [part.video ? 'video_url' : 'image_url']:mediaUrl(workspace,part.ids[0],part.video,part.story) };
           if (part.story) params.media_type = 'STORIES';
           else {
             params.caption = part.caption;

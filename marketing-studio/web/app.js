@@ -819,7 +819,7 @@ function openInstagramStoryHandoff(id) {
   link.value = profile?.name === 'Maia Front Desk'
     ? 'https://app.maia.gavakatasoftware.com/signup?plan=starter'
     : (profile?.ctaUrl || profile?.website || '');
-  download.href = '/api/media/' + encodeURIComponent(id);
+  download.href = '/api/media/' + encodeURIComponent(id) + '?story';
   status.textContent = '';
 
   const copyLink = () => {

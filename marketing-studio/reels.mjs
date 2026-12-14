@@ -157,6 +157,25 @@ function dashboardOverlay(title, rows) {
   </svg>`).render().asPng();
 }
 
+export async function renderStoryPhoto(bytes) {
+  const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-photo-'));
+  try {
+    const source = join(directory, 'source.jpg');
+    const output = join(directory, 'story.jpg');
+    await writeFile(source, bytes);
+    // Reserve space for Story controls and leave room around artwork with edge-to-edge text.
+    await run(ffmpeg, [
+      '-hide_banner','-loglevel','error','-nostdin','-max_alloc','67108864','-filter_threads','1',
+      '-threads','1','-protocol_whitelist','file','-f','image2','-i',source,
+      '-vf','scale=960:1440:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x151515,setsar=1',
+      '-frames:v','1','-c:v','mjpeg','-threads','1','-q:v','2','-update','1',output
+    ], { timeout:12000,maxBuffer:128*1024 });
+    return await readFile(output);
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+}
+
 export async function renderProductReferenceReel(media, overlay, seconds) {
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-product-reference-'));
   try {

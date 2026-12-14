@@ -1,10 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
-import { referenceFrame } from './reels.mjs';
+import { referenceFrame, renderStoryPhoto } from './reels.mjs';
 
 const limits = { 'image/jpeg': 8 * 1024 * 1024, 'video/mp4': 24 * 1024 * 1024 };
 const idPattern = /^[a-f0-9-]{36}$/;
 const videoPosters = new Map();
+const storyPhotos = new Map();
+
+export function storyPhoto(workspace, id, file) {
+  const key = workspace + ':' + id;
+  let prepared = storyPhotos.get(key);
+  if (!prepared) {
+    if (storyPhotos.size >= 12) storyPhotos.delete(storyPhotos.keys().next().value);
+    prepared = renderStoryPhoto(file.bytes).then(bytes => ({ bytes, type:'image/jpeg' })).catch(error => {
+      if (storyPhotos.get(key) === prepared) storyPhotos.delete(key);
+      throw error;
+    });
+    storyPhotos.set(key, prepared);
+  }
+  return prepared;
+}
+
 function matchesMedia(bytes, type) {
   return type === 'image/jpeg'
     ? bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
@@ -46,6 +62,11 @@ export async function handleMedia(request, response, url, workspace, store) {
   if (['GET', 'HEAD'].includes(request.method) && id) {
     const item = await store.readMedia(workspace, id);
     if (!item) return respond(response, 404, { error: 'Media not found.' });
+    if (url.searchParams.has('story')) {
+      if (item.type !== 'image/jpeg') return respond(response, 415, { error: 'Choose a JPEG for a Story photo.' });
+      try { return sendMedia(request,response,await storyPhoto(workspace,id,item)); }
+      catch { return respond(response,422,{error:'Could not prepare this Story photo.'}); }
+    }
     if (url.searchParams.has('poster')) {
       if (item.type !== 'video/mp4') return respond(response, 404, { error: 'Video not found.' });
       const key = workspace + ':' + id;
