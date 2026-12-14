@@ -84,7 +84,8 @@ function validCampaign(campaign, workspace, profile) {
             const line = overlay.lines[key];
             return line && Number.isInteger(line.x) && line.x >= 10 && line.x <= 90 &&
               Number.isInteger(line.y) && line.y >= 5 && line.y <= 95 &&
-              Number.isInteger(line.size * 2) && line.size >= 2 && line.size <= 10;
+              Number.isInteger(line.size * 2) && line.size >= 2 && line.size <= 10 &&
+              (line.angle === undefined || (Number.isInteger(line.angle) && line.angle >= -180 && line.angle <= 180));
           }))) ||
         (overlay.position != null && ![overlay.position.x,overlay.position.y].every(value =>
           Number.isInteger(value) && value >= 0 && value <= 100)))) return false;

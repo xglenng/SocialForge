@@ -4753,6 +4753,7 @@ function drawAdTextLine(context, canvas, text, line, fields) {
   const size = Math.min(canvas.width,canvas.height) * line.size / 100;
   const x = canvas.width * line.x / 100;
   const y = canvas.height * line.y / 100;
+  context.save();
   context.font = 'bold ' + size + 'px ' + font;
   context.textBaseline = 'middle';
   context.textAlign = 'center';
@@ -4768,6 +4769,13 @@ function drawAdTextLine(context, canvas, text, line, fields) {
   const leading = size * 1.15;
   const top = Math.max(padding,Math.min(y-leading*rows.length/2,canvas.height-leading*rows.length-padding));
   const width = Math.min(maxWidth,Math.max(...rows.map(row => context.measureText(row).width)));
+  const angle = (line.angle ?? 0) * Math.PI / 180;
+  if (angle) {
+    const center = top + leading * rows.length / 2;
+    context.translate(x,center);
+    context.rotate(angle);
+    context.translate(-x,-center);
+  }
   if (style === 'panel' || style === 'light') {
     context.fillStyle = style === 'light' ? '#fffdf7' : '#151c19';
     context.beginPath();
@@ -4776,6 +4784,7 @@ function drawAdTextLine(context, canvas, text, line, fields) {
   }
   context.fillStyle = color || (style === 'light' || style === 'sign' ? '#163d2f' : '#fff');
   rows.forEach((row,index) => context.fillText(row,x,top+leading*(index+.5),maxWidth));
+  context.restore();
   return {x,top:top-padding,width:width+2*padding,height:leading*rows.length+2*padding};
 }
 
@@ -4796,7 +4805,7 @@ el('creation-edit-lines').addEventListener('click', async () => {
     const surface = el('creation-line-targets');
     const picker = el('creation-line-select');
     const text = el('creation-line-text');
-    const ranges = ['x','y','size'].map(key => [key,el('creation-line-'+key)]);
+    const ranges = ['x','y','size','angle'].map(key => [key,el('creation-line-'+key)]);
     const active = () => session.lineLayout[picker.value];
     const field = () => fields[adTextLayers.find(([key]) => key === picker.value)[1]];
     const targets = [];
@@ -4810,13 +4819,18 @@ el('creation-edit-lines').addEventListener('click', async () => {
         button.style.top = 100 * box.top / canvas.height + '%';
         button.style.width = 100 * box.width / canvas.width + '%';
         button.style.height = 100 * box.height / canvas.height + '%';
+        button.style.setProperty('--ad-line-angle',(line.angle ?? 0) + 'deg');
         button.setAttribute('aria-pressed',String(key === picker.value));
       }
     }
     function select() {
       text.value = field().value;
       text.maxLength = field().maxLength;
-      for (const [key,range] of ranges) range.value = active()[key];
+      for (const [key,range] of ranges) range.value = active()[key] ?? 0;
+      repaint();
+    }
+    function repaint() {
+      el('creation-line-angle-value').value = (active().angle ?? 0) + '°';
       paint();
     }
     surface.replaceChildren();
@@ -4845,7 +4859,7 @@ el('creation-edit-lines').addEventListener('click', async () => {
     }
     picker.onchange = select;
     text.oninput = () => { field().value = text.value; paint(); };
-    for (const [key,range] of ranges) range.oninput = () => { active()[key] = Number(range.value); paint(); };
+    for (const [key,range] of ranges) range.oninput = () => { active()[key] = Number(range.value); repaint(); };
     lineEditor.hidden = false;
     select();
     if (!refresh) lineEditor.scrollIntoView({block:'nearest'});

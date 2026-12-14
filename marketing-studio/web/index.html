@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=photo-text-layers">
-<script type="module" src="/app.js?v=photo-text-layers"></script>
+<link rel="stylesheet" href="/styles.css?v=photo-text-rotation">
+<script type="module" src="/app.js?v=photo-text-rotation"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -199,9 +199,17 @@
             </select>
           </label>
           <label>Line text <input id="creation-line-text" type="text"></label>
-          <label>Line size <input id="creation-line-size" type="range" min="2" max="10" step=".5"></label>
-          <label>Line horizontal position <input id="creation-line-x" type="range" min="10" max="90"></label>
-          <label>Line vertical position <input id="creation-line-y" type="range" min="5" max="95"></label>
+          <details class="creation-fieldset">
+            <summary>Size, position, and rotation</summary>
+            <div class="form-stack">
+              <label>Line size <input id="creation-line-size" type="range" min="2" max="10" step=".5"></label>
+              <label>Line horizontal position <input id="creation-line-x" type="range" min="10" max="90"></label>
+              <label>Line vertical position <input id="creation-line-y" type="range" min="5" max="95"></label>
+              <label>Line rotation <output id="creation-line-angle-value" for="creation-line-angle">0°</output>
+                <input id="creation-line-angle" type="range" min="-180" max="180" value="0">
+              </label>
+            </div>
+          </details>
         </div>
       </section>
       <p id="creation-saved" class="date"></p>
