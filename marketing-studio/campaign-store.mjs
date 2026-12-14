@@ -1,5 +1,5 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { campaignMediaIndices, campaignPeriods, compatibleChannels, canBundle, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { campaignMediaIndices, campaignPeriods, campaignReel, compatibleChannels, canBundle, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './web/campaign-refresh.js';
 
 import { appendAutoPostingWeek, upcomingAutoWeeks } from './auto-posting.mjs';
 
@@ -495,6 +495,13 @@ export async function createCampaignStore(connectionString) {
       VALUES ($1, ${currentMonth}) ON CONFLICT DO NOTHING`, [workspace]);
   }
 
+  function signCampaignReels(workspace, token, count, images) {
+    const signature = createHmac('sha256',sessionKey)
+      .update(JSON.stringify(['campaign-reels',workspace,token,count,images]))
+      .digest('hex');
+    return {count,images,signature};
+  }
+
   async function campaignState(request, response, origin, rowKey, profile, prepareMedia) {
     if (request.method === 'GET') {
       const saved = await read(rowKey);
@@ -543,11 +550,22 @@ export async function createCampaignStore(connectionString) {
       return;
     }
 
-    const shouldPrepare = payload.prepareMedia === true && campaign.drafts?.length;
+    const prepareImages = payload.prepareMedia === true;
+    const reelRequest = payload.reelRequest;
+    const prepareReels = reelRequest != null;
+    const shouldPrepare = (prepareImages || prepareReels) && campaign.drafts?.length;
     const token = payload.generationToken;
     const generated = Boolean(token) || shouldPrepare;
     if (generated && (typeof token !== 'string' || !jobIdPattern.test(token))) {
       return respond(response, 400, { error: 'Refresh SocialForge before generating a campaign.' });
+    }
+    if (prepareReels) {
+      const {count,images,signature} = reelRequest;
+      if (!Number.isInteger(count) || count < 1 || count > campaignPeriods.month.drafts ||
+          images !== prepareImages || typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature) ||
+          !timingSafeEqual(Buffer.from(signature,'hex'),Buffer.from(signCampaignReels(rowKey,token,count,images).signature,'hex'))) {
+        return respond(response,409,{error:'The campaign media quote is invalid. Reopen the options and review the price.'});
+      }
     }
     const result = await lockedMedia(rowKey, async client => {
       const { rows: [current] } = await client.query('SELECT version, campaign FROM socialforge_campaign_state WHERE workspace = $1', [rowKey]);
@@ -571,13 +589,18 @@ export async function createCampaignStore(connectionString) {
       if (generated) {
         campaign = preserveApprovedPosts(current?.campaign, current?.campaign.drafts, campaign);
         if (!validCampaign(campaign, rowKey, profile)) return null;
+        if (prepareReels && reserved !== campaignPeriods.month.credits) return null;
         if (shouldPrepare) {
           const limit = reserved === campaignPeriods.week.credits ? campaignPeriods.week.drafts : campaignPeriods.month.drafts;
-          const indices = campaign.drafts.flatMap((draft, index) =>
-            campaign.approved?.includes(index) || campaign.media?.[index] || draft[6] === 'story' ||
-            ['testimonial', 'manual'].includes(draft[7]) ? [] : [index]).slice(0, limit);
+          let reelsLeft = reelRequest?.count ?? 0;
+          let imagesLeft = prepareImages ? limit-reelsLeft : 0;
+          const indices = campaign.drafts.flatMap((draft,index) => {
+            if (campaign.approved?.includes(index) || campaign.media?.[index] || draft[6] === 'story' ||
+                ['testimonial','manual'].includes(draft[7])) return [];
+            return (prepareReels && draft[6] === 'reel' ? reelsLeft-- : imagesLeft--) > 0 ? [index] : [];
+          });
           if (indices.length) campaign.mediaPreparation = {
-            id: randomUUID(), total: indices.length, indices, processed: 0, attached: 0, fulfilled: [], retries: 0,
+            id: randomUUID(), total: indices.length, indices, processed: 0, attached: 0, fulfilled: [], retries: 0, reels:prepareReels,
             status: prepareMedia ? 'running' : 'unavailable', updatedAt: Date.now()
           };
         }
@@ -675,9 +698,10 @@ export async function createCampaignStore(connectionString) {
         const id = randomUUID();
         if (await insertMedia(client, workspace, id, item)) {
           campaign.media ??= {};
-          campaign.media[index] = { format: 'photo', ids: [id], approved: false };
+          const video = item.type === 'video/mp4';
+          campaign.media[index] = { format:video ? 'reel' : 'photo', ids:[id], approved:false };
           progress.attached++;
-          if (reservation) await settleCredits(client, workspace, reservation, creditCosts.image);
+          if (reservation) await settleCredits(client, workspace, reservation, video ? campaignReel.credits : creditCosts.image);
           result = 'saved';
         } else {
           stop = true;
@@ -702,6 +726,7 @@ export async function createCampaignStore(connectionString) {
   }
 
   return {
+    signCampaignReels,
     setCreditPlanResolver(resolve) { resolveCreditPlan = resolve; },
     async recipeTrends() {
       const {rows} = await pool.query(`SELECT recipe,count(*)::integer AS uses FROM socialforge_recipe_jobs

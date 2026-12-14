@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import app, { generateAssetPostCopy, generateComposerDraft } from './dist/server/index.js';
-import { campaignPeriod, compatibleChannels } from './web/campaign-refresh.js';
+import { campaignPeriod, campaignReel, campaignReelCount, compatibleChannels } from './web/campaign-refresh.js';
 import { createCampaignStore, creditCosts, readJson, respond } from './campaign-store.mjs';
 import { createSignupBilling } from './signup-billing.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
@@ -333,7 +333,11 @@ createServer(async (request, response) => {
     if (url.pathname === '/api/generation-usage' && request.method === 'GET') {
       return campaignStore ? respond(response, 200, {
         ...await campaignStore.currentUsage(workspace),
-        claudeScriptAvailable: Boolean(process.env.ANTHROPIC_API_KEY)
+        claudeScriptAvailable: Boolean(process.env.ANTHROPIC_API_KEY),
+        campaignReels: OPENAI_API_KEY && process.env.RUNWAYML_API_SECRET ? {
+          ...campaignReel,
+          count:campaignReelCount(campaignPeriod('month').drafts,await campaignStore.connectedChannels(workspace))
+        } : null
       })
         : respond(response, 503, { error: 'Generation requires shared workspace storage.' });
     }
@@ -342,7 +346,7 @@ createServer(async (request, response) => {
       if (!campaignStore || !OPENAI_API_KEY) return respond(response, 503, { error: 'Image generation is unavailable.' });
       const saved = await campaignStore.retryCampaignMedia(workspace);
       if (!saved) return respond(response, 409, { error: 'This campaign has no automatic media retry available.' });
-      void prepareCampaignMedia(campaignStore, OPENAI_API_KEY, workspace, saved.campaign, profile)
+      void prepareCampaignMedia(campaignStore, OPENAI_API_KEY, workspace, saved.campaign, profile, process.env.RUNWAYML_API_SECRET)
         .catch(error => console.error('Campaign media retry interrupted:', error.code ?? error.name));
       return respond(response, 202, saved);
     }
@@ -351,6 +355,28 @@ createServer(async (request, response) => {
       if (!campaignStore || !OPENAI_API_KEY) return respond(response, 503, { error: 'Campaign generation is unavailable.' });
       const period = campaignPeriod(url.searchParams.get('period') ?? 'month');
       if (!period) return respond(response, 400, { error: 'Choose a week or a month.' });
+      const current = await campaignStore.readCampaign(workspace);
+      if (current.campaign?.mediaPreparation?.reels && current.campaign.mediaPreparation.status === 'running') {
+        return respond(response,409,{error:'Wait for the current campaign Reels to finish before starting another campaign.'});
+      }
+      const connected = await campaignStore.connectedChannels(workspace);
+      let reelCount = 0;
+      const prepareImages = url.searchParams.get('images') === '1';
+      if (url.searchParams.has('reels')) {
+        const count = campaignReelCount(period.drafts,connected);
+        if (period !== campaignPeriod('month') || !process.env.RUNWAYML_API_SECRET) {
+          return respond(response,422,{error:'Finished campaign Reels are unavailable.'});
+        }
+        const total = period.credits + count*campaignReel.credits +
+          (prepareImages ? (period.drafts-count)*creditCosts.image : 0);
+        if (url.searchParams.get('quote') !== String(total)) {
+          return respond(response,409,{error:'The campaign quote changed. Reopen the options to review the new price.'});
+        }
+        if ((await campaignStore.currentUsage(workspace)).creditsRemaining < total) {
+          return respond(response,429,{error:'Your balance cannot cover this campaign and its media.'});
+        }
+        reelCount = count;
+      }
       const token = await campaignStore.reserveCampaign(workspace, period.credits);
       if (!token) {
         const usage = await campaignStore.currentUsage(workspace);
@@ -362,10 +388,12 @@ createServer(async (request, response) => {
       try {
         const result = await app.fetch(new Request(url, { method: 'POST', headers: { Origin: origin.origin } }), {
           OPENAI_API_KEY, BUSINESS_PROFILE: profile, WORKSPACE: workspace,
-          CAMPAIGN_CHANNELS: await campaignStore.connectedChannels(workspace)
+          CAMPAIGN_CHANNELS: connected
         });
         const data = await result.json();
-        respond(response, result.status, result.ok ? { ...data, generationToken: token } : data);
+        const reelRequest = result.ok && reelCount
+          ? campaignStore.signCampaignReels(workspace,token,reelCount,prepareImages) : undefined;
+        respond(response, result.status, result.ok ? { ...data, generationToken:token, reelRequest } : data);
         keepReservation = result.ok;
       } finally {
         if (!keepReservation) await campaignStore.releaseCampaign(workspace, token);
@@ -375,7 +403,7 @@ createServer(async (request, response) => {
 
     if (url.pathname === '/api/campaign-state' && campaignStore) {
       await campaignStore.campaignState(request, response, origin.origin, workspace, profile,
-        OPENAI_API_KEY ? campaign => prepareCampaignMedia(campaignStore, OPENAI_API_KEY, workspace, campaign, profile) : null);
+        OPENAI_API_KEY ? campaign => prepareCampaignMedia(campaignStore, OPENAI_API_KEY, workspace, campaign, profile, process.env.RUNWAYML_API_SECRET) : null);
       return;
     }
 

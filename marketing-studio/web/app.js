@@ -176,40 +176,57 @@ const campaignOptionsDialog = el('campaign-options-dialog');
 const campaignOptionsForm = el('generate-form');
 const campaignLength = campaignOptionsForm.elements.period;
 const campaignImages = el('campaign-suggest-images');
+const campaignReels = el('campaign-generate-reels');
 const selectedCampaignPeriod = () => campaignPeriods[campaignLength.value];
+const monthCreditLabel = el('generate-month-credits');
+monthCreditLabel.textContent = campaignPeriods.month.credits + ' credits for 1 month';
+
+function campaignQuote() {
+  const {credits,drafts} = selectedCampaignPeriod();
+  const reelOption = campaignLength.value === 'month' ? generationUsage?.campaignReels : null;
+  const reelCount = campaignReels.checked ? reelOption?.count ?? 0 : 0;
+  const imageCount = campaignImages.checked ? drafts-reelCount : 0;
+  const imageCost = generationUsage?.costs?.image ?? 5;
+  const reelCost = reelCount * (reelOption?.credits ?? 0);
+  return { credits,reelOption,reelCount,reelCost,imageCount,imageCost,maxCost:credits+reelCost+imageCount*imageCost };
+}
 
 function updateCampaignQuote() {
-  const { credits, drafts } = selectedCampaignPeriod();
-  const imageCost = generationUsage?.costs?.image ?? 5;
-  const maxCost = credits + (campaignImages.checked ? drafts * imageCost : 0);
-  let quote = campaignImages.checked
-    ? 'Up to ' + maxCost + ' credits total (' + credits + ' for copy plus up to ' + drafts + ' suggested images).'
-    : credits + ' credits for campaign copy.';
-  if (generationUsage && generationUsage.creditsRemaining < credits) {
-    quote += ' You need ' + (credits - generationUsage.creditsRemaining) + ' more credits to generate this campaign.';
-  } else if (generationUsage && generationUsage.creditsRemaining < maxCost) {
-    quote += ' Only the images your balance can cover will be generated.';
-  }
+  const {credits,reelOption,reelCount,reelCost,imageCount,imageCost,maxCost} = campaignQuote();
+  el('campaign-reels-option').hidden = !reelOption;
+  campaignReels.disabled = busy || !reelOption;
+  if (reelOption) el('campaign-reels-detail').textContent = 'Up to '+reelOption.count+' vertical ' +
+    reelOption.seconds+'-second videos · '+reelOption.credits+' credits per Reel saved';
   const balance = generationUsage?.creditsRemaining;
-  const canGenerate = Number.isFinite(balance) && balance >= credits;
-  const affordableImages = campaignImages.checked && canGenerate
-    ? Math.min(drafts, Math.floor((balance - credits) / imageCost)) : 0;
+  const minimum = reelCount ? maxCost : credits;
+  const canGenerate = Number.isFinite(balance) && balance >= minimum;
+  const affordableImages = canGenerate ? Math.min(imageCount,Math.floor((balance-credits-reelCost)/imageCost)) : 0;
   const count = new Intl.NumberFormat();
+  const components = [count.format(credits)+' for copy'];
+  if (reelCount) components.push(count.format(reelCost)+' for up to '+reelCount+' Reels');
+  if (imageCount) components.push(count.format(imageCount*imageCost)+' for up to '+imageCount+' images');
+  const estimate = (reelCount || imageCount ? 'Up to ' : '')+count.format(maxCost);
+  let quote = estimate+' credits total ('+components.join(' + ')+').';
+  if (Number.isFinite(balance) && balance < minimum) quote += ' You need '+count.format(minimum-balance)+' more credits.';
+  else if (Number.isFinite(balance) && balance < maxCost) quote += ' Only the images your balance can cover will be generated.';
   el('campaign-credit-balance').textContent = Number.isFinite(balance) ? count.format(balance) : '—';
-  el('campaign-credit-estimate').textContent = (campaignImages.checked ? 'Up to ' : '') + count.format(maxCost);
+  el('campaign-credit-estimate').textContent = estimate;
   el('campaign-credit-after').textContent = canGenerate
-    ? (affordableImages ? 'At least ' : '') + count.format(balance - credits - affordableImages * imageCost) : '—';
+    ? (reelCount || affordableImages ? 'At least ' : '')+count.format(balance-credits-reelCost-affordableImages*imageCost) : '—';
   el('campaign-credit-cost').textContent = quote;
+  el('confirm-generate').textContent = 'Generate · '+estimate.toLowerCase()+' credits';
   el('campaign-replace-warning').hidden = !assets.some((draft, index) => !draft[8] &&
     !campaign.approved?.includes(index) && !campaign.media?.[index]?.approved && !campaign.bundles?.[index] && !campaign.immediate?.[index]);
 }
 
 function updateControls() {
   const blocked = busy || storageMode === 'checking' || storageMode === 'unavailable';
-  const generationBlocked = blocked || storageMode !== 'shared' || Boolean(generationUsage?.campaignPending);
+  const generationBlocked = blocked || storageMode !== 'shared' || Boolean(generationUsage?.campaignPending) ||
+    (campaign.mediaPreparation?.reels && campaign.mediaPreparation.status === 'running');
   document.querySelector('#open-generate-form button').disabled = generationBlocked;
+  const quote = campaignQuote();
   el('confirm-generate').disabled = generationBlocked ||
-    generationUsage?.creditsRemaining < selectedCampaignPeriod().credits;
+    generationUsage?.creditsRemaining < (quote.reelCount ? quote.maxCost : quote.credits);
   for (const option of campaignLength) option.disabled = busy;
   campaignImages.disabled = busy;
   updateCampaignQuote();
@@ -226,7 +243,7 @@ function updateControls() {
   updateMediaTools();
 }
 
-async function save(next, prepareMedia = false, generationToken) {
+async function save(next, prepareMedia = false, generationToken, reelRequest) {
   if (storageMode === 'browser') {
     setCampaign(next);
     return true;
@@ -234,7 +251,7 @@ async function save(next, prepareMedia = false, generationToken) {
   const response = await fetch('/api/campaign-state', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version, campaign: next, prepareMedia, generationToken }),
+    body: JSON.stringify({ version, campaign: next, prepareMedia, generationToken, reelRequest }),
     signal: AbortSignal.timeout(15000)
   });
   if (!response.ok && response.status !== 409) {
@@ -2080,6 +2097,7 @@ function watchCampaignMedia() {
             version = saved.version;
             setCampaign(saved.campaign);
             render();
+            if (campaign.mediaPreparation?.status !== 'running') void loadGenerationUsage();
             const dialog = el('preview');
             if (dialog.open && !mediaDialog.open && dialog.querySelector('.scrollable-dialog-header') &&
                 previous.mediaPreparation?.id === campaign.mediaPreparation?.id &&
@@ -2112,10 +2130,11 @@ function showSource() {
   const sourceStatus = profile ? 'Based on your business profile' : checked ? 'Website checked ' + checked + ' MT' : 'Used saved studio details because the live website check was unavailable';
   status.replaceChildren(assets.length + (campaign.drafts ? ' AI drafts · ' : ' template drafts · ') + sourceStatus + ' · ', source);
   const media = campaign.mediaPreparation;
+  el('retry-campaign-media').textContent = media?.reels ? 'Retry missing campaign media' : 'Retry missing suggested images';
   el('retry-campaign-media').hidden = !(media && ['partial','interrupted'].includes(media.status) && (media.retries ?? 0) < 1);
-  if (media?.status === 'running') status.append(' · Preparing suggested images (' + media.processed + ' of ' + media.total + ' drafts checked).');
-  else if (media?.status === 'completed') status.append(' · Suggested images attached for review.');
-  else if (media?.status === 'partial' || media?.status === 'interrupted') status.append(' · Attached ' + media.attached + ' suggested images. Use Generate media on any drafts still missing an image.');
+  if (media?.status === 'running') status.append((media.reels ? ' · Generating campaign media (' : ' · Preparing suggested images (') + media.processed + ' of ' + media.total + ' drafts checked).');
+  else if (media?.status === 'completed') status.append(media.reels ? ' · Campaign media attached for review.' : ' · Suggested images attached for review.');
+  else if (media?.status === 'partial' || media?.status === 'interrupted') status.append(media.reels ? ' · Attached '+media.attached+' campaign assets. Retry missing media when ready.' : ' · Attached ' + media.attached + ' suggested images. Use Generate media on any drafts still missing an image.');
   else if (media?.status === 'unavailable') status.append(' · Suggested images unavailable. You can attach files from the Media Library.');
 }
 
@@ -2144,14 +2163,22 @@ campaignOptionsForm.addEventListener('submit', async event => {
   const status = el('generation-status');
   const period = campaignLength.value;
   const prepareImages = campaignImages.checked;
+  const quote = campaignQuote();
+  const query = new URLSearchParams({period});
+  if (quote.reelCount) {
+    query.set('reels','1');
+    query.set('images',prepareImages ? '1' : '0');
+    query.set('quote',quote.maxCost);
+  }
   campaignOptionsDialog.close();
   busy = true;
   updateControls();
   el('generate-label').textContent = 'Generating drafts…';
+  monthCreditLabel.hidden = true;
   status.textContent = profile ? 'Drafting a campaign from your business profile.' : 'Checking the studio website and drafting your campaign. This may take a moment.';
   let errorMessage = 'Campaign generation could not finish. Your saved drafts are still available.';
   try {
-    const response = await fetch('/api/campaign?period=' + period, { method:'POST', cache:'no-store' });
+    const response = await fetch('/api/campaign?' + query, { method:'POST', cache:'no-store' });
     const result = await response.json();
     if (!response.ok) {
       errorMessage = result.error || errorMessage;
@@ -2160,8 +2187,9 @@ campaignOptionsForm.addEventListener('submit', async event => {
     errorMessage = 'Could not save the generated drafts. Your previous campaign is still available.';
     const next = { ...result, approved: [], edits: {} };
     delete next.generationToken;
+    delete next.reelRequest;
     const refreshed = preserveApprovedPosts(campaign, originalDrafts(), next);
-    if (await save(refreshed, prepareImages, result.generationToken)) {
+    if (await save(refreshed, prepareImages, result.generationToken, result.reelRequest)) {
       selectedItems.clear();
       filter = 'all';
       display = 'list';
@@ -2175,6 +2203,7 @@ campaignOptionsForm.addEventListener('submit', async event => {
     busy = false;
     updateControls();
     el('generate-label').textContent = 'Generate campaign';
+    monthCreditLabel.hidden = false;
     void loadGenerationUsage();
   }
 });

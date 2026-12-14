@@ -2,6 +2,15 @@ export const reelDurations = [15, 20, 30, 45];
 export const reelCreditCost = (seconds, imageCost = 5) => Math.ceil(seconds * imageCost / 5);
 
 export const campaignPeriods = { week: { drafts: 5, credits: 25 }, month: { drafts: 20, credits: 100 } };
+export const campaignReel = { seconds: 10, credits: 130 };
+export function campaignFormat(slot, platforms) {
+  const format = ['reel', 'graphic', 'carousel', 'reel', 'graphic'][slot % 5];
+  return compatibleChannels(platforms, format).length < platforms.length ? 'reel' : format;
+}
+export function campaignReelCount(drafts, platforms) {
+  return Array.from({length:drafts}, (_,slot) => campaignFormat(slot, platforms))
+    .filter(format => format === 'reel').length;
+}
 export const campaignPeriod = key => Object.hasOwn(campaignPeriods, key) ? campaignPeriods[key] : null;
 export const campaignMediaIndices = ({ mediaPreparation }) => mediaPreparation.indices ??
   Array.from({ length: mediaPreparation.total }, (_, index) => index);

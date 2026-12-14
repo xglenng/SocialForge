@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { campaignReel } from './web/campaign-refresh.js';
 import { createHash } from 'node:crypto';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 import { sendMedia } from './media.mjs';
@@ -95,6 +97,28 @@ async function downloadClip(output) {
   const bytes = await downloadRunwayAsset(output);
   if (bytes.toString('ascii',4,8) !== 'ftyp') throw new Error('Generation did not return an MP4.');
   return bytes;
+}
+
+export async function renderCampaignReel(key, draft, profile) {
+  const [, , title, , direction] = draft;
+  const brief = reelBrief(title,direction,profile);
+  const {seconds} = campaignReel;
+  const job = await runway(key,'/text_to_video',{
+    model:'kling3.0_standard',ratio:'720:1280',duration:seconds,audio:true,
+    promptText:runPrompt(brief.prompt,0,seconds,1).slice(0,1000)
+  });
+  if (!taskIdPattern.test(job.id ?? '')) throw new Error('Generation did not return a task ID.');
+  const deadline = Date.now() + 240000;
+  while (Date.now() < deadline) {
+    await delay(5000);
+    const task = await runway(key,'/tasks/'+job.id);
+    if (task.status === 'SUCCEEDED') {
+      const bytes = await downloadClip(task.output?.[0]);
+      return assembleStoryClips([{bytes}],null,brief,seconds);
+    }
+    if (['FAILED','CANCELED','CANCELLED'].includes(task.status)) break;
+  }
+  throw new Error('Campaign Reel generation did not finish.');
 }
 
 async function refreshClips(store, workspace, draftKey, clips, key, clipCosts) {

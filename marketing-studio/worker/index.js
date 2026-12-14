@@ -50,7 +50,7 @@ async function readStudio() {
   return studioProfile(links, new Date().toISOString());
 }
 
-import { campaignPeriod, compatibleChannels } from '../../web/campaign-refresh.js';
+import { campaignFormat, campaignPeriod, compatibleChannels } from '../../web/campaign-refresh.js';
 
 function campaignSlots(source, connected, count, now = new Date()) {
   const platforms = connected?.length ? connected : ['instagram'];
@@ -58,11 +58,9 @@ function campaignSlots(source, connected, count, now = new Date()) {
   start.setUTCHours(16, 0, 0, 0);
   start.setUTCDate(start.getUTCDate() + 1);
   const destinations = source.kind === 'business' ? ['website'] : Object.keys(source.links);
-  const formats = ['reel', 'graphic', 'carousel', 'reel', 'graphic'];
   const pillars = ['demo', 'education', 'faq', 'process', 'announcement'];
   return Array.from({length:count}, (_, slot) => {
-    let postFormat = formats[slot % formats.length];
-    if (compatibleChannels(platforms, postFormat).length < platforms.length) postFormat = 'reel';
+    const postFormat = campaignFormat(slot, platforms);
     const targets = compatibleChannels(platforms, postFormat);
     const date = new Date(start);
     date.setUTCDate(date.getUTCDate() + Math.floor(slot / 5) * 7 + [0, 1, 3, 4, 5][slot % 5]);

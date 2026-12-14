@@ -1,6 +1,7 @@
 import { readForeplayImageReference, readSavedMetaAdImage } from './ad-reference.mjs';
 import { readReferenceFrame, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
-import { campaignMediaIndices } from './web/campaign-refresh.js';
+import { renderCampaignReel } from './video-reels.mjs';
+import { campaignMediaIndices, campaignReel } from './web/campaign-refresh.js';
 import { spawn } from 'node:child_process';
 import ffmpeg from 'ffmpeg-static';
 import { createHash, randomUUID } from 'node:crypto';
@@ -179,14 +180,35 @@ async function runJob(store, apiKey, workspace, draftKey, job, input) {
   }
 }
 
-export async function prepareCampaignMedia(store, apiKey, workspace, campaign, profile) {
-  const { id } = campaign.mediaPreparation;
+export async function prepareCampaignMedia(store, apiKey, workspace, campaign, profile, videoKey) {
+  const { id, reels } = campaign.mediaPreparation;
   for (const index of campaignMediaIndices(campaign)) {
     const draft = campaign.drafts[index];
     const { campaign: current } = await store.readCampaign(workspace);
     if (current?.mediaPreparation?.id !== id || current.mediaPreparation.status !== 'running') return;
     if (current.mediaPreparation.fulfilled?.includes(index) || current.media?.[index] || current.approved?.includes(index) || draft[6] === 'story' || ['testimonial','manual'].includes(draft[7])) {
       await store.commitSuggestedMedia(workspace, id, index, null);
+      continue;
+    }
+    if (reels && draft[6] === 'reel') {
+      const reservation = videoKey && await store.reserveGeneration(workspace,campaignReel.credits);
+      if (!reservation) {
+        await store.commitSuggestedMedia(workspace,id,index,null,true);
+        return;
+      }
+      let result;
+      try {
+        const bytes = await renderCampaignReel(videoKey,draft,profile);
+        result = await store.commitSuggestedMedia(workspace,id,index,{
+          bytes,type:'video/mp4',name:'Reel · '+draft[2].slice(0,70)+'.mp4'
+        },false,reservation);
+      } catch (error) {
+        result = await store.commitSuggestedMedia(workspace,id,index,null,error.code === 'RUNWAY_INSUFFICIENT_CREDITS');
+      } finally {
+        if (result !== 'saved') await store.settleGeneration(workspace,reservation,0);
+      }
+      if (result === 'duplicate') result = await store.commitSuggestedMedia(workspace,id,index,null);
+      if (result === 'stopped') return;
       continue;
     }
     const [, channel, originalTitle, originalCopy, originalDetails] = draft;
