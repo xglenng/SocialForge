@@ -8,6 +8,19 @@ const verifiedBrands = new Map([
   ['vagaro.com', 'lrZholyhjLE51OK84b92'],
   ['vibe.co', 'INTPYMZKr0Iqn463Ow6N']
 ]);
+const advertiserPages = new Map([
+  ['trymako.ai', [{ id:'1761256374184502', name:'TryMako' }]],
+  ['zeely.ai', [
+    { id:'1151257098081475', name:'Zeely: AI Marketing Agent' },
+    { id:'1290564824146333', name:'Zeely AI for Business' },
+    { id:'796787683518383', name:'Zeely: AI Ads Maker' }
+  ]]
+]);
+
+function pagesFor(domain) {
+  return advertiserPages.get(domain.replace(/^app\./,'')) ?? [];
+}
+
 const cache = new Map();
 const discoveryCache = new Map();
 const day = 86_400_000;
@@ -29,7 +42,7 @@ async function foreplayData(path, params, apiKey, includeMetadata = false) {
   const url = new URL(path, 'https://public.api.foreplay.co');
   url.search = new URLSearchParams(params);
   const response = await fetch(url, {
-    headers: { Authorization: apiKey }, redirect: 'error', signal: AbortSignal.timeout(10000)
+    headers: { Authorization: apiKey }, redirect: 'error', signal: AbortSignal.timeout(params.collect === 'true' ? 36000 : 10000)
   });
   if (response.status === 404 && path.endsWith('getBrandsByDomain')) return [];
   if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -50,6 +63,7 @@ function brandDomain(value) {
 const brandKey = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 async function fetchAds(domain, knownId, name, apiKey, { media = '', cursor = '' } = {}) {
+  if (cursor.startsWith('page:')) return fetchPageAds(domain,{media,cursor:cursor.slice(5)},apiKey,'empty');
   let id = knownId;
   if (!id) {
     const domainStem = domain.split('.')[0];
@@ -70,15 +84,39 @@ async function fetchAds(domain, knownId, name, apiKey, { media = '', cursor = ''
         matchesName(brand) && !brandDomain(brand.url))?.id;
     }
   }
-  if (!id) return { ads: [], status: 'unmatched' };
+  if (!id) return fetchPageAds(domain,{ media,cursor },apiKey,'unmatched');
   const result = await foreplayData('/api/brand/getAdsByBrandId', {
     brand_ids: id, limit: '20', order: 'newest',
     ...(media ? { display_format: media } : {}), ...(cursor ? { cursor } : {})
   }, apiKey, true);
   const previews = normalizeAds(result.data);
+  if (!previews.length && !cursor) return fetchPageAds(domain,{ media,cursor },apiKey,'empty');
   const next = result.metadata?.cursor;
   return { ads: previews, status: previews.length ? 'ready' : 'empty',
     nextCursor: typeof next === 'string' && next !== cursor ? next : '' };
+}
+
+async function fetchPageAds(domain, { media, cursor }, apiKey, fallbackStatus) {
+  const pages = pagesFor(domain);
+  if (!pages.length || (cursor && pages.length !== 1)) return { ads:[],status:fallbackStatus };
+  const limit = pages.length === 1 ? 20 : Math.floor(20 / pages.length);
+  const results = await Promise.allSettled(pages.map(async ({id}) => {
+    const params = { page_id:id, limit:String(limit), order:'newest',
+      ...(media ? {display_format:media} : {}), ...(cursor ? {cursor} : {}) };
+    let result = await foreplayData('/api/brand/getAdsByPageId',params,apiKey,true);
+    if (!cursor && !result.data.length) {
+      result = await foreplayData('/api/brand/getAdsByPageId',{...params,collect:'true'},apiKey,true);
+    }
+    return result;
+  }));
+  const fulfilled = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+  const ads = normalizeAds(fulfilled.flatMap(result => result.data));
+  const next = fulfilled[0]?.metadata?.cursor;
+  return {
+    ads,
+    status: ads.length ? 'ready' : fulfilled.length ? 'empty' : 'error',
+    nextCursor: pages.length === 1 && typeof next === 'string' && next !== cursor ? 'page:' + next : ''
+  };
 }
 
 function normalizeAds(ads) {
@@ -137,7 +175,11 @@ function cachedAds(advertiser, apiKey, options) {
   if (entry?.pending) return entry.pending;
   if (entry?.expires > now) return Promise.resolve(entry.value);
   for (const [key, cached] of cache) if (cached.expires <= now) cache.delete(key);
-  const pending = fetchAds(domain, advertiser.id, advertiser.name, apiKey, options).then(value => {
+  const pending = fetchAds(domain,advertiser.id,advertiser.name,apiKey,options)
+    .catch(error => {
+      if (!pagesFor(domain).length || options?.cursor) throw error;
+      return fetchPageAds(domain,{media:options?.media,cursor:''},apiKey,'error');
+    }).then(value => {
     cache.set(cacheKey, { expires: Date.now() + (value.status === 'ready' ? day : 300_000), value });
     return value;
   }).catch(error => {
@@ -168,12 +210,15 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}, competi
     ]);
     const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta
       : provider ?? meta ?? { ads: [], status: 'unconfigured' };
-    return { name, website, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, nextCursor: result.nextCursor, ads: result.ads.filter(ad => !requiresImage || ad.thumbnailUrl).map(ad => ({
+    const publicAdLibraries = pagesFor(domainOf(website)).map(({id,name}) => ({
+      name, url:'https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&view_all_page_id=' + id
+    }));
+    return { name, website, publicAdLibraries, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, nextCursor: result.nextCursor, ads: result.ads.filter(ad => !requiresImage || ad.thumbnailUrl).map(ad => ({
       ...ad, requiresImage, visualReference: Boolean(ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co'), competitor: name, title: ad.title || name + ' ad'
     })) };
   }));
   return {
-    advertisers: results.map(({ name, website, defaultAdvertiser, status, nextCursor }) => ({ name, website, defaultAdvertiser, status, nextCursor })),
+    advertisers: results.map(({ name, website, defaultAdvertiser, status, nextCursor, publicAdLibraries }) => ({ name, website, defaultAdvertiser, status, nextCursor, publicAdLibraries })),
     ads: results.flatMap(result => result.ads).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)),
     unavailable: results.some(result => result.status === 'error' || result.status === 'unconfigured')
   };

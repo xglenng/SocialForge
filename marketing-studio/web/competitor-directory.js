@@ -4,6 +4,7 @@ const directory = [
   ['Evaa (Double A)', 'evaavoice.com'],
   ['Fresha', 'fresha.com'],
   ['GlossGenius', 'glossgenius.com'],
+  ['Mako', 'trymako.ai', 'TryMako'],
   ['Mindbody', 'mindbodyonline.com'],
   ['Riva', 'rivabase.ai'],
   ['Square', 'squareup.com'],
@@ -11,7 +12,8 @@ const directory = [
   ['Vagaro', 'vagaro.com'],
   ['VandalSyn', 'vandalsyn.com'],
   ['Velbok', 'velbok.com'],
-  ['Venue Ink', 'venue.ink']
+  ['Venue Ink', 'venue.ink'],
+  ['Zeely AI', 'zeely.ai']
 ];
 
 const searchKey = value => value.toLowerCase().replace(/[^a-z0-9]/g, '');

@@ -1,5 +1,5 @@
 import { isSavedMetaAdImage } from './ad-reference.js?v=1';
-import { searchDirectory } from './competitor-directory.js';
+import { searchDirectory } from './competitor-directory.js?v=zeely-mako';
 import { parseVideoCaptions } from './video-captions.js';
 
 const el = id => document.getElementById(id);
@@ -303,8 +303,10 @@ function render() {
   if (selected) {
     const identity = element('div', '', 'research-identity');
     identity.append(brandIcon(selected.website), element('h3', selected.name));
+    const libraries = foreplay.advertisers.find(item => item.name === selected.name)?.publicAdLibraries ?? [];
     details.append(identity, element('p', selected.reason, 'date'),
       ...(!isMetaLink(selected.website) ? [link('Website', selected.website)] : []),
+      ...libraries.map(page => link('Meta Ad Library · ' + page.name, page.url)),
       button('Remove ' + selected.name, () => removeCompetitor(selected), busy));
   }
 
