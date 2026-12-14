@@ -4589,8 +4589,7 @@ function showCreationReview() {
   if (!session.overlayInitialized) {
     session.overlayInitialized = true;
     const fields = creationReview.elements;
-    fields.adOverlay.checked = !session.existing ||
-      session.assets.some(item => /^(AI ·|Similar video ad|App demo -|Video -|Multi-Shot Reel|Animated Reel)/i.test(item.name));
+    fields.adOverlay.checked = false;
     fields.overlayBrand.value = business().slice(0,54);
     const shortOffer = profile?.offer?.trim().split(/[.!?](?:\s|$)|\n/)[0] ?? '';
     fields.overlayBenefit.value = shortOffer.length <= 76 ? shortOffer : shortOffer.slice(0,77).replace(/\s+\S*$/,'').slice(0,76);
