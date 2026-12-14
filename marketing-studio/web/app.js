@@ -810,6 +810,64 @@ function renderCalendar() {
       '<li>' + icon(symbol) + label + '</li>').join('') + '</ul></div>' +
     '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div><div class="calendar-agenda">' + (agenda || '<p class="empty-state">No drafts this month.</p>') + '</div>';
 }
+function openInstagramStoryHandoff(id) {
+  const dialog = el('instagram-story-handoff');
+  const link = el('instagram-story-link');
+  const share = el('instagram-story-share');
+  const status = el('instagram-story-handoff-status');
+  const imageUrl = '/api/media/' + encodeURIComponent(id);
+  const download = el('instagram-story-download');
+  const controller = new AbortController();
+  dialog.addEventListener('close', () => controller.abort(), { once: true });
+  link.value = profile?.name === 'Maia Front Desk'
+    ? 'https://app.maia.gavakatasoftware.com/signup?plan=starter'
+    : (profile?.ctaUrl || profile?.website || '');
+  download.href = imageUrl;
+  status.textContent = '';
+  share.hidden = true;
+  share.onclick = null;
+  const copyLink = () => {
+    const value = link.value.trim();
+    if (!/^https?:\/\//i.test(value) || !link.checkValidity()) {
+      status.textContent = 'Enter a valid website link for your sticker.';
+      link.focus();
+      return null;
+    }
+    return (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(() => {
+      status.textContent = 'Link copied. Paste it into the Link sticker in Instagram.';
+    }, () => {
+      link.focus();
+      link.select();
+      status.textContent = 'Copy the selected link, then paste it into the Link sticker in Instagram.';
+    });
+  };
+  el('instagram-story-copy').onclick = () => { copyLink(); };
+  dialog.showModal();
+  if (!navigator.share || !navigator.canShare) return;
+  void fetch(imageUrl, { signal: controller.signal }).then(async response => {
+    if (!response.ok) return;
+    const blob = await response.blob();
+    if (controller.signal.aborted || blob.type !== 'image/jpeg') return;
+    const files = [new File([blob], 'instagram-story.jpg', { type: blob.type })];
+    if (!navigator.canShare({ files })) return;
+    share.hidden = false;
+    share.onclick = async () => {
+      const copied = copyLink();
+      if (!copied) return;
+      share.disabled = true;
+      try {
+        await navigator.share({ files });
+        await copied;
+      } catch (error) {
+        await copied;
+        if (error.name !== 'AbortError') status.textContent += ' Download the image and open Instagram to finish.';
+      } finally {
+        share.disabled = false;
+      }
+    };
+  }).catch(() => { /* Download remains available. */ });
+}
+
 function preview(index, finalReview = false) {
   if (!assets[index]) return;
   activeAsset = index;
@@ -834,6 +892,9 @@ function preview(index, finalReview = false) {
   const storyIndex = hasStory ? campaign.drafts.findIndex(draft => draft[8] === campaign.instagramStories[index]) : -1;
   const pendingInstagram = canPublishInstagram && (!instagramPosted ||
     (isImmediate(index) && storyIndex >= 0 && !publishedPlatforms(storyIndex).includes('instagram')));
+  const storyMedia = campaign.media?.[storyIndex >= 0 ? storyIndex : index];
+  const storyImageId = destinations.includes('instagram') && storyMedia?.format === 'photo' && storyMedia.ids.length === 1
+    ? storyMedia.ids[0] : null;
   const pendingFacebook = canPublishFacebook && !facebookPosted;
   const feedback = publicationFeedback.get(publicationKey(index));
   const publishAction = `
@@ -888,6 +949,7 @@ function preview(index, finalReview = false) {
       </div>
       <footer class="draft-actions post-preview-footer">
         ${calendarAction}
+        ${storyImageId ? '<button type="button" class="secondary" id="preview-story-handoff">Share to Instagram Story</button>' : ''}
         <p id="publish-result" class="publish-result" role="status"${feedback ? ' data-tone="' + safe(feedback.tone) + '"' : ' hidden'}>${safe(feedback?.message ?? '')}</p>
         ${isDashboardHidden(index) ? '<button type="button" class="secondary" id="restore-dashboard-row">Restore to dashboard</button>' : ''}
         ${finalReview ? `
@@ -902,6 +964,7 @@ function preview(index, finalReview = false) {
         `}
       </footer>
     </div>`;
+  el('preview-story-handoff')?.addEventListener('click', () => openInstagramStoryHandoff(storyImageId));
   el('post-now-story')?.addEventListener('change', event => {
     const destination = el('story-destination');
     if (destination) destination.hidden = !event.target.checked;
@@ -3395,7 +3458,16 @@ function renderAssetPage() {
         remove.disabled = false;
       }
     });
-    actions.append(post, download, remove);
+    actions.append(post);
+    if (item.type === 'image/jpeg') {
+      const story = document.createElement('button');
+      story.type = 'button';
+      story.className = 'secondary';
+      story.textContent = 'Share to Instagram Story';
+      story.addEventListener('click', () => openInstagramStoryHandoff(item.id));
+      actions.append(story);
+    }
+    actions.append(download, remove);
     caption.append(title, actions);
     card.append(media, caption);
     assetGrid.append(card);

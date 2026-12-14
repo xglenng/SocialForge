@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=foreplay-industry-video">
-<script type="module" src="/app.js?v=similar-ad-brand-offer"></script>
+<script type="module" src="/app.js?v=instagram-story-handoff"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -533,6 +533,25 @@
       <small class="date">Enter start-end | text. Captions are added when you use the video.</small>
     </label>
     <div class="creative-recipe-results" id="creative-recipe-results"></div>
+  </div>
+</dialog>
+<dialog id="instagram-story-handoff" aria-labelledby="instagram-story-handoff-title">
+  <div class="dialog-inner form-stack">
+    <div class="dialog-top">
+      <h2 id="instagram-story-handoff-title">Share to Instagram Story</h2>
+      <form method="dialog"><button class="secondary">Close</button></form>
+    </div>
+    <label>Link for your sticker
+      <input id="instagram-story-link" type="url" placeholder="https://">
+    </label>
+    <div class="draft-actions">
+      <button id="instagram-story-share" class="primary" type="button" hidden>Copy link &amp; share image</button>
+      <button id="instagram-story-copy" class="secondary" type="button">Copy link</button>
+      <a id="instagram-story-download" download="instagram-story.jpg">Download image</a>
+      <a href="https://www.instagram.com/" target="_blank" rel="noopener">Open Instagram</a>
+    </div>
+    <p class="date" id="instagram-story-help">Choose Instagram Stories if it appears in your share sheet. You can also download the image and select it in Instagram. Add a Link sticker and paste your link before posting.</p>
+    <p class="date" id="instagram-story-handoff-status" role="status"></p>
   </div>
 </dialog>
 <dialog id="image-preview" aria-labelledby="image-preview-title"><div class="dialog-inner">
