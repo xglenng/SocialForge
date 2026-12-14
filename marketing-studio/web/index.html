@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=video-dropdowns">
-<script type="module" src="/app.js?v=live-style-brief"></script>
+<script type="module" src="/app.js?v=inline-storyboard"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -138,9 +138,7 @@
           <p id="creation-animation-reference-status" class="date" role="status" hidden></p>
         </fieldset>
         <div id="creation-animation-controls" class="form-stack" hidden>
-        <p class="date">Review and edit the free storyboard before generating. Opening tests save to the Media Library.</p>
-        <button type="button" class="secondary" id="creation-storyboard-button">Preview storyboard · Free</button>
-        <section id="creation-storyboard" class="form-stack" hidden></section>
+        <section id="creation-storyboard" class="form-stack" aria-label="Editable storyboard"></section>
         <progress id="creation-animation-progress" max="100" aria-label="Animated video generation" hidden></progress>
         <p id="creation-animation-status" role="status"></p>
         <div id="creation-animation-result"></div>

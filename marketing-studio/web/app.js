@@ -3546,6 +3546,7 @@ function openCreation(asset) {
   creation = { type: asset?.type === 'video/mp4' ? 'video' : 'image', destinations: [], assets: asset ? [asset] : [], existing: Boolean(asset) };
   creationSocials.reset();
   creationPrompt.reset();
+  el('creation-storyboard').replaceChildren();
   creationReview.reset();
   updateCreationScriptModels();
   setCreationWorking(false);
@@ -3665,6 +3666,7 @@ el('creation-types').addEventListener('click', event => {
     creation.assets = [];
     const referenceBrief = creation.referenceBrief ? creationPrompt.elements.brief.value : '';
     creationPrompt.reset();
+    el('creation-storyboard').replaceChildren();
     creation.videoDirection = '';
     creationPrompt.elements.brief.value = referenceBrief;
   }
@@ -3809,6 +3811,7 @@ function updateVideoBriefCount() {
 creationPrompt.elements.brief.addEventListener('input', () => {
   if (creation?.type !== 'video') return;
   updateVideoBriefCount();
+  updateCreationStoryboard();
 });
 
 function updateCreationDirection() {
@@ -3841,6 +3844,7 @@ function updateCreationDirection() {
   creation.videoDirection = generated.length ? separator + generated.join('\n') : '';
   brief.value = custom + creation.videoDirection;
   updateVideoBriefCount();
+  updateCreationStoryboard();
 }
 creationPrompt.addEventListener('change', event => {
   const choice = event.target;
@@ -3906,7 +3910,7 @@ function updateAnimationMode() {
   el('creation-animation-controls').hidden = !animated;
   el('creation-standard-output').hidden = isVideo && (!mode || animated);
   el('creation-video-output').hidden = !isVideo || existing;
-  el('creation-storyboard').hidden = true;
+  if (animated) updateCreationStoryboard();
   updateScreenCaptureRequirement();
   if (isVideo) {
     const guidance = {
@@ -4007,22 +4011,34 @@ clearAnimationReference.addEventListener('click', () => {
   updateAnimationReferenceClear();
   animationReferenceId.focus();
 });
-el('creation-storyboard-button').addEventListener('click', () => {
+function updateCreationStoryboard() {
   const panel = el('creation-storyboard');
   const brief = creationPrompt.elements.brief.value;
   const mode = creationPrompt.elements.animationLook.value;
-  if (!Object.hasOwn(animatedVideoDirections, mode)) return;
+  if (creation?.type !== 'video' || !Object.hasOwn(animatedVideoDirections, mode)) return;
   const shots = animatedReelStoryboard(brief, business(), profile)
     .map(shot => {
       const style = creationStyles.video[Number(creationPrompt.elements.style.value)][1];
       return (style + ' ' + shot + ' ' + animatedVideoDirections[mode]).slice(0, 320);
     });
-  panel.replaceChildren();
+  const existingShots = [...panel.querySelectorAll('[data-animated-shot]')];
+  if (existingShots.length) {
+    for (const [index, prompt] of existingShots.entries()) {
+      const edited = prompt.value !== prompt.defaultValue;
+      prompt.defaultValue = shots[index];
+      if (!edited) prompt.value = shots[index];
+    }
+    updateStoryboardActions(panel);
+    return;
+  }
+  const heading = document.createElement('h3');
+  heading.textContent = 'Storyboard';
+  panel.append(heading);
   for (const [index, shot] of shots.entries()) {
     const label = document.createElement('label');
     label.textContent = ['Opening shot', 'Product or action', 'Closing shot'][index] + ' · ' + index * 5 + '–' + (index + 1) * 5 + 's';
     const prompt = document.createElement('textarea');
-    prompt.value = shot;
+    prompt.defaultValue = shot;
     prompt.dataset.animatedShot = '';
     prompt.maxLength = 320;
     prompt.rows = 3;
@@ -4035,15 +4051,23 @@ el('creation-storyboard-button').addEventListener('click', () => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = key === 'opening' ? 'secondary' : 'primary';
-    button.textContent = sessionStorage.getItem(animationJobKey(option))
-      ? 'Check ' + (key === 'opening' ? 'opening shot' : 'full reel') + ' progress'
-      : (key === 'opening' ? 'Test opening shot' : 'Generate full reel') + ' · ' + option.cost + ' credits';
+    button.dataset.storyboardAction = key;
     button.addEventListener('click', () => void generateAnimatedReel(option));
     actions.append(button);
   }
   panel.append(actions);
-  panel.hidden = false;
-});
+  updateStoryboardActions(panel);
+}
+
+function updateStoryboardActions(panel) {
+  for (const button of panel.querySelectorAll('[data-storyboard-action]')) {
+    const key = button.dataset.storyboardAction;
+    const option = animatedReelOptions[key];
+    button.textContent = sessionStorage.getItem(animationJobKey(option))
+      ? 'Check ' + (key === 'opening' ? 'opening shot' : 'full reel') + ' progress'
+      : (key === 'opening' ? 'Generate opening shot' : 'Generate full reel') + ' · ' + option.cost + ' credits';
+  }
+}
 
 function animationJobKey(option) {
   return 'socialforge:animated-reel:' + workspace + ':' + creationPrompt.elements.animationLook.value + ':' + option.id;
@@ -4148,11 +4172,7 @@ async function generateAnimatedReel(option) {
     if (creation === session) {
       progress.hidden = true;
       setCreationWorking(false);
-      const button = [...el('creation-storyboard').querySelectorAll('button')]
-        [option.duration === 5 ? 0 : 1];
-      if (button) button.textContent = sessionStorage.getItem(jobKey)
-        ? 'Check ' + (option.duration === 5 ? 'opening shot' : 'full reel') + ' progress'
-        : (option.duration === 5 ? 'Test opening shot' : 'Generate full reel') + ' · ' + option.cost + ' credits';
+      updateStoryboardActions(el('creation-storyboard'));
     }
     void loadGenerationUsage();
   }
