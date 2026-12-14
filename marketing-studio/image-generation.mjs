@@ -19,6 +19,14 @@ const alternateConcepts = [
   'A dramatic macro photograph with tactile textures and a tightly cropped subject.',
   'An illustrated scene with hand-drawn textures and a strong diagonal composition.'
 ];
+const brandConcepts = [
+  'Show the workflow from a recognizable starting input to a tangible output, using a clear left-to-right or top-to-bottom sequence.',
+  'Show a before-and-after of the same task, made distinct by the change the business enables.',
+  'Make the actual deliverable the hero. Show concrete examples of what this customer receives or gets done.',
+  'Show the customer using the offer at the moment it helps, with the resulting outcome visible in the same frame.'
+];
+const socialForgeWorkflow = 'SocialForge accepts a business website URL and generates a week of social post drafts for review. Make the progression from a website to a weekly set of distinct post drafts unmistakable in every concept: use a recognizable website card or URL field, then a clear sequence of draft post tiles arranged across a week. Keep this a simplified visual explanation unless an actual SocialForge screenshot is attached. Keep the lower edge quiet for the editable benefit and call to action.';
+
 const slideIdeas = [
   'Introduce the subject with a clear hook and a strong focal point.',
   'Illustrate the central idea with a distinct close-up or example.',
@@ -39,15 +47,18 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
     'Draft caption for context (do not print it): ' + copy,
     details ? 'Storyboard for context (do not print it): ' + details : '',
     'Make the main subject, setting, and composition specific to this draft. Keep recurring brand elements and avoid generic brand imagery that could fit any post.',
+    variants && /^social\s*forge$/i.test(profile?.name?.trim() ?? '') ? socialForgeWorkflow : '',
+    variants ? 'Identify the actual customer task, a visible action, and the resulting deliverable from the brief and business context. Show at least two of those in the image, with the offer-specific result clearly recognizable. Every concept must communicate the same offer. Use a real supplied product screenshot as the product visual when applicable. Otherwise illustrate the workflow honestly with simplified shapes or tangible outputs. Avoid using stock desk scenes, generic people using laptops, or floating social icons as the main idea.' : '',
     adAdaptation
       ? 'Follow the creative brief’s layout, visual hierarchy, text treatment, and image-versus-type balance. Use its specified brand display copy. Keep text-only designs typographic.'
       : 'When consistent with the brief, compose this image as ' + direction + '.',
-    alternate ? 'This is a regeneration. Keep the message and brand voice, but treat the storyboard’s visual layout as inspiration and make a distinctly different image. Change the subject framing, composition, and visual treatment. New art direction: ' + alternate : '',
+    alternate && variants ? 'Vary the framing or visual treatment while keeping the offer, workflow, and visible result. Style cue only: ' + alternate : '',
+    alternate && !variants ? 'This is a regeneration. Keep the message and brand voice, but treat the storyboard’s visual layout as inspiration and make a distinctly different image. Change the subject framing, composition, and visual treatment. New art direction: ' + alternate : '',
     creativeDirection ? 'Prioritize this user direction over the reference styling and generated brief. Apply the requested brand colors: ' + creativeDirection : '',
     brandLogo ? 'Use the supplied brand logo. Preserve its lettering, artwork, proportions, and colors. Use its palette where consistent with the user direction.' : '',
     offerText ? 'Display this exact offer text at phone-readable size, in the reference offer block when present: ' + JSON.stringify(offerText) : '',
     'Creative brief: ' + (brief || 'Create an editorial illustration that supports the caption.'),
-    variants ? 'Create a standalone concept, not a carousel slide. Use this distinct art direction while respecting the brief and reference: ' + alternateConcepts[index] : '',
+    variants ? 'Create a standalone concept with this visual approach, grounded in the same offer and reference: ' + brandConcepts[index] : '',
     count > 1 && !variants ? 'This is slide ' + (index + 1) + ' of ' + count +
       ' in a set. Use a consistent editorial illustration style, charcoal ink, warm cream, and restrained emerald accents unless the brief specifies another palette. ' +
       slideIdeas[index] + ' Return a single standalone slide, never a grid of slides.' : ''
@@ -151,7 +162,7 @@ async function runJob(store, apiKey, workspace, draftKey, job, input) {
       let result = await save(prompt(history.count ? alternateConcepts[conceptIndex] : ''));
       if (result === 'duplicate') {
         result = await save(prompt(alternateConcepts[(conceptIndex + 2) % alternateConcepts.length]) +
-          '\nThe last result was too similar to an image already saved for this post. Change the main subject and layout substantially.');
+          (input.variants ? '\nThe last result was visually too similar. Change framing and design while preserving the customer task and visible outcome.' : '\nThe last result was too similar to an image already saved for this post. Change the main subject and layout substantially.'));
       }
       if (result === 'duplicate') throw new Error('The generated image was too similar to an existing image. Try a different creative brief.');
       if (result !== 'saved') {

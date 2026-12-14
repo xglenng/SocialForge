@@ -4332,7 +4332,7 @@ function imageBriefIdeas() {
   return [
     ['Show the workflow', 'Show a customer doing one specific task with the service. Use a real screenshot if provided; otherwise show the action and its visible result in a realistic setting.' + context],
     ['Show the before and after', 'Show the same customer before and after one part of the service solves a practical problem. Make the change visible in the action or workspace.' + context],
-    ['Show a day in the life', 'Show a recognizable moment in the customer’s workday when the service helps with a specific task. Make the task clear through the person’s actions and surroundings.' + context]
+    ['Show what customers get', 'Make a specific product result or customer deliverable the subject. Show what goes in and what comes out, using real product references when available.' + context]
   ];
 }
 
