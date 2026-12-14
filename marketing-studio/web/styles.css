@@ -1445,3 +1445,14 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   transform: translateX(-50%);
   cursor: grab;
 }
+
+#creation-line-targets .ad-line-inline-edit {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  width: 60%;
+  min-height: 3.5rem;
+  pointer-events: auto;
+  resize: none;
+  outline: 2px solid #315ddd;
+}

@@ -4812,6 +4812,47 @@ el('creation-edit-lines').addEventListener('click', async () => {
     const refresh = !lineEditor.hidden;
     const handles = document.createElement('div');
     handles.className = 'ad-line-handles';
+    const inline = document.createElement('textarea');
+    inline.className = 'ad-line-inline-edit';
+    inline.rows = 2;
+    inline.hidden = true;
+    let editing;
+
+    function finishInlineEdit(commit, restoreFocus = false) {
+      if (!editing) return;
+      const {name,button} = editing;
+      editing = undefined;
+      if (commit && inline.value.trim()) fields[name].value = inline.value.trim();
+      inline.hidden = true;
+      handles.hidden = false;
+      select();
+      if (restoreFocus) button.focus();
+    }
+
+    function startInlineEdit(key, name, button) {
+      finishInlineEdit(true);
+      picker.value = key;
+      editing = {key,name,button};
+      inline.value = fields[name].value;
+      inline.maxLength = fields[name].maxLength;
+      inline.setAttribute('aria-label','Edit ' + picker.selectedOptions[0].textContent.toLowerCase() + ' on image');
+      inline.style.left = Math.max(30,Math.min(70,active().x)) + '%';
+      inline.style.top = Math.max(12,Math.min(88,active().y)) + '%';
+      inline.hidden = false;
+      handles.hidden = true;
+      select();
+      inline.focus();
+      inline.select();
+    }
+
+    inline.onblur = () => finishInlineEdit(true);
+    inline.onkeydown = event => {
+      if (event.isComposing || !['Enter','Escape'].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key === 'Escape' || inline.value.trim()) finishInlineEdit(event.key === 'Enter',true);
+      else inline.focus();
+    };
+
 
     function positionTarget(target, box, line) {
       target.style.left = line.x + '%';
@@ -4866,7 +4907,10 @@ el('creation-edit-lines').addEventListener('click', async () => {
       context.drawImage(image,0,0);
       for (const [key,name,button] of targets) {
         const line = session.lineLayout[key];
+        context.save();
+        if (editing?.key === key) context.globalAlpha = 0;
         const box = drawAdTextLine(context,canvas,fields[name].value,line,fields);
+        context.restore();
         positionTarget(button,box,line);
         const selected = key === picker.value;
         button.setAttribute('aria-pressed',String(selected));
@@ -4891,6 +4935,13 @@ el('creation-edit-lines').addEventListener('click', async () => {
       button.type = 'button';
       button.setAttribute('aria-label','Select or drag '+picker.querySelector('option[value='+key+']').textContent);
       button.onclick = () => { picker.value = key; select(); };
+      button.ondblclick = () => startInlineEdit(key,name,button);
+      button.onkeydown = event => {
+        if (event.key !== 'F2') return;
+        event.preventDefault();
+        startInlineEdit(key,name,button);
+      };
+      button.setAttribute('aria-keyshortcuts','F2');
       let dragOrigin;
       button.onpointerdown = event => {
         if (event.button !== 0) return;
@@ -4911,7 +4962,7 @@ el('creation-edit-lines').addEventListener('click', async () => {
     }
     addHandle('size','Resize selected text. Drag or use arrow keys.','⤡');
     addHandle('angle','Rotate selected text. Drag or use arrow keys.','↻');
-    surface.append(handles);
+    surface.append(handles,inline);
     picker.onchange = select;
     text.oninput = () => { field().value = text.value; paint(); };
     for (const [key,range] of ranges) range.oninput = () => { active()[key] = Number(range.value); repaint(); };
