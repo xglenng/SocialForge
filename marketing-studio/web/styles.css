@@ -1645,3 +1645,46 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   border-radius: 9px;
   background: var(--surface);
 }
+
+.signup-sidekick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-block: 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, #e99b47 12%, var(--surface));
+}
+.signup-sidekick img {
+  flex: 0 0 auto;
+  width: clamp(58px, 16vw, 84px);
+  height: auto;
+  aspect-ratio: 7 / 8;
+  object-fit: contain;
+}
+.signup-sidekick p { margin: 4px 0 0; }
+
+.starter-mascot {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 12px 0 16px;
+  color: var(--muted);
+  font-size: .875rem;
+  text-align: center;
+}
+.starter-mascot-portrait {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: color-mix(in srgb, #e99b47 18%, var(--surface));
+}
+.starter-mascot-portrait img {
+  width: 62px;
+  height: 67px;
+  object-fit: contain;
+}

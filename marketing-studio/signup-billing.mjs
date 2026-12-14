@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { creditPack, readJson, respond } from './campaign-store.mjs';
+import { creditCosts, creditPack, readJson, respond } from './campaign-store.mjs';
 
 const stripeApi = 'https://api.stripe.com/v1';
 const checkoutPath = '/checkout/sessions';
@@ -37,6 +37,8 @@ export function createSignupBilling(store, env) {
   const topupPrice = env.SOCIALFORGE_STRIPE_CREDIT_PACK_PRICE_ID;
   const webhookSecret = env.SOCIALFORGE_STRIPE_CREDIT_WEBHOOK_SECRET;
   const portalConfiguration = env.SOCIALFORGE_STRIPE_PORTAL_CONFIGURATION_ID;
+  const directCancellationEnabled = env.SOCIALFORGE_STRIPE_SUBSCRIPTION_CANCELLATION_ENABLED === 'true'
+    || /^(sk|rk)_test_/.test(key ?? '');
   const portalEnabled = /^bpc_[A-Za-z0-9]+$/.test(portalConfiguration ?? '');
   const promoEnabled = !introEnabled && env.SOCIALFORGE_THREE_MONTH_PROMO_ENABLED === 'true';
   let publicOrigin;
@@ -59,7 +61,7 @@ export function createSignupBilling(store, env) {
   async function handle(request, response, origin, workspace) {
     if (!workspace?.startsWith('biz-')) return respond(response, 401, { error: 'Sign in to your business account.' });
     if (request.method === 'GET') return respond(response, 200, { promoEnabled: enabled && promoEnabled, annualEnabled: enabled && annualEnabled,
-      starterIntro:enabled && introEnabled ? {offers:starterIntros,extra:starterExtra,renewal:starterRenewal} : null });
+      starterIntro:enabled && introEnabled ? {offers:starterIntros,extra:starterExtra,renewal:starterRenewal,reelCredits:2*creditCosts.videoClip,imageCredits:creditCosts.image} : null });
     if (request.method !== 'POST' || request.headers.origin !== origin || origin !== publicOrigin) {
       return respond(response, 403, { error: 'Open SocialForge at its billing address to continue.' });
     }
@@ -155,6 +157,10 @@ export function createSignupBilling(store, env) {
       const subscription = await stripe('/subscriptions/' + encodeURIComponent(subscriptionId));
       const items = subscription.items?.data ?? [];
       const item = items[0];
+      const periodEnd = subscription.status === 'trialing' ? subscription.trial_end
+        : item?.current_period_end ?? subscription.current_period_end;
+      const canCancel = ['active', 'trialing', 'past_due', 'unpaid'].includes(subscription.status)
+        && Boolean(periodEnd) && !subscription.cancel_at_period_end && !subscription.cancel_at;
       if (!action) return respond(response, 200, {
         status: subscription.status,
         paidIntro:subscription.status === 'trialing' && starterIntros.some(option => option.id === subscription.metadata?.starter_intro),
@@ -162,16 +168,28 @@ export function createSignupBilling(store, env) {
         interval: item?.price?.recurring?.interval,
         intervalCount: item?.price?.recurring?.interval_count,
         amount: item?.price?.unit_amount, currency: item?.price?.currency,
-        endsAt: subscription.cancel_at ?? (subscription.cancel_at_period_end ? item?.current_period_end ?? subscription.current_period_end : null),
-        nextAt: subscription.status === 'trialing' ? subscription.trial_end : item?.current_period_end ?? subscription.current_period_end,
+        endsAt: subscription.cancel_at ?? (subscription.cancel_at_period_end ? periodEnd : subscription.ended_at ?? null),
+        nextAt: periodEnd,
         canManage: portalEnabled,
         canChange: portalEnabled && items.length === 1 && ['active', 'trialing'].includes(subscription.status) && !subscription.cancel_at_period_end && !subscription.cancel_at,
-        canCancel: portalEnabled && ['active', 'trialing', 'past_due', 'unpaid'].includes(subscription.status) && !subscription.cancel_at_period_end && !subscription.cancel_at
+        canCancel: canCancel && (directCancellationEnabled || portalEnabled)
       });
-      if (!portalEnabled) return respond(response, 503, { error: 'The SocialForge billing portal is not configured.' });
       let input;
       try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid billing action.' }); }
       if (!['manage', 'change', 'cancel'].includes(input?.action)) return respond(response, 400, { error: 'Choose a billing action.' });
+      if (input.action === 'cancel' && directCancellationEnabled) {
+        const scheduledEnd = subscription.cancel_at ?? (subscription.cancel_at_period_end ? periodEnd : null);
+        if (scheduledEnd) return respond(response, 200, { endsAt: scheduledEnd });
+        if (!canCancel) return respond(response, 409, { error: 'This subscription cannot be scheduled to cancel.' });
+        const params = new URLSearchParams(subscription.status === 'trialing'
+          ? { cancel_at: String(periodEnd), proration_behavior: 'none' }
+          : { cancel_at_period_end: 'true' });
+        const updated = await stripe('/subscriptions/' + encodeURIComponent(subscriptionId), params);
+        const endsAt = updated.cancel_at ?? (updated.cancel_at_period_end ? periodEnd : null);
+        if (!endsAt) throw new Error('Cancellation was not confirmed');
+        return respond(response, 200, { endsAt });
+      }
+      if (!portalEnabled) return respond(response, 503, { error: 'The SocialForge billing portal is not configured.' });
       const customer = subscription.customer;
       if (typeof customer !== 'string' || !/^cus_[A-Za-z0-9]+$/.test(customer)) throw new Error('Invalid Stripe customer');
       const returnUrl = publicOrigin + '/billing';
@@ -186,7 +204,7 @@ export function createSignupBilling(store, env) {
       const portal = await stripe('/billing_portal/sessions', params);
       return respond(response, 200, { url: portal.url });
     } catch {
-      return respond(response, 503, { error: 'Could not open Stripe billing. Try again shortly.' });
+      return respond(response, 503, { error: 'Could not complete the billing request. Try again shortly.' });
     }
   }
 

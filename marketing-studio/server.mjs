@@ -151,7 +151,7 @@ createServer(async (request, response) => {
     if (url.pathname === '/api/billing/manage') return await signupBilling.manage(request, response, origin.origin, workspace);
     if (url.pathname === '/api/billing/signup') return await signupBilling.handle(request, response, origin.origin, workspace);
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
-        !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname) &&
+        !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png', '/ember-tiger.png'].includes(url.pathname) &&
         !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
       if (['/', '/connections', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
@@ -178,7 +178,7 @@ createServer(async (request, response) => {
     }
     if (url.pathname === '/api/business') return await accounts.business(request, response, origin.origin, workspace);
 
-    const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png'].includes(url.pathname);
+    const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png', '/ember-tiger.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
       if (['/', '/connections', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();

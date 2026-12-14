@@ -16,7 +16,7 @@ function formatDate(timestamp) {
   return new Date(timestamp * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
-billingRequest().then(data => {
+function showBilling(data) {
   if (data.status === 'pilot') {
     el('billing-current').textContent = 'Pilot access';
     el('billing-summary').textContent = 'This workspace has no paid subscription.';
@@ -38,9 +38,10 @@ billingRequest().then(data => {
   for (const button of buttons) button.hidden = !data[{
     change: 'canChange', manage: 'canManage', cancel: 'canCancel'
   }[button.dataset.billingAction]];
-  actions.hidden = !data.canManage;
-  if (!data.canManage) message.textContent = 'The billing portal is currently unavailable.';
-}).catch(error => {
+  actions.hidden = buttons.every(button => button.hidden);
+}
+
+billingRequest().then(showBilling).catch(error => {
   el('billing-summary').textContent = 'Subscription details unavailable.';
   message.textContent = error.message;
 });
@@ -102,10 +103,19 @@ buyCredits.addEventListener('click', async () => {
 actions.addEventListener('click', async event => {
   const action = event.target.closest('[data-billing-action]')?.dataset.billingAction;
   if (!action) return;
+  if (action === 'cancel' && !window.confirm('Turn off automatic renewal? Your subscription stays active until the end of your current intro or billing period.')) return;
   buttons.forEach(button => { button.disabled = true; });
-  message.textContent = 'Opening Stripe…';
+  message.textContent = action === 'cancel' ? 'Turning off renewal…' : 'Opening Stripe…';
   try {
     const data = await billingRequest(action);
+    if (action === 'cancel' && data.endsAt) {
+      buttons.find(button => button.dataset.billingAction === 'cancel').hidden = true;
+      actions.hidden = buttons.every(button => button.hidden);
+      message.textContent = 'Automatic renewal is off. Your subscription ends ' + formatDate(data.endsAt) + '.';
+      buttons.forEach(button => { button.disabled = false; });
+      await billingRequest().then(showBilling).catch(() => {});
+      return;
+    }
     location.assign(data.url);
   } catch (error) {
     message.textContent = error.message;

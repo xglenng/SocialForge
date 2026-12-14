@@ -169,7 +169,7 @@ if (billingStep) {
   submit.disabled = true;
   request('/api/billing/signup').then(config => {
     if (config.starterIntro) {
-      const {offers,extra,renewal} = config.starterIntro;
+      const {offers,extra,renewal,reelCredits,imageCredits} = config.starterIntro;
       const dollars = cents => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
       const count = credits => new Intl.NumberFormat('en-US').format(credits);
       for (const [index,option] of offers.entries()) {
@@ -216,8 +216,15 @@ if (billingStep) {
         el('billing-intro-included').textContent = choice.weeks+' weeks of access and '+
           count(choice.credits+(addon.checked ? extra.credits : 0))+' credits';
         el('billing-intro-total').textContent = dollars(choice.amount+(addon.checked ? extra.amount : 0));
+        if (reelCredits > 0 && imageCredits > 0) {
+          const reels = Math.floor(choice.credits/reelCredits);
+          const images = Math.floor((choice.credits-reels*reelCredits)/imageCredits);
+          el('billing-intro-pace').textContent = 'Base bundle example over '+choice.weeks+' weeks · '+
+            reels+' finished 10-second Reels ('+reelCredits+' credits each) and '+
+            images+' generated images ('+imageCredits+' credits each).';
+        }
         el('billing-renewal-start').textContent = 'Starter renews automatically after '+choice.weeks+
-          ' weeks.';
+          ' weeks. Cancel in Billing before the renewal date.';
       };
       form.addEventListener('change',quote);
       quote();
@@ -263,6 +270,7 @@ if (billingStep) {
 } else if (isSignup || isForgot) {
   el('account-link-panel').hidden = false;
   el('signup-forgot').hidden = !isSignup;
+  el('signup-sidekick').hidden = !isSignup;
   el('forgot-signup').hidden = !isForgot;
   el('account-link-heading').textContent = isSignup ? 'Create a business account' : 'Reset your password';
   el('account-link-instructions').textContent = isSignup ? 'Enter your email. You’ll verify your address before setting up your business workspace.'

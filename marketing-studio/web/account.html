@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=starter-renewal-summary">
-<script src="/account.js?v=starter-renewal-summary" defer></script>
+<link rel="stylesheet" href="/styles.css?v=ember-billing">
+<script src="/account.js?v=ember-billing" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -29,6 +29,13 @@
     <h1 id="account-link-heading" tabindex="-1"></h1>
     <p id="account-link-instructions"></p>
     <p id="signup-email-help" hidden>Can’t find the message? Check your spam folder or <a href="/account?signup=1">try again</a>. If you already have an account, sign in or reset your password.</p>
+    <div class="signup-sidekick" id="signup-sidekick" hidden>
+      <img src="/ember-tiger.png" alt="" width="84" height="96">
+      <div>
+        <strong>Meet Ember, your creative sidekick</strong>
+        <p>Turn your website URL into a week of social posts.</p>
+      </div>
+    </div>
     <form id="account-link-form" class="form-stack">
       <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
       <button class="primary" type="submit">Send email</button>
@@ -45,11 +52,16 @@
         <label class="creation-overlay-toggle" id="billing-intro-extra"></label>
         <section class="starter-plan-summary" aria-labelledby="billing-summary-title">
           <h2 id="billing-summary-title">Your Starter package</h2>
+          <div class="starter-mascot">
+            <span class="starter-mascot-portrait"><img src="/ember-tiger.png" alt="" width="76" height="76"></span>
+            <span>Ember, your creative sidekick</span>
+          </div>
           <div class="starter-plan-breakdown" role="status">
             <div class="starter-plan-phase">
               <div>
                 <h3>Due today</h3>
                 <p id="billing-intro-included"></p>
+                <p id="billing-intro-pace"></p>
               </div>
               <p class="starter-phase-price" id="billing-intro-total"></p>
             </div>
