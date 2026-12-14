@@ -34,14 +34,14 @@ function wrapLines(text, width) {
   return lines;
 }
 
-function titleCard(text, { background, top, fontSize, width, plateColor = "#112c22" }) {
+function titleCard(text, { background, top, fontSize, width, plateColor = "#112c22", center = 360, plateWidth = 624 }) {
   const lines = wrapLines(text, width);
   const height = lines.length * (fontSize + 10) + 38;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">
     ${background ? '<rect width="720" height="1280" fill="#15543e"/><path d="M0 400L720 120V0H0Z" fill="#1c644d"/>' : ''}
-    <rect x="48" y="${top - fontSize - 8}" width="624" height="${height}" rx="22" fill="${plateColor}" fill-opacity=".9"/>
-    <text x="360" y="${top}" fill="#fff" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="${fontSize}">
-      ${lines.map((line, i) => `<tspan x="360" y="${top + i * (fontSize + 10)}">${escapeXml(line)}</tspan>`).join('')}
+    <rect x="${center - plateWidth / 2}" y="${top - fontSize - 8}" width="${plateWidth}" height="${height}" rx="22" fill="${plateColor}" fill-opacity=".9"/>
+    <text x="${center}" y="${top}" fill="#fff" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="${fontSize}">
+      ${lines.map((line, i) => `<tspan x="${center}" y="${top + i * (fontSize + 10)}">${escapeXml(line)}</tspan>`).join('')}
     </text>
     </svg>`;
   return new Resvg(svg).render().asPng();
@@ -186,7 +186,7 @@ export async function renderProductReferenceReel(media, overlay, seconds) {
     const headline = wrapLines(overlay.headline, 24).slice(0, 3)
       .map((line, i) => `<text y="${210 + i * 58}" font-size="48">${escapeXml(line)}</text>`).join('');
     const art = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">
-      <rect width="720" height="1280" fill="#fff0dd"/>
+      <rect width="720" height="1280" fill="#ffcf54"/>
       <rect x="54" y="374" width="612" height="668" rx="24" fill="#fffaf5"/>
       <g font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#27231f">
         <g transform="translate(360)"><text y="126" font-size="28">${escapeXml(overlay.brand)}</text>${headline}</g>
@@ -203,7 +203,12 @@ export async function renderProductReferenceReel(media, overlay, seconds) {
       "[1:v]fps=24,setpts=PTS-STARTPTS,scale=568:620:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[screen];[0:v][screen]overlay=x=(W-w)/2:y='708-h/2+32*max(0,1-t*3)',format=yuv420p[out]",
       '-map','[out]','-an','-t',String(seconds),'-c:v','libx264','-threads','2','-preset','veryfast','-movflags','+faststart',output
     ], { timeout:45000,maxBuffer:128*1024 });
-    return await assembleStoryClips([{ bytes: await readFile(output) }], null, { captions: overlay.captions }, seconds, [seconds]);
+    const captions = overlay.captions ?? [];
+    const productCallouts = (overlay.dashboardRows ?? []).map((text, index) => ({
+      text, center: index % 2 ? 490 : 230, top: [470, 660, 870][index],
+      timing: `gte(t,${1.5 + index * 2.3})*lt(t,${3.5 + index * 2.3})`
+    }));
+    return await assembleStoryClips([{ bytes: await readFile(output) }], null, { captions, productCallouts }, seconds, [seconds]);
   } finally {
     await rm(directory,{recursive:true,force:true});
   }
@@ -260,12 +265,13 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
       {demo:'create',timing:'gte(t,4.5)*lt(t,5.75)'},
       {demo:'review',timing:'gte(t,5.75)*lt(t,7)'}
     ] : [];
-    for (const {text,top,fontSize,width,timing,dashboard,demo} of [
+    for (const {text,top,fontSize,width,timing,dashboard,demo,center,plateWidth} of [
       {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.layout === 'full_frame' || presenterDemo ? 950 : 190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
       ...(upperDashboard && overlay.dashboardTitle ? [{
         text:overlay.dashboardTitle,dashboard:true,timing:`gte(t,4)*lt(t,${seconds - 2})`
       }] : []),
       ...graphics,
+      ...(overlay?.productCallouts ?? []).map(callout => ({ ...callout, fontSize:24, width:23, plateWidth:320 })),
       {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:presenterDemo ? 'gte(t,7)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end}) =>
         ({text,top:760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
@@ -273,7 +279,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
       if (!text && !demo) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');
       await writeFile(path,demo ? socialForgeDemoFrame(demo === 'review') :
-        dashboard ? dashboardOverlay(text, overlay.dashboardRows) : titleCard(text,{top,fontSize,width,plateColor:overlay?.neutralCaptions ? '#151515' : undefined}));
+        dashboard ? dashboardOverlay(text, overlay.dashboardRows) : titleCard(text,{top,fontSize,width,center,plateWidth,plateColor:overlay?.neutralCaptions || center ? '#151515' : undefined}));
       const inputIndex = inputs.length + Number(Boolean(audio)) + overlayInputs.length;
       const next = 'overlay' + overlayInputs.length;
       filters.push(`[${videoOutput}][${inputIndex}:v]overlay=enable='${timing}'[${next}]`);

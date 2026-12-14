@@ -85,7 +85,14 @@
           </label>
         </div>
         <div id="adapt-video-options" class="form-stack" hidden>
-          <label>Product screen from Media Library
+          <label>Video layout
+            <select name="videoLayout" required>
+              <option value="">Choose how to adapt this ad</option>
+              <option value="product_graphics">Product screen with animated callouts</option>
+              <option value="filmed">Filmed scenes or presenter</option>
+            </select>
+          </label>
+          <label id="adapt-product-screen" hidden>Product screen from Media Library
             <select name="productMedia"><option value="">Choose a screenshot or screen recording</option></select>
           </label>
           <p class="date">For ads built around an app or dashboard, choose your own JPEG screenshot or MP4 screen recording. SocialForge places it in a branded graphics layout.</p>

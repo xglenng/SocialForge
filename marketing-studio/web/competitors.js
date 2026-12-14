@@ -729,6 +729,12 @@ async function openAdCreator(item, saved, source) {
   captionPreview.replaceChildren();
   el('adapt-video-options').hidden = !video;
   el('adapt-image-options').hidden = video;
+  const layout = adForm.elements.videoLayout;
+  layout.disabled = !video;
+  const product = adForm.elements.productMedia;
+  product.replaceChildren(new Option('Choose a screenshot or screen recording', ''));
+  product.disabled = true;
+  el('adapt-product-screen').hidden = true;
   const logo = adForm.elements.brandLogo;
   logo.replaceChildren(new Option('Choose a JPEG logo', ''));
   logo.disabled = true;
@@ -774,21 +780,26 @@ async function openAdCreator(item, saved, source) {
       reference.recipe = recipe;
       captionCheck.disabled = false;
       if (!Number.isFinite(creditsRemaining)) throw new Error();
-      const product = adForm.elements.productMedia;
-      product.replaceChildren(new Option('Choose a screenshot or screen recording', ''));
       const media = mediaResponse?.ok ? await mediaResponse.json().catch(() => null) : null;
       if (adReference !== reference || !adDialog.open) return;
       for (const item of media?.items ?? []) {
         if (['image/jpeg', 'video/mp4'].includes(item.type)) product.add(new Option(item.name,item.id));
       }
-      product.onchange = () => {
-        const cost = (product.value ? recipe.productReferenceCost : recipe.cost) + state.cost;
-        el('adapt-generate').textContent = 'Generate video · ' + cost + ' credits';
-        el('adapt-generate').disabled = creditsRemaining < cost;
-        el('adapt-status').textContent = creditsRemaining < cost
-          ? 'You need ' + (cost - creditsRemaining) + ' more credits (' + creditsRemaining + ' available).' : '';
+      const updateVideoOptions = () => {
+        const graphics = layout.value === 'product_graphics';
+        el('adapt-product-screen').hidden = !graphics;
+        product.disabled = !graphics;
+        product.required = graphics;
+        const cost = (graphics ? recipe.productReferenceCost : recipe.cost) + state.cost;
+        el('adapt-generate').textContent = layout.value ? 'Generate video · ' + cost + ' credits' : 'Generate video';
+        el('adapt-generate').disabled = !layout.value || (graphics && !product.value) || creditsRemaining < cost;
+        el('adapt-status').textContent = graphics && !product.value
+          ? 'Choose a real product screenshot or screen recording from the Media Library.'
+          : layout.value && creditsRemaining < cost
+            ? 'You need ' + (cost - creditsRemaining) + ' more credits (' + creditsRemaining + ' available).' : '';
       };
-      product.onchange();
+      layout.onchange = product.onchange = updateVideoOptions;
+      updateVideoOptions();
     } catch {
       if (adReference === reference && adDialog.open) el('adapt-status').textContent = 'Video generation is currently unavailable.';
     }
@@ -804,7 +815,9 @@ adForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (adapting || !adReference) return;
   const { item, saved, source, video, recipe } = adReference;
-  if (video && !recipe) return;
+  const videoLayout = adForm.elements.videoLayout.value;
+  const productMediaId = videoLayout === 'product_graphics' ? adForm.elements.productMedia.value : undefined;
+  if (video && (!recipe || !videoLayout || (videoLayout === 'product_graphics' && !productMediaId))) return;
   if (video) {
     try {
       parseVideoCaptions(captionInput.value, recipe.duration);
@@ -821,8 +834,8 @@ adForm.addEventListener('submit', async event => {
       reference: adReferenceRequest(item,saved,source),
       direction: adForm.elements.direction.value.trim(),
       ...(video ? {
-        recipe: { id: recipe.id, cost: adForm.elements.productMedia.value ? recipe.productReferenceCost : recipe.cost },
-        productMediaId: adForm.elements.productMedia.value || undefined,
+        recipe: { id: recipe.id, cost: productMediaId ? recipe.productReferenceCost : recipe.cost },
+        productMediaId, videoLayout,
         requestId: crypto.randomUUID(), captions: captionInput.value.trim()
       } : {
         brandLogoId: adForm.elements.brandLogo.value || undefined,

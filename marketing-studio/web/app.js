@@ -3497,7 +3497,7 @@ async function generateSimilarImage(pending) {
       if (!job) {
         if (!pending.prompt) {
           const { brief, overlay } = await post('/api/competitors', {
-            ...pending.reference, output: 'video', direction: pending.direction, productMediaId: pending.productMediaId
+            ...pending.reference, output: 'video', direction: pending.direction, productMediaId: pending.productMediaId, videoLayout: pending.videoLayout
           });
           pending.prompt = brief;
           pending.overlay = overlay;

@@ -14,6 +14,6 @@ pages['/recipes'] = pages['/'].replace('<title>SocialForge · Marketing Studio</
 pages['/competitors'] = pages['/']
   .replace('<title>SocialForge · Marketing Studio</title>', '<title>Competitors · SocialForge</title>')
   .replace('<!-- competitors-view -->', () => competitorView)
-  .replace('</head>', '<script type="module" src="/competitors.js?v=graphics-led-ad"></script>\n</head>');
+  .replace('</head>', '<script type="module" src="/competitors.js?v=choose-ad-video-layout"></script>\n</head>');
 await mkdir(new URL('dist/server/', base), { recursive: true });
 await writeFile(new URL('dist/server/index.js', base), 'const pages = ' + JSON.stringify(pages) + ';\n' + entry);
