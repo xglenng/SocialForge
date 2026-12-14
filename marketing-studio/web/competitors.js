@@ -759,9 +759,10 @@ async function openAdCreator(item, saved, source) {
   }
   if (video) {
     try {
-      const [recipeResponse, usageResponse] = await Promise.all([
+      const [recipeResponse, usageResponse, mediaResponse] = await Promise.all([
         fetch('/api/creative-recipes'),
-        fetch('/api/generation-usage', { cache: 'no-store' })
+        fetch('/api/generation-usage', { cache: 'no-store' }),
+        fetch('/api/media', { cache: 'no-store' }).catch(() => null)
       ]);
       if (!recipeResponse.ok || !usageResponse.ok) throw new Error();
       const [{ enabled, recipes }, { creditsRemaining }] = await Promise.all([
@@ -770,16 +771,24 @@ async function openAdCreator(item, saved, source) {
       const recipe = recipes.find(item => item.id === 'multi_shot_video');
       if (!enabled || !recipe) throw new Error();
       if (adReference !== reference || !adDialog.open) return;
-      const cost = recipe.cost + state.cost;
-      el('adapt-generate').textContent = 'Generate video · ' + cost + ' credits';
       reference.recipe = recipe;
       captionCheck.disabled = false;
       if (!Number.isFinite(creditsRemaining)) throw new Error();
-      if (creditsRemaining < cost) {
-        el('adapt-status').textContent = 'You need ' + (cost - creditsRemaining) + ' more credits (' + creditsRemaining + ' available).';
-        return;
+      const product = adForm.elements.productMedia;
+      product.replaceChildren(new Option('Choose a screenshot or screen recording', ''));
+      const media = mediaResponse?.ok ? await mediaResponse.json().catch(() => null) : null;
+      if (adReference !== reference || !adDialog.open) return;
+      for (const item of media?.items ?? []) {
+        if (['image/jpeg', 'video/mp4'].includes(item.type)) product.add(new Option(item.name,item.id));
       }
-      el('adapt-generate').disabled = false;
+      product.onchange = () => {
+        const cost = (product.value ? recipe.productReferenceCost : recipe.cost) + state.cost;
+        el('adapt-generate').textContent = 'Generate video · ' + cost + ' credits';
+        el('adapt-generate').disabled = creditsRemaining < cost;
+        el('adapt-status').textContent = creditsRemaining < cost
+          ? 'You need ' + (cost - creditsRemaining) + ' more credits (' + creditsRemaining + ' available).' : '';
+      };
+      product.onchange();
     } catch {
       if (adReference === reference && adDialog.open) el('adapt-status').textContent = 'Video generation is currently unavailable.';
     }
@@ -811,7 +820,11 @@ adForm.addEventListener('submit', async event => {
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
       reference: adReferenceRequest(item,saved,source),
       direction: adForm.elements.direction.value.trim(),
-      ...(video ? { recipe: { id: recipe.id, cost: recipe.cost }, requestId: crypto.randomUUID(), captions: captionInput.value.trim() } : {
+      ...(video ? {
+        recipe: { id: recipe.id, cost: adForm.elements.productMedia.value ? recipe.productReferenceCost : recipe.cost },
+        productMediaId: adForm.elements.productMedia.value || undefined,
+        requestId: crypto.randomUUID(), captions: captionInput.value.trim()
+      } : {
         brandLogoId: adForm.elements.brandLogo.value || undefined,
         offerText: adForm.elements.offerText.value.trim()
       })

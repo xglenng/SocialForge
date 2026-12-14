@@ -3497,13 +3497,13 @@ async function generateSimilarImage(pending) {
       if (!job) {
         if (!pending.prompt) {
           const { brief, overlay } = await post('/api/competitors', {
-            ...pending.reference, output: 'video', direction: pending.direction
+            ...pending.reference, output: 'video', direction: pending.direction, productMediaId: pending.productMediaId
           });
           pending.prompt = brief;
           pending.overlay = overlay;
           sessionStorage.setItem(similarImageKey, JSON.stringify(pending));
         }
-        await post(path, { requestId: pending.requestId, quotedCost: pending.recipe.cost, prompt: pending.prompt, overlay: pending.overlay, captions: pending.captions });
+        await post(path, { requestId: pending.requestId, quotedCost: pending.recipe.cost, prompt: pending.prompt, overlay: pending.overlay, captions: pending.captions, productMediaId: pending.productMediaId });
       }
       ({ job } = await mediaRequest(path));
       while (job?.status === 'running') {

@@ -157,6 +157,39 @@ function dashboardOverlay(title, rows) {
   </svg>`).render().asPng();
 }
 
+export async function renderProductReferenceReel(media, overlay, seconds) {
+  const directory = await mkdtemp(join(tmpdir(), 'socialforge-product-reference-'));
+  try {
+    const video = media.type === 'video/mp4';
+    const source = join(directory, video ? 'product.mp4' : 'product.jpg');
+    const backdrop = join(directory, 'backdrop.png');
+    const output = join(directory, 'product-reel.mp4');
+    const headline = wrapLines(overlay.headline, 24).slice(0, 3)
+      .map((line, i) => `<text y="${210 + i * 58}" font-size="48">${escapeXml(line)}</text>`).join('');
+    const art = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">
+      <rect width="720" height="1280" fill="#fff0dd"/>
+      <rect x="54" y="374" width="612" height="668" rx="24" fill="#fffaf5"/>
+      <g font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#27231f">
+        <g transform="translate(360)"><text y="126" font-size="28">${escapeXml(overlay.brand)}</text>${headline}</g>
+        <rect x="80" y="1090" width="560" height="90" rx="26" fill="#27231f"/>
+        <text x="360" y="1147" font-size="30" fill="#fff0dd">${escapeXml(overlay.cta)}</text>
+      </g>
+    </svg>`).render().asPng();
+    await Promise.all([writeFile(source, media.bytes), writeFile(backdrop, art)]);
+    await run(ffmpeg, [
+      '-hide_banner','-loglevel','error','-nostdin','-filter_complex_threads','1',
+      '-loop','1','-framerate','24','-i',backdrop,
+      ...(video ? ['-stream_loop','-1','-protocol_whitelist','file','-f','mov'] : ['-loop','1','-framerate','24']),
+      '-i',source, '-filter_complex',
+      "[1:v]fps=24,setpts=PTS-STARTPTS,scale=568:620:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[screen];[0:v][screen]overlay=x=(W-w)/2:y='708-h/2+32*max(0,1-t*3)',format=yuv420p[out]",
+      '-map','[out]','-an','-t',String(seconds),'-c:v','libx264','-threads','2','-preset','veryfast','-movflags','+faststart',output
+    ], { timeout:45000,maxBuffer:128*1024 });
+    return await assembleStoryClips([{ bytes: await readFile(output) }], null, { captions: overlay.captions }, seconds, [seconds]);
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+}
+
 export async function assembleStoryClips(clips, audio, overlay, seconds = 15, durations = storyReelSegments[seconds], preserveFrame = false) {
   if (!ffmpeg || !durations || clips.length !== durations.length) throw new Error('The Reel footage is incomplete.');
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-clips-'));

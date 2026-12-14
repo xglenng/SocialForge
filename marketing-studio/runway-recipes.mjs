@@ -1,14 +1,15 @@
 import { animatedReelOptions, animatedReelLooks } from './web/campaign-refresh.js';
 import { createHash } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
-import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceFrame, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
+import { assembleStoryClips, cleanVideoDirection, parseVideoCaptions, readReferenceFrame, readReferenceRequest, recipeImageJpeg, referenceFrame, renderProductReferenceReel } from './reels.mjs';
 import { downloadRunwayAsset, runway } from './video-reels.mjs';
 
 export const similarVideoRenderCost = 130;
+export const productReferenceRenderCost = 15;
 
 const recipes = [
   {id:'product_ad',name:'Product Ad Reel',description:'Turn a product photo into a short vertical promo.',cost:236,duration:5,reference:true,outputs:1},
-  {id:'multi_shot_video',name:'Multi-Shot Reel',description:'Turn one story prompt into a vertical video with multiple scenes.',cost:similarVideoRenderCost,duration:10,reference:false,outputs:1},
+  {id:'multi_shot_video',name:'Multi-Shot Reel',description:'Turn one story prompt into a vertical video with multiple scenes.',cost:similarVideoRenderCost,duration:10,reference:false,outputs:1,productReferenceCost:productReferenceRenderCost},
   {id:'product_campaign_image',name:'Product Campaign Image',description:'Create four campaign images from a product photo.',cost:144,reference:true,outputs:4},
   {id:'product_swap',name:'Product Swap',description:'Replace a product in an existing video.',cost:428,duration:10,outputs:1,brief:false,files:[
     {name:'referenceVideo',label:'Original product video (1.8–15 seconds)',type:'video/mp4'},
@@ -170,9 +171,11 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       const item = await store.addMedia(workspace,id,{type:'video/mp4',name:recipe.name + ' · Captioned.mp4',bytes});
       return item ? respond(response,201,{item}) : respond(response,409,{error:'Make room in the Media Library for the captioned video.'});
     }
-    if (!key) return respond(response,503,{error:'Generation is unavailable.'});
+    const productGraphics = recipe.id === 'multi_shot_video' && input?.overlay?.layout === 'product_graphics';
+    const cost = productGraphics ? productReferenceRenderCost : recipe.cost;
+    if (!key && !productGraphics) return respond(response,503,{error:'Generation is unavailable.'});
     if (!uuid.test(input?.requestId ?? '') || typeof input.prompt !== 'string' ||
-        ((recipe.brief ?? true) === true && !input.prompt.trim()) || input.prompt.length > 1500 || input.quotedCost !== recipe.cost) {
+        ((recipe.brief ?? true) === true && !input.prompt.trim()) || input.prompt.length > 1500 || input.quotedCost !== cost) {
       return respond(response,400,{error:'Enter a short brief and check the recipe price.'});
     }
     if (recipe.animated && (typeof input.look !== 'string' || !Object.hasOwn(animatedReelLooks,input.look) ||
@@ -215,7 +218,7 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
       const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
       const { brand, headline, dashboardTitle, dashboardRows, cta } = input.overlay;
       overlay = { layout: input.overlay.layout === 'upper_dashboard' && clean(dashboardTitle,30)
-        ? 'upper_dashboard' : ['presenter_demo', 'interview'].includes(input.overlay.layout) ? input.overlay.layout : 'full_frame', brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
+        ? 'upper_dashboard' : ['presenter_demo', 'interview', 'product_graphics'].includes(input.overlay.layout) ? input.overlay.layout : 'full_frame', brand:clean(brand,28), headline:clean(headline,48), cta:clean(cta,38),
         dashboardTitle:clean(dashboardTitle,30), dashboardRows:Array.isArray(dashboardRows)
           ? dashboardRows.slice(0,3).map(row=>clean(row,24)).filter(Boolean) : [] };
       if (!overlay.headline || !overlay.cta) return respond(response,400,{error:'The video is missing its overlay copy.'});
@@ -241,10 +244,24 @@ export async function handleRunwayRecipes(request,response,url,workspace,store,k
         overlay = { captions: [{ start: recipe.duration - 3, end: recipe.duration, text: cta.slice(0, 75) }] };
       }
     }
-    const claim = await store.startRecipe(workspace,input.requestId,recipe.id,recipe.cost,recipe.outputs,overlay);
+    let productMedia;
+    if (productGraphics) {
+      if (!uuid.test(input.productMediaId ?? '')) return respond(response,422,{error:'Choose a real product screenshot or screen recording.'});
+      productMedia = await store.readMedia(workspace,input.productMediaId);
+      if (!['image/jpeg','video/mp4'].includes(productMedia?.type)) {
+        return respond(response,422,{error:'Choose an available product screenshot or screen recording.'});
+      }
+    }
+    const claim = await store.startRecipe(workspace,input.requestId,recipe.id,cost,recipe.outputs,overlay);
     if (claim.error) return respond(response,409,{error:claim.error});
     if (claim.started) {
       try {
+        if (productMedia) {
+          const bytes = await renderProductReferenceReel(productMedia,overlay,recipe.duration);
+          const saved = await store.finishRecipe(workspace,input.requestId,[{bytes,type:'video/mp4',name:'Similar video ad.mp4'}],null);
+          if (!saved) throw new Error('Make room in the Media Library for the finished video.');
+          return respond(response,202,{});
+        }
         const task = recipe.animated
           ? await runway(key,image ? '/image_to_video' : '/text_to_video',{
             model:'kling3.0_standard', ratio:'720:1280', duration:recipe.duration, audio:true,
