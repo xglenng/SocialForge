@@ -1340,6 +1340,11 @@ export async function createCampaignStore(connectionString) {
         if (result.subscription) {
           await client.query(`UPDATE socialforge_business_accounts SET billing_pending = false,
             billing_subscription_id = $2 WHERE workspace = $1`, [workspace, result.subscription]);
+          if (result.credits) {
+            await client.query(`INSERT INTO socialforge_credit_wallets (workspace,balance) VALUES ($1,$2)
+              ON CONFLICT (workspace) DO UPDATE SET balance = socialforge_credit_wallets.balance + EXCLUDED.balance`,
+            [workspace,result.credits]);
+          }
         } else if (result.id) {
           await client.query('UPDATE socialforge_business_accounts SET billing_checkout_id = $2 WHERE workspace = $1', [workspace, result.id]);
         }

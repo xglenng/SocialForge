@@ -4,6 +4,19 @@ import { creditPack, readJson, respond } from './campaign-store.mjs';
 const stripeApi = 'https://api.stripe.com/v1';
 const checkoutPath = '/checkout/sessions';
 const offer = 'SF3MONTHS';
+const starterIntros = [
+  {id:'2-week',weeks:2,amount:4499,credits:850},
+  {id:'4-week',weeks:4,amount:7999,credits:1550},
+  {id:'8-week',weeks:8,amount:11999,credits:2400}
+];
+const starterExtra = {amount:2900,credits:850};
+const starterRenewal = 9900;
+function addOneTimeItem(params,index,name,amount) {
+  params.set('line_items['+index+'][price_data][currency]','usd');
+  params.set('line_items['+index+'][price_data][unit_amount]',String(amount));
+  params.set('line_items['+index+'][price_data][product_data][name]',name);
+  params.set('line_items['+index+'][quantity]','1');
+}
 
 function threeMonthsFromNow() {
   const date = new Date();
@@ -19,12 +32,13 @@ export function createSignupBilling(store, env) {
   const key = env.STRIPE_SECRET_KEY;
   const price = env.SOCIALFORGE_STRIPE_STARTER_PRICE_ID || env.SOCIALFORGE_STRIPE_PRICE_ID;
   const annualPrice = env.SOCIALFORGE_STRIPE_STARTER_ANNUAL_PRICE_ID;
-  const annualEnabled = /^price_[A-Za-z0-9]+$/.test(annualPrice ?? '');
+  const introEnabled = env.SOCIALFORGE_STARTER_INTRO_ENABLED === 'true';
+  const annualEnabled = !introEnabled && /^price_[A-Za-z0-9]+$/.test(annualPrice ?? '');
   const topupPrice = env.SOCIALFORGE_STRIPE_CREDIT_PACK_PRICE_ID;
   const webhookSecret = env.SOCIALFORGE_STRIPE_CREDIT_WEBHOOK_SECRET;
   const portalConfiguration = env.SOCIALFORGE_STRIPE_PORTAL_CONFIGURATION_ID;
   const portalEnabled = /^bpc_[A-Za-z0-9]+$/.test(portalConfiguration ?? '');
-  const promoEnabled = env.SOCIALFORGE_THREE_MONTH_PROMO_ENABLED === 'true';
+  const promoEnabled = !introEnabled && env.SOCIALFORGE_THREE_MONTH_PROMO_ENABLED === 'true';
   let publicOrigin;
   try {
     const url = new URL(env.SOCIALFORGE_PUBLIC_URL || env.RENDER_EXTERNAL_URL);
@@ -44,7 +58,8 @@ export function createSignupBilling(store, env) {
 
   async function handle(request, response, origin, workspace) {
     if (!workspace?.startsWith('biz-')) return respond(response, 401, { error: 'Sign in to your business account.' });
-    if (request.method === 'GET') return respond(response, 200, { promoEnabled: enabled && promoEnabled, annualEnabled: enabled && annualEnabled });
+    if (request.method === 'GET') return respond(response, 200, { promoEnabled: enabled && promoEnabled, annualEnabled: enabled && annualEnabled,
+      starterIntro:enabled && introEnabled ? {offers:starterIntros,extra:starterExtra,renewal:starterRenewal} : null });
     if (request.method !== 'POST' || request.headers.origin !== origin || origin !== publicOrigin) {
       return respond(response, 403, { error: 'Open SocialForge at its billing address to continue.' });
     }
@@ -56,6 +71,9 @@ export function createSignupBilling(store, env) {
     if (interval !== 'month' && !(interval === 'year' && annualEnabled)) {
       return respond(response, 400, { error: 'Choose an available billing interval.' });
     }
+    const intro = introEnabled && starterIntros.find(option => option.id === input?.intro);
+    const extra = Boolean(intro && input?.extraCredits === 'on');
+    if (!input?.verifyOnly && introEnabled && !intro) return respond(response,400,{error:'Choose an introductory plan.'});
     const selectedPrice = interval === 'year' ? annualPrice : price;
     if (code && (!promoEnabled || code !== offer)) return respond(response, 400, { error: 'That offer code is invalid or unavailable.' });
     try {
@@ -68,11 +86,20 @@ export function createSignupBilling(store, env) {
             if (!['active', 'trialing'].includes(session.subscription?.status)) {
               return { error: 'Stripe is still confirming the subscription. Try again shortly.' };
             }
-            return { completed: true, subscription: session.subscription.id };
+            const purchasedIntro = starterIntros.find(option => option.id === session.metadata?.starter_intro);
+            const purchasedExtra = session.metadata?.starter_extra === 'yes';
+            if (purchasedIntro && (session.payment_status !== 'paid' || session.currency !== 'usd' ||
+                session.amount_total !== purchasedIntro.amount + (purchasedExtra ? starterExtra.amount : 0))) {
+              return { error:'Stripe is still confirming the introductory payment.' };
+            }
+            return { completed:true, subscription:session.subscription.id,
+              credits:purchasedIntro ? purchasedIntro.credits + (purchasedExtra ? starterExtra.credits : 0) : 0 };
           }
           if (session.status === 'open') {
             if (input?.verifyOnly || ((session.metadata?.trial_offer || '') === code &&
-                (session.metadata?.billing_interval || 'month') === interval)) return { url: session.url };
+                (session.metadata?.billing_interval || 'month') === interval &&
+                (session.metadata?.starter_intro || '') === (intro?.id || '') &&
+                (session.metadata?.starter_extra === 'yes') === extra)) return { url: session.url };
             await stripe(checkoutPath + '/' + encodeURIComponent(account.billing_checkout_id) + '/expire', new URLSearchParams());
           }
         }
@@ -88,6 +115,19 @@ export function createSignupBilling(store, env) {
         if (code) {
           params.set('metadata[trial_offer]', code);
           params.set('subscription_data[trial_end]', trialEnd);
+        }
+        if (intro) {
+          const renewal = await stripe('/prices/'+encodeURIComponent(selectedPrice));
+          if (!renewal.active || renewal.unit_amount !== starterRenewal || renewal.currency !== 'usd' ||
+              renewal.recurring?.interval !== 'month' || renewal.recurring?.interval_count !== 1) {
+            throw new Error('Starter renewal price does not match the signup offer.');
+          }
+          addOneTimeItem(params,1,'SocialForge Starter · '+intro.weeks+'-week intro',intro.amount);
+          if (extra) addOneTimeItem(params,2,'SocialForge · '+starterExtra.credits+' extra credits',starterExtra.amount);
+          params.set('subscription_data[trial_period_days]',String(intro.weeks*7));
+          params.set('subscription_data[metadata][starter_intro]',intro.id);
+          params.set('metadata[starter_intro]',intro.id);
+          if (extra) params.set('metadata[starter_extra]','yes');
         }
         const session = await stripe(checkoutPath, params);
         return { url: session.url, id: session.id };
@@ -117,6 +157,7 @@ export function createSignupBilling(store, env) {
       const item = items[0];
       if (!action) return respond(response, 200, {
         status: subscription.status,
+        paidIntro:subscription.status === 'trialing' && starterIntros.some(option => option.id === subscription.metadata?.starter_intro),
         plan: item?.price?.nickname || (item?.price?.id === price ? 'Starter' : 'SocialForge subscription'),
         interval: item?.price?.recurring?.interval,
         intervalCount: item?.price?.recurring?.interval_count,
@@ -165,7 +206,8 @@ export function createSignupBilling(store, env) {
     if (cached?.until > Date.now()) return cached.plan;
     if (!key) throw new Error('Stripe plan verification unavailable');
     const subscription = await stripe('/subscriptions/' + encodeURIComponent(subscriptionId));
-    const plan = ['active','trialing'].includes(subscription.status)
+    const paidIntro = subscription.status === 'trialing' && starterIntros.some(option => option.id === subscription.metadata?.starter_intro);
+    const plan = !paidIntro && ['active','trialing'].includes(subscription.status)
       ? planIds.get(subscription.items?.data?.[0]?.price?.id) ?? 'starter' : null;
     if (planCache.size >= 1000) planCache.clear();
     planCache.set(subscriptionId, { plan, until:Date.now() + 60000 });

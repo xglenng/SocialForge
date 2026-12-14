@@ -23,7 +23,7 @@ billingRequest().then(data => {
     return;
   }
   el('billing-current').textContent = data.plan;
-  const details = [data.status.replaceAll('_', ' ')];
+  const details = [data.paidIntro ? 'Paid intro' : data.status.replaceAll('_', ' ')];
   if (data.amount != null && data.currency && data.interval) {
     const amount = new Intl.NumberFormat(undefined, { style:'currency', currency:data.currency,
       currencyDisplay:'code' });
@@ -32,7 +32,7 @@ billingRequest().then(data => {
     details.push(amount.format(data.amount / divisor) + ' / ' + interval);
   }
   if (data.endsAt) details.push('Ends ' + formatDate(data.endsAt));
-  else if (data.nextAt && data.status === 'trialing') details.push('Trial ends ' + formatDate(data.nextAt));
+  else if (data.nextAt && data.status === 'trialing') details.push((data.paidIntro ? 'Monthly billing starts ' : 'Trial ends ') + formatDate(data.nextAt));
   else if (data.nextAt && data.status === 'active') details.push('Renews ' + formatDate(data.nextAt));
   el('billing-summary').textContent = details.join(' · ');
   for (const button of buttons) button.hidden = !data[{
@@ -112,3 +112,11 @@ actions.addEventListener('click', async event => {
     buttons.forEach(button => { button.disabled = false; });
   }
 });
+
+fetch('/api/billing/signup',{cache:'no-store'}).then(response => response.ok ? response.json() : null).then(data => {
+  if (!data?.starterIntro) return;
+  const dollars = cents => new Intl.NumberFormat(undefined,{style:'currency',currency:'USD'}).format(cents/100);
+  el('starter-plan-price').textContent = dollars(data.starterIntro.renewal)+' / month after intro';
+  el('starter-plan-intro').textContent = data.starterIntro.offers
+    .map(offer => offer.weeks+' weeks for '+dollars(offer.amount)).join(' · ');
+}).catch(() => {});

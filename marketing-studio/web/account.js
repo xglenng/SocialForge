@@ -165,7 +165,40 @@ if (billingStep) {
     event.preventDefault();
     send(form, '/api/billing/signup', 'POST', userValues(form), checkout);
   });
+  const submit = form.querySelector('button[type=submit]');
+  submit.disabled = true;
   request('/api/billing/signup').then(config => {
+    if (config.starterIntro) {
+      const {offers,extra,renewal} = config.starterIntro;
+      const dollars = cents => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
+      const count = credits => new Intl.NumberFormat('en-US').format(credits);
+      for (const [index,option] of offers.entries()) {
+        const label = document.createElement('label');
+        label.className = 'campaign-image-option';
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'intro';
+        input.value = option.id;
+        input.checked = index === 0;
+        const detail = document.createElement('span');
+        detail.textContent = option.weeks+' weeks · '+dollars(option.amount)+' · '+count(option.credits)+' credits';
+        label.append(input,detail);
+        el('billing-intro-options').append(label);
+      }
+      const addon = document.createElement('input');
+      addon.type = 'checkbox';
+      addon.name = 'extraCredits';
+      el('billing-intro-extra').append(addon,' Add '+count(extra.credits)+' credits for '+dollars(extra.amount)+' once');
+      const quote = () => {
+        const choice = offers.find(option => option.id === form.elements.intro.value);
+        el('billing-intro-total').textContent = dollars(choice.amount+(addon.checked ? extra.amount : 0))+
+          ' today, then '+dollars(renewal)+'/month after '+choice.weeks+' weeks.';
+      };
+      form.addEventListener('change',quote);
+      quote();
+      el('billing-intro').hidden = false;
+    }
+    submit.disabled = false;
     el('billing-offer').hidden = !config.promoEnabled;
     el('billing-interval-field').hidden = !config.annualEnabled;
     form.elements.interval.disabled = !config.annualEnabled;

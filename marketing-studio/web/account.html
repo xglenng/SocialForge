@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=mobile-single-scroll">
-<script src="/account.js?v=website-refresh" defer></script>
+<script src="/account.js?v=starter-intro" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -39,6 +39,12 @@
     <h1>Set up billing</h1>
     <p>Review your subscription price and billing terms in Stripe Checkout.</p>
     <form id="billing-form" class="form-stack">
+      <fieldset id="billing-intro" class="creation-fieldset form-stack" hidden>
+        <legend>Choose your Starter intro</legend>
+        <div id="billing-intro-options" class="form-stack"></div>
+        <label class="creation-overlay-toggle" id="billing-intro-extra"></label>
+        <p id="billing-intro-total" role="status"></p>
+      </fieldset>
       <label id="billing-interval-field" hidden>Billing interval
         <select name="interval" disabled><option value="month">Monthly</option><option value="year">Annual</option></select>
       </label>
