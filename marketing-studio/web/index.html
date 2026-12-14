@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=foreplay-industry-video">
-<script type="module" src="/app.js?v=instagram-story-handoff"></script>
+<script type="module" src="/app.js?v=instagram-story-download-handoff"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -545,12 +545,12 @@
       <input id="instagram-story-link" type="url" placeholder="https://">
     </label>
     <div class="draft-actions">
-      <button id="instagram-story-share" class="primary" type="button" hidden>Copy link &amp; share image</button>
+      <a id="instagram-story-open" class="primary" href="https://www.instagram.com/" target="_blank" rel="noopener">Copy link, download &amp; open Instagram</a>
       <button id="instagram-story-copy" class="secondary" type="button">Copy link</button>
       <a id="instagram-story-download" download="instagram-story.jpg">Download image</a>
       <a href="https://www.instagram.com/" target="_blank" rel="noopener">Open Instagram</a>
     </div>
-    <p class="date" id="instagram-story-help">Choose Instagram Stories if it appears in your share sheet. You can also download the image and select it in Instagram. Add a Link sticker and paste your link before posting.</p>
+    <p class="date" id="instagram-story-help">If the image lands in Downloads, open it and save it to Photos. In Instagram, choose Story, select the image, and paste your link into a Link sticker.</p>
     <p class="date" id="instagram-story-handoff-status" role="status"></p>
   </div>
 </dialog>

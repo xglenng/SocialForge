@@ -813,59 +813,47 @@ function renderCalendar() {
 function openInstagramStoryHandoff(id) {
   const dialog = el('instagram-story-handoff');
   const link = el('instagram-story-link');
-  const share = el('instagram-story-share');
   const status = el('instagram-story-handoff-status');
-  const imageUrl = '/api/media/' + encodeURIComponent(id);
   const download = el('instagram-story-download');
-  const controller = new AbortController();
-  dialog.addEventListener('close', () => controller.abort(), { once: true });
+  const openInstagram = el('instagram-story-open');
   link.value = profile?.name === 'Maia Front Desk'
     ? 'https://app.maia.gavakatasoftware.com/signup?plan=starter'
     : (profile?.ctaUrl || profile?.website || '');
-  download.href = imageUrl;
+  download.href = '/api/media/' + encodeURIComponent(id);
   status.textContent = '';
-  share.hidden = true;
-  share.onclick = null;
+
   const copyLink = () => {
     const value = link.value.trim();
     if (!/^https?:\/\//i.test(value) || !link.checkValidity()) {
       status.textContent = 'Enter a valid website link for your sticker.';
       link.focus();
-      return null;
+      return false;
     }
-    return (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(() => {
-      status.textContent = 'Link copied. Paste it into the Link sticker in Instagram.';
-    }, () => {
+    const clipboard = navigator.clipboard;
+    const selectLink = () => {
       link.focus();
       link.select();
       status.textContent = 'Copy the selected link, then paste it into the Link sticker in Instagram.';
-    });
-  };
-  el('instagram-story-copy').onclick = () => { copyLink(); };
-  dialog.showModal();
-  if (!navigator.share || !navigator.canShare) return;
-  void fetch(imageUrl, { signal: controller.signal }).then(async response => {
-    if (!response.ok) return;
-    const blob = await response.blob();
-    if (controller.signal.aborted || blob.type !== 'image/jpeg') return;
-    const files = [new File([blob], 'instagram-story.jpg', { type: blob.type })];
-    if (!navigator.canShare({ files })) return;
-    share.hidden = false;
-    share.onclick = async () => {
-      const copied = copyLink();
-      if (!copied) return;
-      share.disabled = true;
-      try {
-        await navigator.share({ files });
-        await copied;
-      } catch (error) {
-        await copied;
-        if (error.name !== 'AbortError') status.textContent += ' Download the image and open Instagram to finish.';
-      } finally {
-        share.disabled = false;
-      }
     };
-  }).catch(() => { /* Download remains available. */ });
+    if (!clipboard?.writeText) {
+      selectLink();
+      return false;
+    }
+    void clipboard.writeText(value).then(() => {
+      status.textContent = 'Link copied. Paste it into the Link sticker in Instagram.';
+    }, selectLink);
+    return true;
+  };
+
+  el('instagram-story-copy').onclick = copyLink;
+  openInstagram.onclick = event => {
+    if (!copyLink()) {
+      event.preventDefault();
+      return;
+    }
+    download.click();
+  };
+  dialog.showModal();
 }
 
 function preview(index, finalReview = false) {
