@@ -4810,17 +4810,67 @@ el('creation-edit-lines').addEventListener('click', async () => {
     const field = () => fields[adTextLayers.find(([key]) => key === picker.value)[1]];
     const targets = [];
     const refresh = !lineEditor.hidden;
+    const handles = document.createElement('div');
+    handles.className = 'ad-line-handles';
+
+    function positionTarget(target, box, line) {
+      target.style.left = line.x + '%';
+      target.style.top = 100 * box.top / canvas.height + '%';
+      target.style.width = 100 * box.width / canvas.width + '%';
+      target.style.height = 100 * box.height / canvas.height + '%';
+      target.style.setProperty('--ad-line-angle',(line.angle ?? 0) + 'deg');
+    }
+
+    function addHandle(key, label, icon) {
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = 'ad-line-handle ad-line-handle-' + key;
+      handle.setAttribute('aria-label',label);
+      handle.textContent = icon;
+      let gesture;
+      const measure = (event, cx, cy) => key === 'size'
+        ? Math.hypot(event.clientX-cx,event.clientY-cy)
+        : Math.atan2(event.clientY-cy,event.clientX-cx) * 180 / Math.PI;
+      const update = (line, value) => {
+        line[key] = key === 'size' ? Math.max(2,Math.min(10,Math.round(value*2)/2))
+          : ((Math.round(value)+180)%360+360)%360-180;
+        select();
+      };
+      handle.onpointerdown = event => {
+        if (event.button !== 0) return;
+        const bounds = handles.getBoundingClientRect();
+        const cx = bounds.left+bounds.width/2;
+        const cy = bounds.top+bounds.height/2;
+        const line = active();
+        gesture = {cx,cy,line,start:measure(event,cx,cy),value:line[key] ?? 0};
+        handle.setPointerCapture(event.pointerId);
+      };
+      handle.onpointermove = event => {
+        if (!gesture || !handle.hasPointerCapture(event.pointerId)) return;
+        const {cx,cy,line,start,value} = gesture;
+        const current = measure(event,cx,cy);
+        update(line,key === 'size' ? value*current/Math.max(1,start) : value+current-start);
+      };
+      handle.onlostpointercapture = () => { gesture = undefined; };
+      handle.onkeydown = event => {
+        const direction = ({ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1})[event.key];
+        if (!direction) return;
+        event.preventDefault();
+        const line = active();
+        update(line,(line[key] ?? 0) + direction*(key === 'size' ? .5 : 1));
+      };
+      handles.append(handle);
+    }
+
     function paint() {
       context.drawImage(image,0,0);
       for (const [key,name,button] of targets) {
         const line = session.lineLayout[key];
         const box = drawAdTextLine(context,canvas,fields[name].value,line,fields);
-        button.style.left = line.x + '%';
-        button.style.top = 100 * box.top / canvas.height + '%';
-        button.style.width = 100 * box.width / canvas.width + '%';
-        button.style.height = 100 * box.height / canvas.height + '%';
-        button.style.setProperty('--ad-line-angle',(line.angle ?? 0) + 'deg');
-        button.setAttribute('aria-pressed',String(key === picker.value));
+        positionTarget(button,box,line);
+        const selected = key === picker.value;
+        button.setAttribute('aria-pressed',String(selected));
+        if (selected) positionTarget(handles,box,line);
       }
     }
     function select() {
@@ -4859,6 +4909,9 @@ el('creation-edit-lines').addEventListener('click', async () => {
       surface.append(button);
       targets.push([key,name,button]);
     }
+    addHandle('size','Resize selected text. Drag or use arrow keys.','⤡');
+    addHandle('angle','Rotate selected text. Drag or use arrow keys.','↻');
+    surface.append(handles);
     picker.onchange = select;
     text.oninput = () => { field().value = text.value; paint(); };
     for (const [key,range] of ranges) range.oninput = () => { active()[key] = Number(range.value); repaint(); };
