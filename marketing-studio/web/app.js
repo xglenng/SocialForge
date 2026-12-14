@@ -958,6 +958,7 @@ function preview(index, finalReview = false) {
     if (!creationReturn || creationReturn.draftIds[0] !== campaign.drafts?.[index]?.[8] ||
         publishedPlatforms(index).length || isScheduled(index) || activePublications.has(publicationKey(index))) return;
     creation = creationReturn.session;
+    setCreationWorking(false);
     creationPage.hidden = false;
     creationPage.parentElement.classList.add('is-creating');
     el('breadcrumb').textContent = 'Workspace / Create';
