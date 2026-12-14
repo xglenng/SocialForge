@@ -159,7 +159,7 @@ function dashboardOverlay(title, rows) {
   </svg>`).render().asPng();
 }
 
-export async function renderAdOverlay(item, { brand, benefit, cta, style }) {
+export async function renderAdOverlay(item, { brand, benefit, cta, style, position }) {
   const video = item.type === 'video/mp4';
   const directory = await mkdtemp(join(tmpdir(),'socialforge-ad-overlay-'));
   try {
@@ -195,11 +195,14 @@ export async function renderAdOverlay(item, { brand, benefit, cta, style }) {
     ],{timeout:12000,maxBuffer:128*1024});
     const dimensions = [...stderr.matchAll(/Video:[^\n]*?\b(\d{2,5})x(\d{2,5})\b/g)].at(-1);
     if (!dimensions) throw new Error('Ad overlay media dimensions are unavailable.');
-    const width = Math.floor(Math.min(Number(dimensions[1]),Number(dimensions[2]) * 1.65) / 2) * 2;
+    const [frameWidth,frameHeight] = dimensions.slice(1).map(Number);
+    const width = Math.floor(Math.min(frameWidth * (position && position.x !== 50 ? .8 : 1),frameHeight * 1.65,frameHeight * 650 / height) / 2) * 2;
+    const x = position ? `(W-w)*${position.x / 100}` : '(W-w)/2';
+    const y = position ? `(H-h)*${.06 + position.y * .0088}` : `H-h-H*${sign ? .09 : .12}`;
     await run(ffmpeg,[
       '-hide_banner','-loglevel','error','-nostdin','-filter_complex_threads','1',...input,
       '-threads','1','-f','image2','-i',overlay,
-      '-filter_complex',`[1:v]scale=${width}:-2[plate];[0:v][plate]overlay=x=(W-w)/2:y=H-h-H*${sign ? .09 : .12}[out]`,
+      '-filter_complex',`[1:v]scale=${width}:-2[plate];[0:v][plate]overlay=x=${x}:y=${y}[out]`,
       '-map','[out]',...(video ? ['-map','0:a:0?','-c:a','aac','-b:a','128k','-c:v','libx264',
         '-pix_fmt','yuv420p','-threads','2','-preset','veryfast','-crf','22','-maxrate','2M','-bufsize','4M','-movflags','+faststart']
         : ['-frames:v','1','-c:v','mjpeg','-q:v','2','-update','1']),

@@ -96,13 +96,17 @@ export async function handleMedia(request, response, url, workspace, store) {
         input[key].trim() && input[key].length <= limit)) {
       return respond(response,400,{error:'Enter a business name, benefit, and call to action within the limits shown.'});
     }
+    const position = input.position;
+    if (position != null && ![position.x,position.y].every(value => Number.isInteger(value) && value >= 0 && value <= 100)) {
+      return respond(response,400,{error:'Choose a text position within the image or video.'});
+    }
     if (activeAdOverlays.has(workspace)) return respond(response,409,{error:'An ad preview is already rendering.'});
     activeAdOverlays.add(workspace);
     try {
       const file = await store.readMedia(workspace,id);
       if (!file) return respond(response,404,{error:'This asset is no longer in the Media Library.'});
       const overlay = Object.fromEntries(fields.map(([key]) => [key,input[key].trim()]));
-      return sendMedia(request,response,{type:file.type,bytes:await renderAdOverlay(file,{ ...overlay, style:input.style })});
+      return sendMedia(request,response,{type:file.type,bytes:await renderAdOverlay(file,{ ...overlay, style:input.style, position })});
     } catch (error) {
       console.warn('Ad overlay render failed:',error.code ?? error.name,String(error.stderr ?? '').slice(0,400));
       return respond(response,422,{error:'Could not render the ad text on this asset. Try a different image or video.'});

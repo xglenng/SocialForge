@@ -4647,6 +4647,9 @@ async function prepareCreationAdOverlay(session, item) {
     style: fields.overlayStyle.value
   };
   if (Object.values(overlay).some(value => !value)) throw new Error('Enter your business name, a benefit, and a call to action.');
+  const x = Number(fields.overlayX.value);
+  const y = Number(fields.overlayY.value);
+  if (x !== 50 || y !== 80) overlay.position = { x, y };
   const key = JSON.stringify([item.id,overlay]);
   if (session.renderedOverlay?.key === key) return session.renderedOverlay;
   const response = await fetch('/api/media/' + encodeURIComponent(item.id) + '?ad-overlay', {

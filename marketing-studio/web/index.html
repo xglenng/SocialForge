@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=direct-post-review">
-<script type="module" src="/app.js?v=editable-back-review"></script>
+<script type="module" src="/app.js?v=ad-text-position"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -221,6 +221,13 @@
         <label>Business name <input name="overlayBrand" maxlength="54"></label>
         <label>Benefit <input name="overlayBenefit" maxlength="76" placeholder="What does the customer get?"></label>
         <label>Call to action <input name="overlayCta" maxlength="48"></label>
+        <label>Horizontal position
+          <input type="range" name="overlayX" min="0" max="100" value="50" aria-describedby="overlay-position-help">
+        </label>
+        <label>Vertical position
+          <input type="range" name="overlayY" min="0" max="100" value="80" aria-describedby="overlay-position-help">
+        </label>
+        <p class="date" id="overlay-position-help">Move the business name, benefit, and call to action together. Use Preview ad to check placement.</p>
       </div>
     </fieldset>
     <div class="creation-review-actions">
