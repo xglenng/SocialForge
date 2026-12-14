@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=photo-text-rotation">
-<script type="module" src="/app.js?v=photo-text-rotation"></script>
+<script type="module" src="/app.js?v=photo-rotation-accessible"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -205,9 +205,11 @@
               <label>Line size <input id="creation-line-size" type="range" min="2" max="10" step=".5"></label>
               <label>Line horizontal position <input id="creation-line-x" type="range" min="10" max="90"></label>
               <label>Line vertical position <input id="creation-line-y" type="range" min="5" max="95"></label>
-              <label>Line rotation <output id="creation-line-angle-value" for="creation-line-angle">0°</output>
-                <input id="creation-line-angle" type="range" min="-180" max="180" value="0">
-              </label>
+              <div>
+                <label for="creation-line-angle">Line rotation</label>
+                <output id="creation-line-angle-value" for="creation-line-angle" aria-hidden="true">0°</output>
+                <input id="creation-line-angle" type="range" min="-180" max="180" value="0" aria-valuetext="0 degrees">
+              </div>
             </div>
           </details>
         </div>

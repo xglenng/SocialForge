@@ -4830,7 +4830,9 @@ el('creation-edit-lines').addEventListener('click', async () => {
       repaint();
     }
     function repaint() {
-      el('creation-line-angle-value').value = (active().angle ?? 0) + '°';
+      const angle = active().angle ?? 0;
+      el('creation-line-angle-value').value = angle + '°';
+      el('creation-line-angle').setAttribute('aria-valuetext',angle + (Math.abs(angle) === 1 ? ' degree' : ' degrees'));
       paint();
     }
     surface.replaceChildren();
