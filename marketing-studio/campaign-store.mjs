@@ -45,7 +45,7 @@ function validCampaign(campaign, workspace, profile) {
       (campaign.source !== null && !(workspace !== 'embellished-studios' ? validBusinessSource(campaign.source, profile) : validSource(campaign.source)))) return false;
 
   const { drafts, scheduled, source, approved = [], edits = {}, planDates = {}, media = {}, bundles = {}, destinations = {}, immediate = {}, instagramStories = {}, draftBriefs = {} } = campaign;
-  if (drafts !== undefined && (!source || !Array.isArray(drafts) || !drafts.length || drafts.length > maxCampaignDrafts ||
+  if (drafts !== undefined && (!source || !Array.isArray(drafts) || drafts.length > maxCampaignDrafts ||
       !drafts.every(row => Array.isArray(row) && (row.length === 6 || ((row.length === 8 || (row.length === 9 && row[7] === 'manual' &&
         typeof row[8] === 'string' && jobIdPattern.test(row[8]))) &&
         ['reel','carousel','graphic','story','email'].includes(row[6]) && typeof row[7] === 'string' && row[7].length <= 40)) &&

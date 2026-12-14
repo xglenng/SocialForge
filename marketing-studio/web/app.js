@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts } from './campaign-refresh.js?v=draft-limit-200';
+import { requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=library-delete';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -1908,6 +1908,23 @@ document.addEventListener('click', async event => {
     if (await updateCampaign({ approved: [...(campaign.approved ?? []), ...newlyApproved] })) {
       announce(newlyApproved.length === 1 ? 'Copy approved for 1 post.' : 'Copy approved for ' + newlyApproved.length + ' posts.');
     }
+  } else if (button.id === 'delete-selected-drafts') {
+    const indices = deletableDraftSelection();
+    if (busy || activePublications.size || !indices.length) return;
+    const label = indices.length === 1 ? '1 draft' : indices.length + ' drafts';
+    if (!window.confirm('Permanently delete ' + label + ' from the Content Library? Attached files stay in the Media Library.')) return;
+    const {changes,positions} = removeCampaignDrafts(campaign,originalDrafts(),new Set(indices));
+    const remap = map => new Map([...map].flatMap(([key,value]) =>
+      typeof key !== 'number' ? [[key,value]] : positions.has(key) ? [[positions.get(key),value]] : []));
+    if (await updateCampaign(changes)) {
+      postedCalendarDrafts = remap(postedCalendarDrafts);
+      const feedback = remap(publicationFeedback);
+      publicationFeedback.clear();
+      for (const [key,value] of feedback) publicationFeedback.set(key,value);
+      selectedItems.clear();
+      render();
+      announce('Deleted ' + label + '.');
+    }
   } else if (button.id === 'attach-selected') {
     openMedia([...selectedItems]);
   } else if (button.id === 'create-video-reel') {
@@ -2228,6 +2245,12 @@ let chosenMedia = [];
 let libraryBusy = false;
 let libraryLoading = false;
 
+function deletableDraftSelection(visible = items()) {
+  if (view !== 'library' || display === 'calendar' || !campaign.drafts) return [];
+  return visible.filter(({index}) => selectedItems.has(index) && !publishedPlatforms(index).length && !isScheduled(index))
+    .map(({index}) => index);
+}
+
 function updateMediaTools() {
   const shared = storageMode === 'shared';
   const canSelect = display !== 'calendar' && ['shared', 'browser'].includes(storageMode);
@@ -2246,7 +2269,13 @@ function updateMediaTools() {
   el('approve-selected').disabled = busy || !visible.some(({ index }) => selectedItems.has(index) && !isApproved(index));
   el('attach-selected').hidden = !shared || !canSelect;
   el('attach-selected').disabled = busy || !selectedCount;
-  el('selection-count').textContent = selectedCount ? selectedCount + ' selected' : '';
+  const deletable = deletableDraftSelection(visible).length;
+  const deleteButton = el('delete-selected-drafts');
+  deleteButton.hidden = view !== 'library' || !canSelect || !selectedCount;
+  deleteButton.disabled = busy || Boolean(activePublications.size) || !deletable;
+  deleteButton.textContent = deletable && deletable !== selectedCount ? 'Delete '+deletable+(deletable === 1 ? ' draft' : ' drafts') : 'Delete selected drafts';
+  el('selection-count').textContent = selectedCount ? selectedCount + ' selected' +
+    (view === 'library' && deletable < selectedCount ? ' · Only unpublished, unscheduled drafts can be deleted.' : '') : '';
 }
 
 async function mediaRequest(path, options = {}) {

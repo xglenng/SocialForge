@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=review-action-icons">
-<script type="module" src="/app.js?v=close-published-preview"></script>
+<script type="module" src="/app.js?v=delete-library-drafts"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -394,6 +394,7 @@
     <div class="media-tools" id="media-tools" hidden>
       <label id="select-all-label" class="select-all"><input type="checkbox" id="select-all" class="row-selection"> <span id="select-all-text">Select all posts</span></label>
       <button class="secondary" id="approve-selected" type="button" disabled>Approve selected copy</button>
+      <button class="secondary" id="delete-selected-drafts" type="button" hidden disabled>Delete selected drafts</button>
       <button class="secondary" id="open-library" type="button">Media library</button>
       <button class="secondary" id="attach-selected" type="button" disabled>Attach to selected</button>
       <span id="selection-count" role="status"></span>

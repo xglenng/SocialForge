@@ -40,6 +40,27 @@ export function destinationsFor(campaign, draft, index) {
   return [draft[1]];
 }
 
+export function removeCampaignDrafts(campaign, drafts, removed) {
+  const positions = new Map();
+  const kept = drafts.filter((draft,index) => {
+    if (removed.has(index)) return false;
+    positions.set(index,positions.size);
+    return true;
+  });
+  const ids = new Set(kept.map(draft => draft[8]).filter(Boolean));
+  const next = {drafts:kept};
+  for (const key of ['approved','scheduled','calendarHidden','dashboardHidden']) {
+    next[key] = (campaign[key] ?? []).filter(index => positions.has(index)).map(index => positions.get(index));
+  }
+  for (const key of ['edits','planDates','media','bundles','destinations','immediate','instagramStories','draftBriefs']) {
+    next[key] = Object.fromEntries(Object.entries(campaign[key] ?? {}).flatMap(([index,value]) =>
+      positions.has(Number(index)) && (key !== 'instagramStories' || ids.has(value))
+        ? [[positions.get(Number(index)),value]] : []));
+  }
+  next.adOverlays = Object.fromEntries(Object.entries(campaign.adOverlays ?? {}).filter(([id]) => ids.has(id)));
+  return {changes:next,positions};
+}
+
 export function preserveApprovedPosts(previous, previousDrafts, next) {
   if (!previous || !previousDrafts?.length) return next;
 
