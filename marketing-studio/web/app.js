@@ -3891,7 +3891,7 @@ function updateAnimationMode() {
   updateScreenCaptureRequirement();
   el('creation-animation-reference-help').textContent = (animated
     ? 'A photo sets the opening frame. For an MP4, the reel uses its first frame.'
-    : 'The narrated video uses your image or plays your clip during the walkthrough.') +
+    : 'The walkthrough uses your image or plays the full MP4 with narration in place of the clip’s original audio.') +
     ' JPEG or PNG up to 8 MB, or MP4 up to 24 MB. Transparent PNG areas use a white background.';
 }
 

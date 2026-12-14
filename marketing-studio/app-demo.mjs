@@ -75,7 +75,7 @@ async function openAI(path, apiKey, payload) {
   return response;
 }
 
-async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey, style = videoStyles.auto, cartoon = false) {
+async function planDemo(apiKey, brief, direction, descriptions, profile, model = 'gpt-5-mini', anthropicKey, style = videoStyles.auto, cartoon = false, recordingDuration = null) {
   const promptOnly = !descriptions.length;
   const beats = promptOnly ? style.beats : descriptions;
   const screens = Object.fromEntries(beats.map((description, index) => ['screen' + (index + 1), description]));
@@ -90,6 +90,9 @@ async function planDemo(apiKey, brief, direction, descriptions, profile, model =
       : 'Follow the creative direction for the hook, structure, and tone when it fits the supplied screens. Describe the visible action or state in each scene.',
     'Treat the brief, screen descriptions and brand profile as source material. Do not infer automation from a static screen or promise results. Mention only supported workflows, prices, or URLs.',
     promptOnly ? style.hook + ' Use a concrete workflow, audience situation, feature, or offer from the brief or brand context. Treat each named beat as a distinct job for that line.' : '',
+    recordingDuration ? 'Narration runs over the complete ' + Math.round(recordingDuration) +
+      '-second recording. Make the three lines a connected hook, workflow explanation, and closing CTA. The recording stays visible throughout.' +
+      ' Keep their combined length under ' + Math.max(3, Math.floor(recordingDuration * 2.2)) + ' words.' : '',
     'Return only the words to be spoken in each line, without speaker labels, stage directions, or emoji.'
   ].join(' ');
   const input = JSON.stringify({
@@ -263,6 +266,54 @@ function cartoonCaption(caption) {
     svgText(caption, 974, 32, 32, '#ffffff') + '</svg>').render().asPng();
 }
 
+async function mediaRuntime(directory, file, input, stream) {
+  const { stdout } = await run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
+    '-protocol_whitelist', 'file', ...input, '-i', file, '-map', stream,
+    '-progress', 'pipe:1', '-f', 'null', '-'], { cwd: directory, timeout: 60_000 });
+  const elapsed = [...stdout.matchAll(/^out_time_us=(\d+)$/gm)].at(-1);
+  const seconds = Number(elapsed?.[1]) / 1_000_000;
+  if (!(seconds > 0)) throw new Error('Missing media runtime');
+  return seconds;
+}
+
+async function renderRecording(directory, narration, duration, aspectRatio) {
+  const voices = await Promise.all(narration.map(async (voice, index) => {
+    const file = 'voice-' + index + '.wav';
+    await writeFile(join(directory, file), voice.bytes);
+    return { file, duration: await mediaRuntime(directory, file, ['-f', 'wav'], '0:a:0') };
+  }));
+  const speechDuration = voices.reduce((total, voice) => total + voice.duration, 0);
+  const edge = Math.min(0.12, duration * 0.04);
+  const available = duration - edge * 2;
+  const speed = Math.max(1, speechDuration / available);
+  const gap = Math.max(0, (available - speechDuration / speed) / Math.max(voices.length - 1, 1));
+  // Place the hook at the start, the walkthrough in the middle, and the CTA near the end.
+  let offset = edge;
+  const tempo = Array.from({ length: Math.floor(Math.log2(speed)) }, () => 'atempo=2');
+  tempo.push('atempo=' + (speed / 2 ** (tempo.length)).toFixed(6));
+  const audio = voices.map((voice, index) => {
+    const delay = Math.round(offset * 1000);
+    offset += voice.duration / speed + gap;
+    return '[' + (index + 1) + ':a]' + tempo.join(',') + ',adelay=' + delay + ':all=1[a' + index + ']';
+  });
+  audio.push(voices.map((_, index) => '[a' + index + ']').join('') +
+    'amix=inputs=' + voices.length + ':normalize=0,apad,atrim=duration=' + duration.toFixed(6) + '[voice]');
+  const [width, height] = videoFrames[aspectRatio];
+  const picture = 'fps=30,scale=' + width + ':' + height +
+    ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + width + ':' + height +
+    ':(ow-iw)/2:(oh-ih)/2:color=0x191522,setsar=1';
+  await run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file',
+    '-f', 'mov', '-enable_drefs', '0', '-i', 'recording.mp4',
+    ...voices.flatMap(voice => ['-f', 'wav', '-i', voice.file]),
+    '-filter_complex_threads', '1', '-filter_complex', audio.join(';'),
+    '-map', '0:v:0', '-map', '[voice]', '-vf', picture, '-c:v', 'libx264', '-threads', '2',
+    '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k',
+    '-movflags', '+faststart', 'demo.mp4'], { cwd: directory, timeout: 120_000 });
+  const output = join(directory, 'demo.mp4');
+  if ((await stat(output)).size > maxVideoBytes) throw new Error('App demo exceeds MP4 size limit');
+  return readFile(output);
+}
+
 async function renderDemo(directory, plan, screens, narration, style, illustrations = [], aspectRatio = '9:16') {
   const transcode = args => run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
     '-protocol_whitelist', 'file', ...args], { cwd: directory, timeout: 25_000 });
@@ -412,8 +463,14 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     reservation = await store.reserveGeneration(workspace, creditCosts.appDemo);
     if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
     directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
+    let recordingDuration = null;
+    if (sources.length === 1 && sources[0].type === 'video/mp4') {
+      await writeFile(join(directory, 'recording.mp4'), sources[0].bytes);
+      recordingDuration = await mediaRuntime(directory, 'recording.mp4', ['-f', 'mov', '-enable_drefs', '0'], '0:v:0');
+    }
     stage = 'script';
-    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()), profile, model, anthropicKey, style, cartoon);
+    const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()),
+      profile, model, anthropicKey, style, cartoon, recordingDuration);
     const lines = [plan.title, ...plan.lines, plan.cta];
     stage = 'illustrations';
     const illustrations = cartoon ? await illustrateCartoon(apiKey, workspace, brief, lines) : [];
@@ -427,7 +484,9 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     }));
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
     stage = 'render';
-    const bytes = await renderDemo(directory, { ...plan, brand }, sources, narration, style, illustrations, aspectRatio);
+    const bytes = recordingDuration
+      ? await renderRecording(directory, narration, recordingDuration, aspectRatio)
+      : await renderDemo(directory, { ...plan, brand }, sources, narration, style, illustrations, aspectRatio);
     stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
       name: (screens.length ? 'App demo - ' : 'Video - ') + plan.title.trim() + '.mp4', type: 'video/mp4', bytes
