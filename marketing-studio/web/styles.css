@@ -1308,3 +1308,51 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   cursor: default;
   opacity: .65;
 }
+
+#creation-prompt select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 38px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--surface);
+  background-image: linear-gradient(45deg, transparent 48%, var(--accent) 49%, var(--accent) 70%, transparent 71%),
+    linear-gradient(-45deg, transparent 48%, var(--accent) 49%, var(--accent) 70%, transparent 71%);
+  background-position: right 18px center, right 12px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+#creation-prompt select:enabled:hover {
+  border-color: var(--accent);
+}
+
+#creation-prompt select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#creation-prompt select:disabled {
+  cursor: default;
+  opacity: .65;
+}
+
+#creation-prompt option {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+@media (forced-colors: active) {
+  #creation-prompt select {
+    appearance: auto;
+    padding-right: 12px;
+    background-image: none;
+  }
+}
