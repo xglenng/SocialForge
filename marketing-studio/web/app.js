@@ -4417,7 +4417,7 @@ creationPrompt.addEventListener('submit', async event => {
     if (session.type === 'image') {
       const referenceId = values.get('source0') || undefined;
       session.assets = await generateCreationImages(session, {
-        title, copy: '', brief: [brief, direction].filter(Boolean).join('\n'),
+        title, copy: '', brief: [brief, direction, 'Leave room near the lower edge for readable ad text added in review.'].filter(Boolean).join('\n').slice(0,1200),
         channel: session.destinations[0], referenceId
       });
     } else if (mode === 'existing') {
@@ -4429,7 +4429,7 @@ creationPrompt.addEventListener('submit', async event => {
       session.assets = [item];
     } else {
       const [, , , videoStyle] = creationStyles.video[Number(values.get('style'))];
-      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, screenCapture, model: values.get('scriptModel'), aspectRatio: values.get('aspectRatio'), screens: mode === 'walkthrough' ? await narratedVideoSource(session, true) : [] };
+      const input = { brief: brief || 'Create a short brand video about ' + business() + '.', videoStyle, screenCapture, spokenCaptions: values.has('spokenCaptions'), model: values.get('scriptModel'), aspectRatio: values.get('aspectRatio'), screens: mode === 'walkthrough' ? await narratedVideoSource(session, true) : [] };
       const item = await generateCreationVideo(input);
       session.videoInput = input;
       const latestBrief = creationPrompt.elements.brief.value.trim();
@@ -4500,6 +4500,18 @@ el('creation-video-regenerate').addEventListener('click', async () => {
 function showCreationReview() {
   const session = creation;
   showCreationStep(3);
+  if (!session.overlayInitialized) {
+    session.overlayInitialized = true;
+    const fields = creationReview.elements;
+    fields.adOverlay.checked = !session.existing ||
+      session.assets.some(item => /^(AI ·|Similar video ad|App demo -|Video -|Multi-Shot Reel|Animated Reel)/i.test(item.name));
+    fields.overlayBrand.value = business().slice(0,54);
+    const shortOffer = profile?.offer?.trim().split(/[.!?](?:\s|$)|\n/)[0] ?? '';
+    fields.overlayBenefit.value = shortOffer.length <= 76 ? shortOffer : shortOffer.slice(0,77).replace(/\s+\S*$/,'').slice(0,76);
+    const cta = profile?.cta?.trim().replace(/\s*↗$/,'') || 'Learn more';
+    fields.overlayCta.value = cta.length <= 48 ? cta : 'Learn more';
+  }
+  updateAdOverlayFields();
   const regenerate = el('creation-regenerate-video');
   regenerate.hidden = !session.videoInput;
   const pendingBrief = session.pendingVideoBrief;
@@ -4578,6 +4590,10 @@ async function suggestCreationCopy(session, automatic) {
     });
     if (creation !== session) return;
     if (fields.title.value === originalTitle && (!automatic || !originalTitle)) fields.title.value = result.title.slice(0, 150);
+    if (!fields.overlayBenefit.value.trim() && typeof result.title === 'string') {
+      const title = result.title.trim();
+      fields.overlayBenefit.value = title.length <= 76 ? title : title.slice(0,77).replace(/\s+\S*$/,'').slice(0,76);
+    }
     if (fields.caption.value === originalCaption && (!automatic || !originalCaption)) fields.caption.value = result.copy.slice(0, 1500);
     status.textContent = 'Title and caption suggestions are ready to review.';
   } catch (error) {
@@ -4591,12 +4607,51 @@ async function suggestCreationCopy(session, automatic) {
 
 el('creation-suggest').addEventListener('click', () => void suggestCreationCopy(creation, false));
 
-const creationPostPreview = el('creation-post-preview');
+function updateAdOverlayFields() {
+  const fields = creationReview.elements;
+  el('creation-ad-overlay-fields').hidden = !fields.adOverlay.checked;
+  for (const input of [fields.overlayBrand, fields.overlayBenefit, fields.overlayCta]) {
+    input.required = fields.adOverlay.checked;
+  }
+}
 
-function showUnsavedPostPreview(session, item, title, caption) {
+creationReview.elements.adOverlay.addEventListener('change', updateAdOverlayFields);
+
+async function prepareCreationAdOverlay(session, item) {
+  const fields = creationReview.elements;
+  if (!fields.adOverlay.checked) return null;
+  const overlay = {
+    brand: fields.overlayBrand.value.trim(),
+    benefit: fields.overlayBenefit.value.trim(),
+    cta: fields.overlayCta.value.trim()
+  };
+  if (Object.values(overlay).some(value => !value)) throw new Error('Enter your business name, a benefit, and a call to action.');
+  const key = JSON.stringify([item.id,overlay]);
+  if (session.renderedOverlay?.key === key) return session.renderedOverlay;
+  const response = await fetch('/api/media/' + encodeURIComponent(item.id) + '?ad-overlay', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(overlay),
+    signal:AbortSignal.timeout(75000)
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || 'Could not render your on-screen ad text.');
+  }
+  const blob = await response.blob();
+  const type = item.type;
+  if (blob.type !== type || !blob.size) throw new Error('The ad preview could not be loaded.');
+  const file = new File([blob],'Ad · ' + overlay.brand + (type === 'video/mp4' ? '.mp4' : '.jpg'),{type});
+  return session.renderedOverlay = { key, file };
+}
+
+const creationPostPreview = el('creation-post-preview');
+let creationOverlayPreviewUrl;
+
+function showUnsavedPostPreview(session, item, title, caption, rendered) {
   const isVideo = item.type === 'video/mp4';
   const media = document.createElement(isVideo ? 'video' : 'img');
-  media.src = '/api/media/' + encodeURIComponent(item.id);
+  if (creationOverlayPreviewUrl) URL.revokeObjectURL(creationOverlayPreviewUrl);
+  creationOverlayPreviewUrl = rendered ? URL.createObjectURL(rendered.file) : undefined;
+  media.src = creationOverlayPreviewUrl || '/api/media/' + encodeURIComponent(item.id);
   media.style.cssText = 'display:block;width:100%;max-height:55vh;object-fit:contain';
   if (isVideo) {
     media.controls = true;
@@ -4619,7 +4674,16 @@ function showUnsavedPostPreview(session, item, title, caption) {
   creationPostPreview.showModal();
 }
 
-creationPostPreview.addEventListener('close', () => el('creation-post-preview-media').replaceChildren());
+creationPostPreview.addEventListener('close', () => {
+  el('creation-post-preview-media').replaceChildren();
+  if (creationOverlayPreviewUrl) URL.revokeObjectURL(creationOverlayPreviewUrl);
+  creationOverlayPreviewUrl = undefined;
+});
+el('creation-post-preview-edit-overlay').addEventListener('click', () => {
+  creationPostPreview.close();
+  const fields = creationReview.elements;
+  (fields.adOverlay.checked ? fields.overlayBenefit : fields.adOverlay).focus();
+});
 el('creation-post-preview-continue').addEventListener('click', () => {
   creationPostPreview.close();
   creationReview.requestSubmit(el('creation-continue-publishing'));
@@ -4638,10 +4702,23 @@ creationReview.addEventListener('submit', async event => {
     return;
   }
   if (event.submitter?.value === 'preview') {
-    showUnsavedPostPreview(session, item, title.trim(), caption.trim());
+    setCreationWorking(true);
+    try {
+      if (creationReview.elements.adOverlay.checked) status.textContent = 'Rendering the on-screen ad text…';
+      const rendered = await prepareCreationAdOverlay(session,item);
+      if (creation === session) {
+        status.textContent = '';
+        showUnsavedPostPreview(session,item,title.trim(),caption.trim(),rendered);
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      if (creation === session) setCreationWorking(false);
+    }
     return;
   }
   const openPreview = event.submitter?.value === 'continue';
+  const draftVersion = version;
   const drafts = originalDrafts();
   const channels = session.destinations.filter(destination => destination !== creationStoryDestination);
   const includeStory = session.destinations.includes(creationStoryDestination);
@@ -4654,26 +4731,37 @@ creationReview.addEventListener('submit', async event => {
   const instagramStories = { ...campaign.instagramStories };
   const source = campaign.source ?? (profile ? { kind:'business', source:profile.website, links:{ website:profile.ctaUrl } }
     : { source:'https://www.embellishedstudios.com/', links:studioLinks, checkedAt:null });
+  let finalAsset = asset;
   function addDraft(draftChannels, format, draftTitle) {
     const id = crypto.randomUUID();
     const position = index + additions.length;
     additions.push([1, draftChannels[0], draftTitle, caption.trim(), '', profile ? 'website' : 'tattoo', format, 'manual', id]);
     destinations[position] = draftChannels;
-    media[position] = { format:session.type === 'video' ? 'reel' : 'photo', ids:[asset], approved:true };
+    media[position] = { format:session.type === 'video' ? 'reel' : 'photo', ids:[finalAsset], approved:true };
     draftBriefs[position] = session.brief ?? '';
     return id;
   }
-  if (channels.length) addDraft(channels, session.type === 'video' ? 'reel' : 'graphic', title.trim());
-  if (includeStory) {
-    const storyId = addDraft(['instagram'], 'story', channels.length ? ('Story: ' + title.trim()).slice(0, 150) : title.trim());
-    if (companionStory) instagramStories[index] = storyId;
-  }
-  if (index + additions.length > maxCampaignDrafts) {
+  if (index + Number(channels.length > 0) + Number(includeStory) > maxCampaignDrafts) {
     status.textContent = 'Your campaign is full. Free up draft space to save this post, or use Preview post to review it now.';
     return;
   }
   setCreationWorking(true);
   try {
+    if (creationReview.elements.adOverlay.checked) status.textContent = 'Preparing your ad for publishing options…';
+    const rendered = await prepareCreationAdOverlay(session,item);
+    if (rendered) {
+      if (!rendered.item) ({ item: rendered.item } = await uploadLibraryFile(rendered.file));
+      finalAsset = rendered.item.id;
+    }
+    if (version !== draftVersion) {
+      status.textContent = 'The campaign changed while preparing the ad. Try again to save against the latest draft list.';
+      return;
+    }
+    if (channels.length) addDraft(channels,session.type === 'video' ? 'reel' : 'graphic',title.trim());
+    if (includeStory) {
+      const storyId = addDraft(['instagram'],'story',channels.length ? ('Story: ' + title.trim()).slice(0,150) : title.trim());
+      if (companionStory) instagramStories[index] = storyId;
+    }
     const saved = await updateCampaign({
       source, drafts:[...drafts, ...additions], destinations, media, draftBriefs, instagramStories
     });
@@ -4685,6 +4773,8 @@ creationReview.addEventListener('submit', async event => {
     document.querySelector('[data-view="library"]').click();
     if (openPreview) preview(index, true);
     else announce('Draft saved.');
+  } catch (error) {
+    status.textContent = error.message;
   } finally {
     if (creation === session) setCreationWorking(false);
   }

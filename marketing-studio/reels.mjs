@@ -157,6 +157,48 @@ function dashboardOverlay(title, rows) {
   </svg>`).render().asPng();
 }
 
+export async function renderAdOverlay(item, { brand, benefit, cta }) {
+  const video = item.type === 'video/mp4';
+  const directory = await mkdtemp(join(tmpdir(),'socialforge-ad-overlay-'));
+  try {
+    const source = join(directory,video ? 'source.mp4' : 'source.jpg');
+    const overlay = join(directory,'overlay.png');
+    const output = join(directory,video ? 'ad.mp4' : 'ad.jpg');
+    const lines = wrapLines(benefit,28);
+    const ctaLines = wrapLines(cta,34);
+    const ctaY = 132 + lines.length * 47;
+    const height = ctaY + ctaLines.length * 32 + 15;
+    const text = (value,y,size,color) => {
+      const width = [...value].reduce((total,letter) => total + (/[MW@%&]|[^\u0000-\u00ff]/u.test(letter) ? 1 : .66),0);
+      return `<text x="72" y="${y}" font-size="${Math.min(size,Math.floor(568/width))}" fill="${color}">${escapeXml(value)}</text>`;
+    };
+    const png = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="${height}">
+      <rect x="36" width="648" height="${height}" rx="24" fill="#151c19" fill-opacity=".96"/>
+      <g font-family="sans-serif" font-weight="bold">
+        ${wrapLines(brand,36).map((line,i) => text(line,46+i*30,24,'#d8ebbd')).join('')}
+        ${lines.map((line,i) => text(line,112+i*47,39,'#ffffff')).join('')}
+        ${ctaLines.map((line,i) => text(line,ctaY+i*32,26,'#d8ebbd')).join('')}
+      </g>
+    </svg>`).render().asPng();
+    await Promise.all([writeFile(source,item.bytes),writeFile(overlay,png)]);
+    await run(ffmpeg,[
+      '-hide_banner','-loglevel','error','-nostdin','-filter_complex_threads','1','-threads','1',
+      '-protocol_whitelist','file','-f',video ? 'mov' : 'image2','-i',source,'-i',overlay,
+      '-filter_complex',"[1:v][0:v]scale2ref=w='min(iw,ih*1.65)':h=ow/mdar[plate][base];[base][plate]overlay=x=(W-w)/2:y=H-h-H*0.12[out]",
+      '-map','[out]',...(video ? ['-map','0:a:0?','-c:a','aac','-b:a','128k','-c:v','libx264',
+        '-pix_fmt','yuv420p','-threads','2','-preset','veryfast','-crf','22','-maxrate','2M','-bufsize','4M','-movflags','+faststart']
+        : ['-frames:v','1','-c:v','mjpeg','-q:v','2','-update','1']),
+      '-map_metadata','-1',output
+    ],{timeout:65000,maxBuffer:128*1024});
+    if ((await stat(output)).size > (video ? maxVideoBytes : 8 * 1024 * 1024)) {
+      throw new Error('The styled ad exceeds the Media Library size limit.');
+    }
+    return await readFile(output);
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+}
+
 export async function renderStoryPhoto(bytes) {
   const directory = await mkdtemp(join(tmpdir(), 'socialforge-story-photo-'));
   try {

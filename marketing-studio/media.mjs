@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { respond } from './campaign-store.mjs';
-import { referenceFrame, renderStoryPhoto } from './reels.mjs';
+import { readJson, respond } from './campaign-store.mjs';
+import { referenceFrame, renderAdOverlay, renderStoryPhoto } from './reels.mjs';
 
 const limits = { 'image/jpeg': 8 * 1024 * 1024, 'video/mp4': 24 * 1024 * 1024 };
 const idPattern = /^[a-f0-9-]{36}$/;
 const videoPosters = new Map();
+const activeAdOverlays = new Set();
 const storyPhotos = new Map();
 
 export function storyPhoto(workspace, id, file) {
@@ -86,6 +87,28 @@ export async function handleMedia(request, response, url, workspace, store) {
     return sendMedia(request,response,item);
   }
   if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to edit your media.' });
+  if (request.method === 'POST' && id && url.searchParams.has('ad-overlay')) {
+    let input;
+    try { input = await readJson(request); }
+    catch { return respond(response,400,{error:'Could not read the ad text.'}); }
+    const fields = [['brand',54],['benefit',76],['cta',48]];
+    if (!fields.every(([key, limit]) => typeof input?.[key] === 'string' &&
+        input[key].trim() && input[key].length <= limit)) {
+      return respond(response,400,{error:'Enter a business name, benefit, and call to action within the limits shown.'});
+    }
+    if (activeAdOverlays.has(workspace)) return respond(response,409,{error:'An ad preview is already rendering.'});
+    activeAdOverlays.add(workspace);
+    try {
+      const file = await store.readMedia(workspace,id);
+      if (!file) return respond(response,404,{error:'This asset is no longer in the Media Library.'});
+      const overlay = Object.fromEntries(fields.map(([key]) => [key,input[key].trim()]));
+      return sendMedia(request,response,{type:file.type,bytes:await renderAdOverlay(file,overlay)});
+    } catch {
+      return respond(response,422,{error:'Could not render the ad text on this asset. Try a different image or video.'});
+    } finally {
+      activeAdOverlays.delete(workspace);
+    }
+  }
   if (request.method === 'DELETE' && id) {
     const result = await store.deleteMedia(workspace, id);
     return respond(response, result ? 200 : 409, result

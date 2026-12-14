@@ -276,7 +276,7 @@ async function mediaRuntime(directory, file, input, stream) {
   return seconds;
 }
 
-async function renderRecording(directory, recordings, narration, duration, aspectRatio) {
+async function renderRecording(directory, recordings, narration, duration, aspectRatio, spokenCaptions) {
   const voices = await Promise.all(narration.map(async (voice, index) => {
     const file = 'voice-' + index + '.wav';
     await writeFile(join(directory, file), voice.bytes);
@@ -291,7 +291,9 @@ async function renderRecording(directory, recordings, narration, duration, aspec
   let offset = edge;
   const tempo = Array.from({ length: Math.floor(Math.log2(speed)) }, () => 'atempo=2');
   tempo.push('atempo=' + (speed / 2 ** (tempo.length)).toFixed(6));
+  const timing = [];
   const filters = voices.map((voice, index) => {
+    timing.push([offset,offset + voice.duration / speed]);
     const delay = Math.round(offset * 1000);
     offset += voice.duration / speed + gap;
     return '[' + (index + recordings.length) + ':a]' + tempo.join(',') + ',adelay=' + delay + ':all=1[a' + index + ']';
@@ -305,11 +307,29 @@ async function renderRecording(directory, recordings, narration, duration, aspec
   const videoInputs = recordings.map((_, index) => '[video' + index + ']');
   recordings.forEach((_, index) => filters.push('[' + index + ':v]' + picture + ',setpts=PTS-STARTPTS' + videoInputs[index]));
   if (recordings.length > 1) filters.push(videoInputs.join('') + 'concat=n=' + recordings.length + ':v=1:a=0[video]');
+  let pictureOutput = recordings.length === 1 ? videoInputs[0] : '[video]';
+  const captionInputs = [];
+  if (spokenCaptions) {
+    for (const [index,[start,end]] of timing.entries()) {
+      const label = narration[index].caption;
+      if (!label) continue;
+      const file = 'spoken-' + index + '.png';
+      const card = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 720 1280" preserveAspectRatio="xMidYMin meet">
+        <rect x="60" y="154" width="600" height="240" rx="20" fill="#151515" fill-opacity=".93"/>
+        ${svgText(label,204,30,29,'#ffffff')}
+      </svg>`).render().asPng();
+      await writeFile(join(directory,file),card);
+      filters.push(`${pictureOutput}[${recordings.length + voices.length + captionInputs.length}:v]overlay=enable='between(t,${start.toFixed(3)},${end.toFixed(3)})'[spoken${index}]`);
+      captionInputs.push(file);
+      pictureOutput = `[spoken${index}]`;
+    }
+  }
   await run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file',
     ...recordings.flatMap(file => ['-f', 'mov', '-enable_drefs', '0', '-i', file]),
     ...voices.flatMap(voice => ['-f', 'wav', '-i', voice.file]),
+    ...captionInputs.flatMap(file => ['-f','image2','-i',file]),
     '-filter_complex_threads', '1', '-filter_complex', filters.join(';'),
-    '-map', recordings.length === 1 ? videoInputs[0] : '[video]', '-map', '[voice]', '-c:v', 'libx264', '-threads', '2',
+    '-map', pictureOutput, '-map', '[voice]', '-c:v', 'libx264', '-threads', '2',
     '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k',
     '-movflags', '+faststart', 'demo.mp4'], { cwd: directory, timeout: 120_000 });
   const output = join(directory, 'demo.mp4');
@@ -317,7 +337,7 @@ async function renderRecording(directory, recordings, narration, duration, aspec
   return readFile(output);
 }
 
-async function renderDemo(directory, plan, screens, narration, style, illustrations = [], aspectRatio = '9:16') {
+async function renderDemo(directory, plan, screens, narration, style, illustrations = [], aspectRatio = '9:16', spokenCaptions = true) {
   const transcode = args => run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
     '-protocol_whitelist', 'file', ...args], { cwd: directory, timeout: 25_000 });
   const segments = [];
@@ -328,8 +348,11 @@ async function renderDemo(directory, plan, screens, narration, style, illustrati
     const voiceFile = 'voice-' + index + '.wav';
     const segment = 'scene-' + index + '.mkv';
     const illustration = illustrations[index];
-    const card = illustration ? cartoonCaption(voice.caption) : style ? styledVideoCard(plan.brand, voice.caption, kind, index, style)
-      : demoCard(screen?.focus?.label ?? plan.brand, voice.caption, kind);
+    const caption = spokenCaptions ? voice.caption : kind === 'hook' ? plan.title : kind === 'closing' ? plan.cta : '';
+    const card = illustration && !caption
+      ? new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280"/>').render().asPng()
+      : illustration ? cartoonCaption(caption) : style ? styledVideoCard(plan.brand,caption,kind,index,style)
+        : demoCard(screen?.focus?.label ?? plan.brand,caption,kind);
     await writeFile(join(directory, overlay), card);
     await writeFile(join(directory, voiceFile), voice.bytes);
     const args = ['-loop', '1', '-framerate', '30', '-i', overlay, '-f', 'wav', '-i', voiceFile];
@@ -401,7 +424,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   if (!store || !apiKey || !ffmpeg) return respond(response, 503, { error: 'App demo generation is unavailable.' });
   let input;
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
-  const { brief, direction = '', screens = [], script, screenCapture, model = 'gpt-5-mini', videoStyle = 'auto', aspectRatio = '9:16' } = input ?? {};
+  const { brief, direction = '', screens = [], script, screenCapture, model = 'gpt-5-mini', videoStyle = 'auto', aspectRatio = '9:16', spokenCaptions } = input ?? {};
   const scriptOnly = url.pathname === '/api/app-demo/script';
   if (typeof brief === 'string' && brief.length > maxBriefLength) {
     return respond(response, 400, { error: 'Keep the creative brief to ' + maxBriefLength + ' characters or fewer.' });
@@ -494,8 +517,8 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
     stage = 'render';
     const bytes = recordingDuration
-      ? await renderRecording(directory, recordings, narration, recordingDuration, aspectRatio)
-      : await renderDemo(directory, { ...plan, brand }, sources, narration, style, illustrations, aspectRatio);
+      ? await renderRecording(directory,recordings,narration,recordingDuration,aspectRatio,spokenCaptions === true)
+      : await renderDemo(directory,{ ...plan, brand },sources,narration,style,illustrations,aspectRatio,spokenCaptions !== false);
     stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
       name: (screens.length ? 'App demo - ' : 'Video - ') + plan.title.trim() + '.mp4', type: 'video/mp4', bytes

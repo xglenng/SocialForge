@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=post-preview-action">
-<script type="module" src="/app.js?v=choose-ad-video-layout"></script>
+<script type="module" src="/app.js?v=editable-ad-overlays"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -167,7 +167,8 @@
             <option value="16:9">Landscape · 16:9</option>
           </select>
         </label>
-        <p class="date">Narration and animated text based on your brief. Alternate formats fit the full scene inside the frame.</p>
+        <label><input type="checkbox" name="spokenCaptions"> Add spoken captions on screen</label>
+        <p class="date">Alternate formats fit the full scene inside the frame.</p>
       </div>
       <button class="primary" type="submit" id="creation-generate" aria-describedby="creation-cost-help"><span id="creation-generate-label">Generate</span><span class="creation-credit-cost"><span data-icon="credits"></span><span id="creation-credit-count"></span></span></button>
       <p class="date" id="creation-cost-help"></p>
@@ -195,6 +196,15 @@
     <section class="creation-review-publish" aria-labelledby="creation-review-publish-title">
     <h2 id="creation-review-publish-title">Publishing options</h2>
     <p id="creation-review-destinations" class="date"></p>
+    <fieldset class="creation-fieldset form-stack">
+      <legend>On-screen ad text</legend>
+      <label><input type="checkbox" name="adOverlay"> Show on the image or video</label>
+      <div id="creation-ad-overlay-fields" class="form-stack">
+        <label>Business name <input name="overlayBrand" maxlength="54"></label>
+        <label>Benefit <input name="overlayBenefit" maxlength="76" placeholder="What does the customer get?"></label>
+        <label>Call to action <input name="overlayCta" maxlength="48"></label>
+      </div>
+    </fieldset>
     <label>Title<input name="title" maxlength="150" required></label>
     <label>Caption<textarea name="caption" rows="4" maxlength="1500" required></textarea></label>
     <div class="draft-actions"><button type="button" class="secondary" id="creation-suggest"><span data-icon="wand"></span> Suggest title and caption</button></div>
@@ -399,6 +409,9 @@
     <div id="creation-post-preview-media" class="attachments-preview"></div>
     <p id="creation-post-preview-caption" class="copy"></p>
     <p id="creation-post-preview-status" class="date"></p>
+    <div class="draft-actions">
+      <button id="creation-post-preview-edit-overlay" class="secondary" type="button">Edit on-screen text</button>
+    </div>
     <button id="creation-post-preview-continue" class="primary" type="button">Choose when to post</button>
   </div>
 </dialog>
