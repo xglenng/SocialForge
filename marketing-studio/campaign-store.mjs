@@ -67,6 +67,20 @@ function validCampaign(campaign, workspace, profile) {
         (scheduled.account !== undefined && !/^\d+$/.test(scheduled.account)) ||
         (scheduled.facebookPage !== undefined && !/^\d+$/.test(scheduled.facebookPage)) ||
         !drafts?.some(draft => creatorScheduleKey(draft) === id && ['graphic', 'reel'].includes(draft[6])))) return false;
+  const adOverlays = campaign.adOverlays ?? {};
+  if (!adOverlays || typeof adOverlays !== 'object' || Array.isArray(adOverlays) ||
+      Object.keys(adOverlays).length > maxCampaignDrafts ||
+      Object.entries(adOverlays).some(([id,overlay]) => !jobIdPattern.test(id) || !overlay ||
+        typeof overlay.sourceId !== 'string' || !jobIdPattern.test(overlay.sourceId) ||
+        typeof overlay.outputId !== 'string' || !jobIdPattern.test(overlay.outputId) ||
+        ![['brand',54],['benefit',76],['cta',48],['postLink',500]].every(([key,limit]) =>
+          typeof overlay[key] === 'string' && overlay[key].length <= limit) ||
+        !['panel','sign','light','plain'].includes(overlay.style) ||
+        !['auto','sans','serif','handwritten'].includes(overlay.font) ||
+        !['auto','white','ink','green','gold'].includes(overlay.color) ||
+        !Number.isInteger(overlay.size) || overlay.size < 40 || overlay.size > 100 ||
+        (overlay.position != null && ![overlay.position.x,overlay.position.y].every(value =>
+          Number.isInteger(value) && value >= 0 && value <= 100)))) return false;
   const mediaValid = item => item && ['photo', 'reel', 'carousel'].includes(item.format) && typeof item.approved === 'boolean' &&
     Array.isArray(item.ids) && new Set(item.ids).size === item.ids.length &&
     item.ids.every(id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id)) &&

@@ -881,6 +881,11 @@ function preview(index, finalReview = false) {
   const pendingStory = storyIndex >= 0 && !publishedPlatforms(storyIndex).includes('instagram');
   const pendingInstagram = canPublishInstagram && (!instagramPosted || pendingStory);
   const pendingFacebook = canPublishFacebook && !facebookPosted;
+  const draftId = campaign.drafts?.[index]?.[8];
+  const savedOverlay = campaign.adOverlays?.[draftId];
+  const canEditOverlay = finalReview && draftId && !instagramPosted && !facebookPosted && !scheduled &&
+    storyParent === null && ((savedOverlay && savedOverlay.outputId === campaign.media?.[index]?.ids?.[0]) || creationReturn?.draftIds[0] === draftId);
+
   const feedback = publicationFeedback.get(publicationKey(index));
   const publishAction = `
     ${storyParent !== null ? `<button class="secondary" type="button" data-asset="${storyParent}">Open Instagram post</button>` : ''}
@@ -932,6 +937,7 @@ function preview(index, finalReview = false) {
       </div>
       <footer class="draft-actions post-preview-footer">
         ${finalReview ? '<button type="button" class="secondary" id="review-back">Back</button>' : ''}
+          ${canEditOverlay ? '<button class="secondary" type="button" id="review-edit-overlay">Edit on-screen text</button>' : ''}
         ${calendarAction}
         <p id="publish-result" class="publish-result" role="status"${feedback ? ' data-tone="' + safe(feedback.tone) + '"' : ' hidden'}>${safe(feedback?.message ?? '')}</p>
         ${isDashboardHidden(index) ? '<button type="button" class="secondary" id="restore-dashboard-row">Restore to dashboard</button>' : ''}
@@ -949,14 +955,13 @@ function preview(index, finalReview = false) {
     </div>`;
   el('review-back')?.addEventListener('click', () => {
     previewDialog.close();
-    if (!creationReturn || creationReturn.draftIds[0] !== campaign.drafts?.[index]?.[8] ||
-        publishedPlatforms(index).length || isScheduled(index) || activePublications.has(publicationKey(index))) return;
-    creation = creationReturn.session;
-    setCreationWorking(false);
-    creationPage.hidden = false;
-    creationPage.parentElement.classList.add('is-creating');
-    el('breadcrumb').textContent = 'Workspace / Create';
-    showCreationReview();
+    if (creationReturn && creationReturn.draftIds[0] === draftId) reopenCreationReview(index);
+  });
+  el('review-edit-overlay')?.addEventListener('click', () => {
+    if (reopenCreationReview(index)) {
+      previewDialog.close();
+      creationReview.elements.overlayBenefit.focus();
+    }
   });
   updateControls();
   if (!previewDialog.open) {
@@ -3703,6 +3708,51 @@ function openCreation(asset) {
   if (asset) void chooseCreationSocials();
 }
 
+function reopenCreationReview(index) {
+  if (busy || isScheduled(index) || publishedPlatforms(index).length ||
+      activePublications.has(publicationKey(index))) return false;
+  const draft = assets[index];
+  const id = draft?.[8];
+  if (!id) return false;
+  if (creationReturn?.draftIds[0] === id) {
+    creation = creationReturn.session;
+    setCreationWorking(false);
+    creationPage.hidden = false;
+    creationPage.parentElement.classList.add('is-creating');
+    el('breadcrumb').textContent = 'Workspace / Create';
+  } else {
+    const saved = campaign.adOverlays?.[id];
+    if (!saved || saved.outputId !== campaign.media?.[index]?.ids?.[0] || storageMode !== 'shared') return false;
+    openCreation();
+    const companion = campaign.instagramStories?.[index];
+    const storyOnly = draft[6] === 'story';
+    const video = campaign.media?.[index]?.format === 'reel';
+    creation.type = video ? 'video' : 'image';
+    creation.assets = [{ id:saved.sourceId, type:video ? 'video/mp4' : 'image/jpeg', name:'Original ad media' }];
+    creation.existing = true;
+    creation.destinations = storyOnly ? [creationStoryDestination] :
+      [...postChannels(index), ...(companion ? [creationStoryDestination] : [])];
+    creation.savedDraftIds = [id, ...(companion ? [companion] : [])];
+    creation.overlayInitialized = true;
+    creation.copyRequested = true;
+    creation.brief = campaign.draftBriefs?.[index] ?? '';
+    const fields = creationReview.elements;
+    fields.title.value = draft[2];
+    const link = saved.postLink || '';
+    const copy = draft[3].trim();
+    fields.caption.value = link && copy.endsWith('\n\n'+link) ? copy.slice(0,-link.length-2) : copy;
+    fields.postLink.value = link;
+    fields.adOverlay.checked = true;
+    for (const [field,value] of Object.entries({
+      overlayBrand:saved.brand,overlayBenefit:saved.benefit,overlayCta:saved.cta,
+      overlayStyle:saved.style,overlayFont:saved.font,overlayColor:saved.color,overlaySize:saved.size,
+      overlayX:saved.position?.x ?? 50,overlayY:saved.position?.y ?? 80
+    })) fields[field].value = value;
+  }
+  showCreationReview();
+  return true;
+}
+
 async function chooseCreationSocials(refresh = false) {
   const session = creation;
   if (!refresh) showCreationStep(1);
@@ -4648,7 +4698,7 @@ async function prepareCreationAdOverlay(session, item) {
   const type = item.type;
   if (blob.type !== type || !blob.size) throw new Error('The ad preview could not be loaded.');
   const file = new File([blob],'Ad · ' + overlay.brand + (type === 'video/mp4' ? '.mp4' : '.jpg'),{type});
-  return session.renderedOverlay = { key, file };
+  return session.renderedOverlay = { key, file, overlay };
 }
 
 function clearInlineAdPreview() {
@@ -4743,9 +4793,14 @@ creationReview.addEventListener('submit', async event => {
   const media = { ...campaign.media };
   const draftBriefs = { ...campaign.draftBriefs };
   const instagramStories = { ...campaign.instagramStories };
+  const adOverlays = Object.fromEntries(drafts.flatMap(draft => {
+    const id = draft[8];
+    return id && campaign.adOverlays?.[id] ? [[id,campaign.adOverlays[id]]] : [];
+  }));
   const source = campaign.source ?? (profile ? { kind:'business', source:profile.website, links:{ website:profile.ctaUrl } }
     : { source:'https://www.embellishedstudios.com/', links:studioLinks, checkedAt:null });
   let finalAsset = asset;
+  let savedOverlay;
   function addDraft(draftChannels, format, draftTitle) {
     const position = existingPositions[savedDraftIds.length] ?? updatedDrafts.length;
     const id = drafts[position]?.[8] ?? crypto.randomUUID();
@@ -4753,7 +4808,9 @@ creationReview.addEventListener('submit', async event => {
     updatedDrafts[position] = [1,draftChannels[0],draftTitle,creationCaption(caption,postLink.trim()),'',profile ? 'website' : 'tattoo',format,'manual',id];
     destinations[position] = draftChannels;
     media[position] = { format:session.type === 'video' ? 'reel' : 'photo', ids:[finalAsset], approved:true };
-    draftBriefs[position] = session.brief ?? '';
+    draftBriefs[position] = (session.brief ?? '').slice(0,1200);
+    if (savedOverlay) adOverlays[id] = savedOverlay;
+    else delete adOverlays[id];
     return id;
   }
   if (drafts.length - existingPositions.length + requestedPosts.length > maxCampaignDrafts) {
@@ -4767,6 +4824,7 @@ creationReview.addEventListener('submit', async event => {
     if (rendered) {
       if (!rendered.item) ({ item: rendered.item } = await uploadLibraryFile(rendered.file));
       finalAsset = rendered.item.id;
+      savedOverlay = { sourceId:asset, outputId:finalAsset, ...rendered.overlay, postLink:postLink.trim() };
     }
     if (version !== draftVersion) {
       status.textContent = 'The campaign changed while preparing the ad. Try again to save against the latest draft list.';
@@ -4778,7 +4836,7 @@ creationReview.addEventListener('submit', async event => {
       if (companionStory) instagramStories[index] = storyId;
     }
     const saved = await updateCampaign({
-      source, drafts:updatedDrafts, destinations, media, draftBriefs, instagramStories
+      source, drafts:updatedDrafts, destinations, media, draftBriefs, instagramStories, adOverlays
     });
     if (!saved) {
       status.textContent = 'Could not save the post. Your media is still in the library. Try again.';
