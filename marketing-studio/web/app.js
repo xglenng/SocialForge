@@ -810,15 +810,15 @@ function renderCalendar() {
       '<li>' + icon(symbol) + label + '</li>').join('') + '</ul></div>' +
     '<div class="calendar">' + weekdays.map(day => '<div class="weekday">' + day + '</div>').join('') + days.join('') + '</div><div class="calendar-agenda">' + (agenda || '<p class="empty-state">No drafts this month.</p>') + '</div>';
 }
-function openInstagramStoryHandoff(id) {
+function openInstagramStoryHandoff(id, postLink) {
   const dialog = el('instagram-story-handoff');
   const link = el('instagram-story-link');
   const status = el('instagram-story-handoff-status');
   const download = el('instagram-story-download');
   const openInstagram = el('instagram-story-open');
-  link.value = profile?.name === 'Maia Front Desk'
+  link.value = postLink || (profile?.name === 'Maia Front Desk'
     ? 'https://app.maia.gavakatasoftware.com/signup?plan=starter'
-    : (profile?.ctaUrl || profile?.website || '');
+    : (profile?.ctaUrl || profile?.website || ''));
   download.href = '/api/media/' + encodeURIComponent(id) + '?story';
   status.textContent = '';
 
@@ -936,6 +936,7 @@ function preview(index, finalReview = false) {
         </section>` : ''}
       </div>
       <footer class="draft-actions post-preview-footer">
+        ${finalReview ? '<button type="button" class="secondary" id="review-back">Back</button>' : ''}
         ${calendarAction}
         ${storyImageId ? '<button type="button" class="secondary" id="preview-story-handoff">Share to Instagram Story</button>' : ''}
         <p id="publish-result" class="publish-result" role="status"${feedback ? ' data-tone="' + safe(feedback.tone) + '"' : ' hidden'}>${safe(feedback?.message ?? '')}</p>
@@ -952,7 +953,20 @@ function preview(index, finalReview = false) {
         `}
       </footer>
     </div>`;
-  el('preview-story-handoff')?.addEventListener('click', () => openInstagramStoryHandoff(storyImageId));
+  el('review-back')?.addEventListener('click', () => {
+    previewDialog.close();
+    if (!creationReturn || creationReturn.draftIds[0] !== campaign.drafts?.[index]?.[8] ||
+        publishedPlatforms(index).length || isScheduled(index) || activePublications.has(publicationKey(index))) return;
+    creation = creationReturn.session;
+    creationPage.hidden = false;
+    creationPage.parentElement.classList.add('is-creating');
+    el('breadcrumb').textContent = 'Workspace / Create';
+    showCreationReview();
+  });
+  el('preview-story-handoff')?.addEventListener('click', () => {
+    const linkLine = copy.trim().split('\n').at(-1);
+    openInstagramStoryHandoff(storyImageId, /^https?:\/\/\S+$/.test(linkLine) ? linkLine : undefined);
+  });
   el('post-now-story')?.addEventListener('change', event => {
     const destination = el('story-destination');
     if (destination) destination.hidden = !event.target.checked;
@@ -3642,6 +3656,8 @@ const creationStoryDestination = 'instagram-story';
 const creationSocials = el('creation-socials');
 const creationPrompt = el('creation-prompt');
 const creationReview = el('creation-review');
+let creationReturn;
+let creationOverlayPreviewUrl;
 const creationStatus = el('creation-status');
 const creationSections = [el('creation-types'), creationSocials, creationPrompt, creationReview];
 let creation;
@@ -3680,6 +3696,7 @@ function setCreationWorking(working) {
 
 function closeCreation() {
   if (!creation) return;
+  clearInlineAdPreview();
   creation = null;
   creationPage.hidden = true;
   creationPage.parentElement.classList.remove('is-creating');
@@ -3689,6 +3706,7 @@ function closeCreation() {
 function openCreation(asset) {
   if (creation?.working || storageMode !== 'shared' || busy) return;
   closeAssetPage();
+  creationReturn = undefined;
   creation = { type: asset?.type === 'video/mp4' ? 'video' : 'image', destinations: [], assets: asset ? [asset] : [], existing: Boolean(asset) };
   creationSocials.reset();
   creationPrompt.reset();
@@ -4499,6 +4517,7 @@ el('creation-video-regenerate').addEventListener('click', async () => {
 
 function showCreationReview() {
   const session = creation;
+  clearInlineAdPreview();
   showCreationStep(3);
   if (!session.overlayInitialized) {
     session.overlayInitialized = true;
@@ -4644,78 +4663,68 @@ async function prepareCreationAdOverlay(session, item) {
   return session.renderedOverlay = { key, file };
 }
 
-const creationPostPreview = el('creation-post-preview');
-let creationOverlayPreviewUrl;
-
-function showUnsavedPostPreview(session, item, title, caption, rendered) {
-  const isVideo = item.type === 'video/mp4';
-  const media = document.createElement(isVideo ? 'video' : 'img');
-  if (creationOverlayPreviewUrl) URL.revokeObjectURL(creationOverlayPreviewUrl);
-  creationOverlayPreviewUrl = rendered ? URL.createObjectURL(rendered.file) : undefined;
-  media.src = creationOverlayPreviewUrl || '/api/media/' + encodeURIComponent(item.id);
-  media.style.cssText = 'display:block;width:100%;max-height:55vh;object-fit:contain';
-  if (isVideo) {
-    media.controls = true;
-    media.playsInline = true;
-    media.preload = 'metadata';
-  } else media.alt = 'Selected post image';
-  el('creation-post-preview-title').textContent = title;
-  el('creation-post-preview-destinations').textContent = el('creation-review-destinations').textContent;
-  el('creation-post-preview-media').replaceChildren(media);
-  const captionOutput = el('creation-post-preview-caption');
-  captionOutput.hidden = session.destinations.every(destination => destination === creationStoryDestination);
-  captionOutput.textContent = caption;
-  const needed = Number(session.destinations.some(destination => destination !== creationStoryDestination)) +
-    Number(session.destinations.includes(creationStoryDestination));
-  const full = originalDrafts().length + needed > maxCampaignDrafts;
-  el('creation-post-preview-status').textContent = full
-    ? 'Your campaign is full. You can preview this post now. Free up draft space to save or continue to publishing options.'
-    : '';
-  el('creation-post-preview-continue').hidden = full;
-  creationPostPreview.showModal();
-}
-
-creationPostPreview.addEventListener('close', () => {
-  el('creation-post-preview-media').replaceChildren();
+function clearInlineAdPreview() {
+  el('creation-inline-preview').hidden = true;
+  el('creation-inline-preview-media').replaceChildren();
   if (creationOverlayPreviewUrl) URL.revokeObjectURL(creationOverlayPreviewUrl);
   creationOverlayPreviewUrl = undefined;
-});
-el('creation-post-preview-edit-overlay').addEventListener('click', () => {
-  creationPostPreview.close();
+}
+
+function creationCaption(caption, link) {
+  const copy = caption.trim();
+  return link && !copy.split(/\s+/).includes(link) ? [copy,link].filter(Boolean).join('\n\n') : copy;
+}
+
+creationReview.addEventListener('input', clearInlineAdPreview);
+creationReview.addEventListener('change', clearInlineAdPreview);
+el('creation-preview-post').addEventListener('click', async () => {
+  const session = creation;
+  if (!session || session.working) return;
   const fields = creationReview.elements;
-  (fields.adOverlay.checked ? fields.overlayBenefit : fields.adOverlay).focus();
-});
-el('creation-post-preview-continue').addEventListener('click', () => {
-  creationPostPreview.close();
-  creationReview.requestSubmit(el('creation-continue-publishing'));
+  const status = el('creation-review-status');
+  if (!fields.postLink.reportValidity()) return;
+  const item = session.assets.find(candidate => candidate.id === fields.asset.value);
+  if (!item) {
+    status.textContent = 'Choose a concept to preview.';
+    return;
+  }
+  setCreationWorking(true);
+  status.textContent = 'Preparing your preview…';
+  try {
+    const rendered = await prepareCreationAdOverlay(session,item);
+    if (creation !== session) return;
+    clearInlineAdPreview();
+    creationOverlayPreviewUrl = rendered ? URL.createObjectURL(rendered.file) : undefined;
+    const media = document.createElement(item.type === 'video/mp4' ? 'video' : 'img');
+    media.src = creationOverlayPreviewUrl || '/api/media/' + encodeURIComponent(item.id);
+    media.alt = 'Selected ad preview';
+    if (item.type === 'video/mp4') {
+      media.controls = true;
+      media.playsInline = true;
+    }
+    el('creation-inline-preview-media').replaceChildren(media);
+    el('creation-inline-preview-caption').textContent = creationCaption(fields.caption.value,fields.postLink.value.trim());
+    const preview = el('creation-inline-preview');
+    preview.hidden = false;
+    preview.scrollIntoView({block:'nearest'});
+    status.textContent = '';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    if (creation === session) setCreationWorking(false);
+  }
 });
 
 creationReview.addEventListener('submit', async event => {
   event.preventDefault();
   const session = creation;
   if (session.working) return;
-  const { title, caption, asset } = Object.fromEntries(new FormData(creationReview));
+  const { title, caption, postLink, asset } = Object.fromEntries(new FormData(creationReview));
   const status = el('creation-review-status');
   status.textContent = '';
   const item = session.assets.find(candidate => candidate.id === asset);
   if (!item || !title?.trim() || !caption?.trim()) {
     status.textContent = 'Choose a concept and enter a title and caption.';
-    return;
-  }
-  if (event.submitter?.value === 'preview') {
-    setCreationWorking(true);
-    try {
-      if (creationReview.elements.adOverlay.checked) status.textContent = 'Rendering the on-screen ad text…';
-      const rendered = await prepareCreationAdOverlay(session,item);
-      if (creation === session) {
-        status.textContent = '';
-        showUnsavedPostPreview(session,item,title.trim(),caption.trim(),rendered);
-      }
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      if (creation === session) setCreationWorking(false);
-    }
     return;
   }
   const openPreview = event.submitter?.value === 'continue';
@@ -4724,8 +4733,24 @@ creationReview.addEventListener('submit', async event => {
   const channels = session.destinations.filter(destination => destination !== creationStoryDestination);
   const includeStory = session.destinations.includes(creationStoryDestination);
   const companionStory = includeStory && channels.includes('instagram');
-  const index = drafts.length;
-  const additions = [];
+  const requestedPosts = [
+    ...(channels.length ? [{ channels, format: session.type === 'video' ? 'reel' : 'graphic' }] : []),
+    ...(includeStory ? [{ channels:['instagram'], format:'story' }] : [])
+  ];
+  const existingPositions = (session.savedDraftIds ?? []).map(id => drafts.findIndex(draft => draft[8] === id));
+  if (existingPositions.some(position => position < 0 || publishedPlatforms(position).length || isScheduled(position))) {
+    status.textContent = 'This draft changed after review. Reopen it from the Content Library.';
+    return;
+  }
+  if (existingPositions.length && (existingPositions.length !== requestedPosts.length ||
+      existingPositions.some((position,i) => drafts[position][6] !== requestedPosts[i].format ||
+        JSON.stringify(postChannels(position)) !== JSON.stringify(requestedPosts[i].channels)))) {
+    status.textContent = 'The destinations for this saved draft changed. Restore the original destinations or start a new post.';
+    return;
+  }
+  const index = existingPositions[0] ?? drafts.length;
+  const updatedDrafts = [...drafts];
+  const savedDraftIds = [];
   const destinations = { ...campaign.destinations };
   const media = { ...campaign.media };
   const draftBriefs = { ...campaign.draftBriefs };
@@ -4734,15 +4759,16 @@ creationReview.addEventListener('submit', async event => {
     : { source:'https://www.embellishedstudios.com/', links:studioLinks, checkedAt:null });
   let finalAsset = asset;
   function addDraft(draftChannels, format, draftTitle) {
-    const id = crypto.randomUUID();
-    const position = index + additions.length;
-    additions.push([1, draftChannels[0], draftTitle, caption.trim(), '', profile ? 'website' : 'tattoo', format, 'manual', id]);
+    const position = existingPositions[savedDraftIds.length] ?? updatedDrafts.length;
+    const id = drafts[position]?.[8] ?? crypto.randomUUID();
+    savedDraftIds.push(id);
+    updatedDrafts[position] = [1,draftChannels[0],draftTitle,creationCaption(caption,postLink.trim()),'',profile ? 'website' : 'tattoo',format,'manual',id];
     destinations[position] = draftChannels;
     media[position] = { format:session.type === 'video' ? 'reel' : 'photo', ids:[finalAsset], approved:true };
     draftBriefs[position] = session.brief ?? '';
     return id;
   }
-  if (index + Number(channels.length > 0) + Number(includeStory) > maxCampaignDrafts) {
+  if (drafts.length - existingPositions.length + requestedPosts.length > maxCampaignDrafts) {
     status.textContent = 'Your campaign is full. Free up draft space to save this post, or use Preview post to review it now.';
     return;
   }
@@ -4764,12 +4790,14 @@ creationReview.addEventListener('submit', async event => {
       if (companionStory) instagramStories[index] = storyId;
     }
     const saved = await updateCampaign({
-      source, drafts:[...drafts, ...additions], destinations, media, draftBriefs, instagramStories
+      source, drafts:updatedDrafts, destinations, media, draftBriefs, instagramStories
     });
     if (!saved) {
       status.textContent = 'Could not save the post. Your media is still in the library. Try again.';
       return;
     }
+    session.savedDraftIds = savedDraftIds;
+    if (openPreview) creationReturn = { session, draftIds:savedDraftIds };
     closeCreation();
     document.querySelector('[data-view="library"]').click();
     if (openPreview) preview(index, true);

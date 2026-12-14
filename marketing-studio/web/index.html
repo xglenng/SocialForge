@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=large-photo-review">
-<script type="module" src="/app.js?v=large-photo-review"></script>
+<link rel="stylesheet" href="/styles.css?v=direct-post-review">
+<script type="module" src="/app.js?v=direct-post-review"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -180,6 +180,10 @@
     <section class="creation-review-media" aria-labelledby="creation-review-media-title">
       <h2 id="creation-review-media-title">Preview</h2>
       <div id="creation-results" class="creation-results"></div>
+      <section id="creation-inline-preview" aria-label="Post preview with on-screen text" hidden>
+        <div id="creation-inline-preview-media"></div>
+        <p id="creation-inline-preview-caption" class="copy"></p>
+      </section>
       <p id="creation-saved" class="date"></p>
       <details id="creation-regenerate-video" class="creation-fieldset" hidden>
         <summary>Regenerate video</summary>
@@ -196,6 +200,14 @@
     <section class="creation-review-publish" aria-labelledby="creation-review-publish-title">
     <h2 id="creation-review-publish-title">Publishing options</h2>
     <p id="creation-review-destinations" class="date"></p>
+    <label>Title<input name="title" maxlength="150" required></label>
+    <label>Caption<textarea name="caption" rows="4" maxlength="1500" required></textarea></label>
+    <div class="draft-actions"><button type="button" class="secondary" id="creation-suggest"><span data-icon="wand"></span> Suggest title and caption</button></div>
+    <p id="creation-copy-status" class="date" role="status" hidden></p>
+    <label>Post link <span class="date">Optional</span>
+      <input type="url" name="postLink" maxlength="500" placeholder="https://your-website.com">
+    </label>
+    <p class="date">Adds the URL to your caption. For an Instagram Story, use it in the Link sticker.</p>
     <fieldset class="creation-fieldset form-stack">
       <legend>On-screen ad text</legend>
       <label><input type="checkbox" name="adOverlay"> Show on the image or video</label>
@@ -211,15 +223,11 @@
         <label>Call to action <input name="overlayCta" maxlength="48"></label>
       </div>
     </fieldset>
-    <label>Title<input name="title" maxlength="150" required></label>
-    <label>Caption<textarea name="caption" rows="4" maxlength="1500" required></textarea></label>
-    <div class="draft-actions"><button type="button" class="secondary" id="creation-suggest"><span data-icon="wand"></span> Suggest title and caption</button></div>
-    <p id="creation-copy-status" class="date" role="status" hidden></p>
     <div class="creation-review-actions">
       <button type="submit" class="secondary" name="action" value="draft">Save draft</button>
-      <button type="submit" class="primary" name="action" value="preview" id="creation-preview-post" aria-describedby="creation-review-destinations">Preview post</button>
+      <button type="button" class="secondary" id="creation-preview-post">Preview ad</button>
+      <button type="submit" class="primary" name="action" id="creation-continue-publishing" value="continue">Continue to publish</button>
     </div>
-    <button type="submit" id="creation-continue-publishing" value="continue" hidden>Continue to publishing options</button>
     <p id="creation-review-status" class="date" role="status"></p>
     </section>
   </form>
@@ -403,22 +411,6 @@
       <button class="primary" type="button" id="keep-ai-draft" autofocus>Keep editing</button>
       <button class="secondary" type="button" id="confirm-discard-ai-draft">Discard draft</button>
     </div>
-  </div>
-</dialog>
-<dialog id="creation-post-preview" aria-labelledby="creation-post-preview-title">
-  <div class="dialog-inner">
-    <header class="dialog-top">
-      <h2 id="creation-post-preview-title"></h2>
-      <form method="dialog"><button class="secondary asset-icon-action" aria-label="Close preview" title="Close preview" autofocus><span data-icon="close" aria-hidden="true"></span></button></form>
-    </header>
-    <p id="creation-post-preview-destinations" class="date"></p>
-    <div id="creation-post-preview-media" class="attachments-preview"></div>
-    <p id="creation-post-preview-caption" class="copy"></p>
-    <p id="creation-post-preview-status" class="date"></p>
-    <div class="draft-actions">
-      <button id="creation-post-preview-edit-overlay" class="secondary" type="button">Edit on-screen text</button>
-    </div>
-    <button id="creation-post-preview-continue" class="primary" type="button">Choose when to post</button>
   </div>
 </dialog>
 <dialog id="preview"><div id="preview-content"></div></dialog>
