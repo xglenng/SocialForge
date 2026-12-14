@@ -878,11 +878,8 @@ function preview(index, finalReview = false) {
   const canPublishInstagram = destinations.includes('instagram') && storyParent === null;
   const canPublishFacebook = destinations.includes('facebook');
   const storyIndex = hasStory ? campaign.drafts.findIndex(draft => draft[8] === campaign.instagramStories[index]) : -1;
-  const pendingInstagram = canPublishInstagram && (!instagramPosted ||
-    (isImmediate(index) && storyIndex >= 0 && !publishedPlatforms(storyIndex).includes('instagram')));
-  const storyMedia = campaign.media?.[storyIndex >= 0 ? storyIndex : index];
-  const storyImageId = destinations.includes('instagram') && storyMedia?.format === 'photo' && storyMedia.ids.length === 1
-    ? storyMedia.ids[0] : null;
+  const pendingStory = storyIndex >= 0 && !publishedPlatforms(storyIndex).includes('instagram');
+  const pendingInstagram = canPublishInstagram && (!instagramPosted || pendingStory);
   const pendingFacebook = canPublishFacebook && !facebookPosted;
   const feedback = publicationFeedback.get(publicationKey(index));
   const publishAction = `
@@ -890,8 +887,6 @@ function preview(index, finalReview = false) {
     ${pendingInstagram || pendingFacebook ? `<button class="primary" type="button" id="publish-selected"
       data-instagram="${pendingInstagram}" data-facebook="${pendingFacebook}" ${activePublications.has(publicationKey(index)) ? ' disabled' : ''}>Publish</button>` : ''}
     ${canPublishInstagram || canPublishFacebook || destinations.includes('tiktok') ? `<div class="post-now-action">
-      ${pendingInstagram && !finalReview && !hasStory && !instagramPosted && assets[index][6] !== 'story'
-        ? '<label><input type="checkbox" id="post-now-story"> Also share to Story</label>' : ''}
       ${canPublishInstagram ? `<div class="post-now-feedback">
         <progress id="post-now-progress" aria-label="Instagram publishing progress" hidden></progress>
         <small id="post-now-status" role="status">${instagramPosted ? 'Published to Instagram.' : ''}</small>
@@ -938,7 +933,6 @@ function preview(index, finalReview = false) {
       <footer class="draft-actions post-preview-footer">
         ${finalReview ? '<button type="button" class="secondary" id="review-back">Back</button>' : ''}
         ${calendarAction}
-        ${storyImageId ? '<button type="button" class="secondary" id="preview-story-handoff">Share to Instagram Story</button>' : ''}
         <p id="publish-result" class="publish-result" role="status"${feedback ? ' data-tone="' + safe(feedback.tone) + '"' : ' hidden'}>${safe(feedback?.message ?? '')}</p>
         ${isDashboardHidden(index) ? '<button type="button" class="secondary" id="restore-dashboard-row">Restore to dashboard</button>' : ''}
         ${finalReview ? `
@@ -963,14 +957,6 @@ function preview(index, finalReview = false) {
     creationPage.parentElement.classList.add('is-creating');
     el('breadcrumb').textContent = 'Workspace / Create';
     showCreationReview();
-  });
-  el('preview-story-handoff')?.addEventListener('click', () => {
-    const linkLine = copy.trim().split('\n').at(-1);
-    openInstagramStoryHandoff(storyImageId, /^https?:\/\/\S+$/.test(linkLine) ? linkLine : undefined);
-  });
-  el('post-now-story')?.addEventListener('change', event => {
-    const destination = el('story-destination');
-    if (destination) destination.hidden = !event.target.checked;
   });
   updateControls();
   if (!previewDialog.open) {
@@ -1007,8 +993,6 @@ async function publishSelected(button, index) {
   button.disabled = true;
   button.textContent = 'Publishing…';
   const { instagram, facebook } = button.dataset;
-  const storyCheckbox = el('post-now-story');
-  if (storyCheckbox) storyCheckbox.disabled = true;
   try {
     const instagramSelected = instagram === 'true';
     if (instagramSelected && !isImmediate(index) && !await setImmediateTiming(index, false, false)) {
@@ -1018,7 +1002,7 @@ async function publishSelected(button, index) {
     if (!button.isConnected || activeAsset !== index) return;
     const expectedVersion = version;
     const results = await Promise.all([
-      instagramSelected && publishInstagramNow(button, index, expectedVersion, Boolean(storyCheckbox?.checked)),
+      instagramSelected && publishInstagramNow(button, index, expectedVersion),
       facebook === 'true' && publishFacebookNow(index, expectedVersion)
     ]);
     const [ig, fb] = results;
@@ -1032,7 +1016,6 @@ async function publishSelected(button, index) {
     const finished = button.dataset.instagram === 'false' && button.dataset.facebook === 'false';
     button.textContent = finished ? 'Published' : 'Publish';
     button.disabled = finished;
-    if (storyCheckbox) storyCheckbox.disabled = finished || button.dataset.instagram === 'false';
     const currentButton = el('publish-selected');
     if (!button.isConnected && currentButton && publicationKey(activeAsset) === key) preview(index,
       Boolean(el('preview-content').querySelector('.reel-final-review')));
@@ -1060,7 +1043,7 @@ async function publishFacebookNow(index, expectedVersion) {
   }
 }
 
-async function publishInstagramNow(button, index, expectedVersion, includeStory) {
+async function publishInstagramNow(button, index, expectedVersion) {
   const key = publicationKey(index);
   const status = el('post-now-status');
   const progress = el('post-now-progress');
@@ -1075,7 +1058,7 @@ async function publishInstagramNow(button, index, expectedVersion, includeStory)
       if (attempt && (!button.isConnected || version !== expectedVersion)) break;
       const result = await mediaRequest('/api/instagram/publish', {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({ index, version:expectedVersion, includeStory })
+        body:JSON.stringify({ index, version:expectedVersion })
       });
       if (result.post === 'published') markCalendarPosted(key, 'instagram');
       if (result.post === 'published' && (!result.hasStory || result.story === 'published')) {
@@ -1083,7 +1066,7 @@ async function publishInstagramNow(button, index, expectedVersion, includeStory)
           const storyIndex = campaign.drafts.findIndex(draft => draft[8] === campaign.instagramStories?.[index]);
           if (storyIndex >= 0) markCalendarPosted(publicationKey(storyIndex), 'instagram');
         }
-        status.textContent = result.hasStory ? 'Post and Story published to Instagram.' : 'Published to Instagram.';
+        status.textContent = result.hasStory ? 'Post and Story published to Instagram.' : 'Published to ' + postLabel + '.';
         return { complete: true, published: result.hasStory ? [postLabel, 'Instagram Story'] : [postLabel] };
       }
       processingStory = result.post === 'published';
@@ -1220,16 +1203,14 @@ function imagePreviewButton(id, label) {
 function renderDestinations(index) {
   const hasStory = Boolean(campaign.instagramStories?.[index]);
   const instagram = postChannels(index).includes('instagram');
-  const canSelectStory = instagram && assets[index][6] !== 'story';
   const canChooseBundle = !campaign.destinations?.[index] && storageMode === 'shared' && canBundle(assets[index]);
   if (!campaign.destinations?.[index] && !instagram && !canChooseBundle) return '';
   const destinations = instagram || campaign.destinations?.[index]
     ? channelIcons(index) + '<p class="date">' + safe(channelLabel(index)) + ' · ' +
       (isImmediate(index) ? 'Ready for Post now' : isScheduled(index) ? (scheduledPublication(index) ? 'Automatic publishing scheduled' : 'Plan date only') : 'Choose a date to plan this draft') + '</p>'
     : '';
-  const story = hasStory || canSelectStory
-    ? '<div class="story-destination" id="story-destination"' + (hasStory ? '' : ' hidden') +
-      '><span class="instagram-story-icon" aria-hidden="true">+</span> Instagram Story</div>'
+  const story = hasStory
+    ? '<div class="story-destination"><span class="instagram-story-icon" aria-hidden="true">+</span> Instagram Story</div>'
     : '';
   const bundle = canChooseBundle
     ? '<div class="draft-actions"><button type="button" class="secondary" id="toggle-bundle" aria-pressed="' + isBundled(index) + '">Bundle Instagram and Facebook</button>' +
@@ -3466,7 +3447,7 @@ function renderAssetPage() {
       const story = document.createElement('button');
       story.type = 'button';
       story.className = 'secondary';
-      story.textContent = 'Share to Instagram Story';
+      story.textContent = 'Add a Story link sticker';
       story.addEventListener('click', () => openInstagramStoryHandoff(item.id));
       actions.append(story);
     }
