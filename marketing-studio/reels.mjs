@@ -181,10 +181,17 @@ export async function renderAdOverlay(item, { brand, benefit, cta }) {
       </g>
     </svg>`).render().asPng();
     await Promise.all([writeFile(source,item.bytes),writeFile(overlay,png)]);
+    const input = ['-threads','1','-protocol_whitelist','file','-f',video ? 'mov' : 'image2','-i',source];
+    const { stderr } = await run(ffmpeg,[
+      '-hide_banner','-nostdin',...input,'-map','0:v:0','-frames:v','1','-f','null','-'
+    ],{timeout:12000,maxBuffer:128*1024});
+    const dimensions = [...stderr.matchAll(/Video:[^\n]*?\b(\d{2,5})x(\d{2,5})\b/g)].at(-1);
+    if (!dimensions) throw new Error('Ad overlay media dimensions are unavailable.');
+    const width = Math.floor(Math.min(Number(dimensions[1]),Number(dimensions[2]) * 1.65) / 2) * 2;
     await run(ffmpeg,[
-      '-hide_banner','-loglevel','error','-nostdin','-filter_complex_threads','1','-threads','1',
-      '-protocol_whitelist','file','-f',video ? 'mov' : 'image2','-i',source,'-i',overlay,
-      '-filter_complex',"[1:v][0:v]scale2ref=w='min(iw,ih*1.65)':h=ow/mdar[plate][base];[base][plate]overlay=x=(W-w)/2:y=H-h-H*0.12[out]",
+      '-hide_banner','-loglevel','error','-nostdin','-filter_complex_threads','1',...input,
+      '-threads','1','-f','image2','-i',overlay,
+      '-filter_complex',`[1:v]scale=${width}:-2[plate];[0:v][plate]overlay=x=(W-w)/2:y=H-h-H*0.12[out]`,
       '-map','[out]',...(video ? ['-map','0:a:0?','-c:a','aac','-b:a','128k','-c:v','libx264',
         '-pix_fmt','yuv420p','-threads','2','-preset','veryfast','-crf','22','-maxrate','2M','-bufsize','4M','-movflags','+faststart']
         : ['-frames:v','1','-c:v','mjpeg','-q:v','2','-update','1']),

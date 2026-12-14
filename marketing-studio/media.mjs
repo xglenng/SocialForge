@@ -103,7 +103,8 @@ export async function handleMedia(request, response, url, workspace, store) {
       if (!file) return respond(response,404,{error:'This asset is no longer in the Media Library.'});
       const overlay = Object.fromEntries(fields.map(([key]) => [key,input[key].trim()]));
       return sendMedia(request,response,{type:file.type,bytes:await renderAdOverlay(file,overlay)});
-    } catch {
+    } catch (error) {
+      console.warn('Ad overlay render failed:',error.code ?? error.name,String(error.stderr ?? '').slice(0,400));
       return respond(response,422,{error:'Could not render the ad text on this asset. Try a different image or video.'});
     } finally {
       activeAdOverlays.delete(workspace);
