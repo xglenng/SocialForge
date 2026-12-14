@@ -325,6 +325,24 @@ const ideaTemplates = [
     direction: 'Compare two real options by cost, timing, or fit. End with a clear way to ask for help.' },
   { format: 'reel', goal: 'myths', preview: ['behind-scenes', 'A coffee shop owner pouring a cappuccino'], title: 'Show what really happens', hook: 'Here’s what to expect the first time.',
     direction: 'Open with a common misconception and show what actually happens in one simple sequence.' },
+  { format: 'reel', goal: 'services', title: 'From inquiry to appointment', preview: ['opening', 'An open chair in a salon'],
+    hook: 'Here’s what happens after you ask for an appointment.',
+    direction: 'Follow one realistic inquiry from the first message to a confirmed appointment. Show your actual process and invite viewers to book.' },
+  { format: 'reel', goal: 'services', title: 'What your first visit looks like', preview: ['spotlight', 'A smiling client at a salon'],
+    hook: 'First time here? Here’s what to expect.',
+    direction: 'Use original footage to show the welcome, one step of the service, and the next step for booking. Get permission before showing customers.' },
+  { format: 'reel', goal: 'services', title: 'One detail that makes the difference', preview: ['behind-scenes', 'A café owner preparing a drink'],
+    hook: 'Here’s the part of the service most people never see.',
+    direction: 'Have a team member show one detail of the work and explain why it matters to the customer. End with a concrete benefit.' },
+  { format: 'reel', goal: 'software', title: 'Show one workflow end to end', preview: ['maia-inquiry', 'An example of a real software demo conversation'],
+    hook: 'Here’s how to get one common task done.',
+    direction: 'Use a real screen recording of your own software. Show the trigger, the key action, and the completed result. Keep interface text legible and finish with a demo invitation.' },
+  { format: 'reel', goal: 'software', title: 'Reveal a feature through a real task', preview: ['maia-calendar', 'An example of a scheduling interface'],
+    hook: 'Here’s a faster way to handle this task.',
+    direction: 'Lead with a specific task your audience already does. Record the actual feature in use and show the result on screen. Use only claims you can support.' },
+  { format: 'reel', goal: 'software', title: 'Manual workflow vs. your app', preview: ['maia-draft', 'An example of a software-assisted reply draft'],
+    hook: 'Still doing this by hand?',
+    direction: 'Show a short before clip of the manual process, then a real recording of the same task in your software. Demonstrate the difference without unsupported time-saving claims.' },
 ];
 const ideaFormatNames = { photo: 'Image', carousel: 'Carousel', reel: 'Reel' };
 const maiaIdeaPreviews = [
@@ -335,7 +353,8 @@ const maiaIdeaPreviews = [
 const inspirationGoals = {
   offers: 'Offers and openings', results: 'Before and after', work: 'Show your work',
   launches: 'New services', people: 'People and customer stories', local: 'Local events', tips: 'Tips and FAQs',
-  seasonal: 'Seasonal campaigns', comparisons: 'Buying guides', myths: 'Myths and misconceptions'
+  seasonal: 'Seasonal campaigns', comparisons: 'Buying guides', myths: 'Myths and misconceptions',
+  services: 'Service businesses', software: 'Software and apps'
 };
 let inspirationGoal = 'all';
 let dashboardIdeas = [];
@@ -349,7 +368,9 @@ function templatePhoto(idea) {
   return (idea.format === 'carousel' && idea.starterPhotos?.[0]) || idea.preview;
 }
 
+const industryInspiration = ['services', 'software'];
 const templateCategories = [
+  ...industryInspiration.map(goal => [goal, inspirationGoals[goal], [goal]]),
   ['showcase', 'Demos and transformations', ['work', 'results']],
   ['promotions', 'Offers, launches, and events', ['offers', 'launches', 'seasonal', 'local']],
   ['education', 'Tips, FAQs, and buying guides', ['tips', 'comparisons', 'myths']],
@@ -454,7 +475,7 @@ function renderDashboard() {
   });
   function card(idea, index) {
     const recipeId = idea.goal === 'launches' ? 'product_ad' : 'multi_shot_video';
-    const recipe = idea.format === 'reel' && recipes.find(item => item.id === recipeId);
+    const recipe = !industryInspiration.includes(idea.goal) && idea.format === 'reel' && recipes.find(item => item.id === recipeId);
     const action = recipe
       ? '<button type="button" class="secondary" data-creative-recipe="' + recipeId +
         '" data-recipe-idea="' + index + '">Use Reel template</button>'
@@ -466,7 +487,13 @@ function renderDashboard() {
       '</span></div><div class="idea-copy"><h3>' + safe(idea.title) + '</h3><p>' + safe(idea.hook) +
       '</p>' + action + '</div></article>';
   }
-  const topicPool = Object.entries(inspirationGoals);
+  el('industry-inspiration').innerHTML = industryInspiration.map(goal => {
+    const id = 'industry-inspiration-' + goal;
+    const cards = dashboardIdeas.map((idea, index) => idea.goal === goal ? card(idea, index) : '').join('');
+    return '<section class="dashboard-topic"><h3 id="' + id + '">' + inspirationGoals[goal] +
+      '</h3><div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + id + '">' + cards + '</div></section>';
+  }).join('');
+  const topicPool = Object.entries(inspirationGoals).filter(([goal]) => !industryInspiration.includes(goal));
   const month = new Date();
   const offset = ((month.getFullYear() * 12 + month.getMonth()) * 3) % topicPool.length;
   const featuredTopics = [...topicPool.slice(offset), ...topicPool.slice(0, offset)].slice(0, 7);
@@ -1504,6 +1531,16 @@ for (const container of [el('overview-dashboard'), el('inspiration-view')]) {
     const button = event.target.closest('[data-idea]');
     const idea = button && dashboardIdeas[Number(button.dataset.idea)];
     if (!idea || el('create-post').disabled) return;
+    if (industryInspiration.includes(idea.goal)) {
+      openCreation();
+      if (creation) {
+        creation.type = 'video';
+        creation.referenceBrief = idea.generationBrief.slice(0, 600);
+        creationPrompt.elements.brief.value = creation.referenceBrief;
+        void chooseCreationSocials();
+      }
+      return;
+    }
     const photos = idea.format === 'carousel' ? idea.starterPhotos
       : idea.format === 'photo' ? [idea.preview] : [];
     const media = photos?.length ? {
