@@ -25,6 +25,8 @@ const icons = {
   email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   tiktok: '<path d="M12 4v12a4 4 0 1 1-4-4m4-8c0 4 3 6 7 6"/>',
   social: '<path d="M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1 6-11h3a7 7 0 0 1 7 7Z"/><path d="M8 11h8"/>',
+  draft: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6"/>',
+  arrowRight: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   eye: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>'
 };
@@ -4754,6 +4756,9 @@ async function prepareCreationAdOverlay(session, item) {
 }
 
 function clearInlineAdPreview() {
+  const status = el('creation-overlay-preview-status');
+  status.textContent = '';
+  status.hidden = true;
   el('creation-inline-preview').hidden = true;
   el('creation-inline-preview-media').replaceChildren();
   if (creationOverlayPreviewUrl) URL.revokeObjectURL(creationOverlayPreviewUrl);
@@ -5012,12 +5017,15 @@ creationReview.addEventListener('input', event => {
 });
 
 creationReview.addEventListener('change', clearInlineAdPreview);
-el('creation-preview-post').addEventListener('click', async () => {
+async function previewCreationAd(overlayOnly) {
   const session = creation;
   if (!session || session.working) return;
   const fields = creationReview.elements;
-  const status = el('creation-review-status');
-  if (!fields.postLink.reportValidity()) return;
+  if (overlayOnly && !fields.adOverlay.checked) return;
+  if (!overlayOnly && !fields.postLink.reportValidity()) return;
+  clearInlineAdPreview();
+  const status = el(overlayOnly ? 'creation-overlay-preview-status' : 'creation-review-status');
+  status.hidden = false;
   const item = session.assets.find(candidate => candidate.id === fields.asset.value);
   if (!item) {
     status.textContent = 'Choose a concept to preview.';
@@ -5028,7 +5036,6 @@ el('creation-preview-post').addEventListener('click', async () => {
   try {
     const rendered = await prepareCreationAdOverlay(session,item);
     if (creation !== session) return;
-    clearInlineAdPreview();
     creationOverlayPreviewUrl = rendered ? URL.createObjectURL(rendered.file) : undefined;
     const media = document.createElement(item.type === 'video/mp4' ? 'video' : 'img');
     media.src = creationOverlayPreviewUrl || '/api/media/' + encodeURIComponent(item.id);
@@ -5037,19 +5044,27 @@ el('creation-preview-post').addEventListener('click', async () => {
       media.controls = true;
       media.playsInline = true;
     }
-    lineEditor.hidden = true;
+    if (!overlayOnly) lineEditor.hidden = true;
     el('creation-inline-preview-media').replaceChildren(media);
-    el('creation-inline-preview-caption').textContent = creationCaption(fields.caption.value,fields.postLink.value.trim());
+    const caption = el('creation-inline-preview-caption');
+    caption.hidden = overlayOnly;
+    caption.textContent = overlayOnly ? '' : creationCaption(fields.caption.value,fields.postLink.value.trim());
     const preview = el('creation-inline-preview');
+    preview.setAttribute('aria-label',overlayOnly ? 'On-screen text preview' : 'Post preview');
+    el(overlayOnly ? 'creation-overlay-preview-slot' : 'creation-post-preview-slot').append(preview);
     preview.hidden = false;
     preview.scrollIntoView({block:'nearest'});
     status.textContent = '';
+    if (overlayOnly) status.hidden = true;
   } catch (error) {
     status.textContent = error.message;
   } finally {
     if (creation === session) setCreationWorking(false);
   }
-});
+}
+
+el('creation-preview-post').addEventListener('click', () => void previewCreationAd(false));
+el('creation-preview-overlay').addEventListener('click', () => void previewCreationAd(true));
 
 creationReview.addEventListener('submit', async event => {
   event.preventDefault();

@@ -1473,3 +1473,44 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 }
 
 #campaign-reels-option[hidden] { display: none; }
+
+#creation-review .creation-overlay-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#creation-review .creation-overlay-toggle input {
+  flex: none;
+  width: 1rem;
+  min-height: 0;
+  height: 1rem;
+}
+
+.creation-review-actions .creation-action-icon {
+  display: none;
+}
+
+#creation-overlay-preview-slot:empty,
+#creation-post-preview-slot:empty {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .creation-review-actions {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(44px,1fr));
+  }
+
+  .creation-review-actions button {
+    min-height: 44px;
+  }
+
+  .creation-review-actions .creation-action-icon {
+    display: inline-flex;
+  }
+
+  .creation-review-actions .creation-action-label {
+    display: none;
+  }
+}

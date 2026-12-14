@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=campaign-finished-reels">
-<script type="module" src="/app.js?v=ad-text-opt-in"></script>
+<link rel="stylesheet" href="/styles.css?v=review-action-icons">
+<script type="module" src="/app.js?v=review-action-icons"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -180,10 +180,12 @@
     <section class="creation-review-media" aria-labelledby="creation-review-media-title">
       <h2 id="creation-review-media-title">Preview</h2>
       <div id="creation-results" class="creation-results"></div>
-      <section id="creation-inline-preview" aria-label="Post preview with on-screen text" hidden>
-        <div id="creation-inline-preview-media"></div>
-        <p id="creation-inline-preview-caption" class="copy"></p>
-      </section>
+      <div id="creation-post-preview-slot">
+        <section id="creation-inline-preview" aria-label="Post preview" hidden>
+          <div id="creation-inline-preview-media"></div>
+          <p id="creation-inline-preview-caption" class="copy"></p>
+        </section>
+      </div>
       <button id="creation-edit-lines" class="secondary" type="button" hidden>Edit text on image</button>
       <section id="creation-line-editor" aria-label="Edit individual text lines" hidden>
         <div class="ad-line-surface">
@@ -240,8 +242,11 @@
     <p class="date">Adds the URL to your caption. For an Instagram Story, use it in the Link sticker.</p>
     <fieldset class="creation-fieldset form-stack">
       <legend>On-screen ad text</legend>
-      <label><input type="checkbox" name="adOverlay"> Show on the image or video</label>
+      <label class="creation-overlay-toggle"><input type="checkbox" name="adOverlay"> Show on the image or video</label>
       <div id="creation-ad-overlay-fields" class="form-stack">
+        <button type="button" class="secondary" id="creation-preview-overlay" aria-controls="creation-inline-preview">Preview on-screen text</button>
+        <p id="creation-overlay-preview-status" class="date" role="status" hidden></p>
+        <div id="creation-overlay-preview-slot"></div>
         <label>Text style
           <select name="overlayStyle">
             <option value="panel">Dark panel</option>
@@ -280,14 +285,20 @@
         <label>Vertical position
           <input type="range" name="overlayY" min="0" max="100" value="80" aria-describedby="overlay-position-help">
         </label>
-        <p class="date" id="overlay-position-help">Move the business name, benefit, and call to action together. Use Preview ad to check placement.</p>
+        <p class="date" id="overlay-position-help">Move the business name, benefit, and call to action together. Use Preview on-screen text to check placement.</p>
         </div>
       </div>
     </fieldset>
     <div class="creation-review-actions">
-      <button type="submit" class="secondary" name="action" value="draft">Save draft</button>
-      <button type="button" class="secondary" id="creation-preview-post">Preview ad</button>
-      <button type="submit" class="primary" name="action" id="creation-continue-publishing" value="continue">Continue to publish</button>
+      <button type="submit" class="secondary" name="action" value="draft" aria-label="Save draft" title="Save draft">
+        <span class="creation-action-icon" data-icon="draft" aria-hidden="true"></span><span class="creation-action-label">Save draft</span>
+      </button>
+      <button type="button" class="secondary" id="creation-preview-post" aria-label="Preview ad" title="Preview ad">
+        <span class="creation-action-icon" data-icon="eye" aria-hidden="true"></span><span class="creation-action-label">Preview ad</span>
+      </button>
+      <button type="submit" class="primary" name="action" id="creation-continue-publishing" value="continue" aria-label="Continue to publish" title="Continue to publish">
+        <span class="creation-action-icon" data-icon="arrowRight" aria-hidden="true"></span><span class="creation-action-label">Continue to publish</span>
+      </button>
     </div>
     <p id="creation-review-status" class="date" role="status"></p>
     </section>
