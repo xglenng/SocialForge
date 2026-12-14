@@ -1037,6 +1037,11 @@ async function publishSelected(button, index) {
     const outcomes = [ig, fb].filter(Boolean);
     if (ig?.complete) button.dataset.instagram = 'false';
     if (fb?.complete) button.dataset.facebook = 'false';
+    const dialog = el('preview');
+    if (outcomes.length && outcomes.every(outcome => outcome.complete) &&
+        dialog.open && dialog.contains(button) && publicationKey(activeAsset) === key) {
+      dialog.close();
+    }
     showPublishResult(key, outcomes.flatMap(outcome => outcome.published),
       outcomes.flatMap(outcome => outcome.pending ?? []), outcomes.flatMap(outcome => outcome.failed ?? []));
   } finally {
@@ -1045,7 +1050,7 @@ async function publishSelected(button, index) {
     button.textContent = finished ? 'Published' : 'Publish';
     button.disabled = finished;
     const currentButton = el('publish-selected');
-    if (!button.isConnected && currentButton && publicationKey(activeAsset) === key) preview(index,
+    if (!button.isConnected && currentButton && el('preview').open && publicationKey(activeAsset) === key) preview(index,
       Boolean(el('preview-content').querySelector('.reel-final-review')));
   }
 }
