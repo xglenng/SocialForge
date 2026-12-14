@@ -271,6 +271,7 @@ if (billingStep) {
   el('account-link-panel').hidden = false;
   el('signup-forgot').hidden = !isSignup;
   el('signup-sidekick').hidden = !isSignup;
+  if (isSignup) el('account-link-form').querySelector('button[type=submit]').textContent = 'Sign up';
   el('forgot-signup').hidden = !isForgot;
   el('account-link-heading').textContent = isSignup ? 'Create a business account' : 'Reset your password';
   el('account-link-instructions').textContent = isSignup ? 'Enter your email. You’ll verify your address before setting up your business workspace.'
