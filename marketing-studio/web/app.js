@@ -1232,7 +1232,7 @@ function renderAttachment(index, readOnly = false) {
     ? '<video playsinline controls preload="metadata" src="/api/media/' + safe(id) + '"></video>'
     : imagePreviewButton(id, attachment.format === 'carousel' ? 'Slide ' + (position + 1) : 'Attached photo')).join('') ?? '';
   return '<section class="attachments"><h3>Media</h3>' +
-    (attachment ? '<p class="date">' + formatLabel[attachment.format] + (readOnly ? '' : ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval')) + '</p><div class="attachments-preview">' + embedded + '</div>'
+    (attachment ? '<p class="date">' + formatLabel[attachment.format] + (readOnly ? '' : ' · ' + (attachment.approved ? 'Media approved' : 'Needs media approval')) + '</p><div class="attachments-preview' + (attachment.format === 'photo' ? ' attachments-preview-photo' : '') + '">' + embedded + '</div>'
       : '<p class="date">No media attached.</p>') +
     (readOnly ? '' : '<div class="draft-actions"><button class="secondary" id="asset-media">' + (attachment ? 'Change media' : 'Attach media') + '</button>' +
     (assets[index][6] === 'reel'
