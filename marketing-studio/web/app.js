@@ -3885,13 +3885,15 @@ function updateAnimationMode() {
     const label = option.value === 'cartoon' ? 'Animated cartoon' : 'Animated realism';
     option.textContent = 'Runway · ' + label + ' · ' + opening.cost + ' opening / ' + full.cost + ' full reel credits';
   }
+  animationReferenceFile.multiple = !animated;
+  updateAnimationReferenceClear();
   el('creation-animation-controls').hidden = !animated;
   el('creation-standard-output').hidden = animated;
   el('creation-storyboard').hidden = true;
   updateScreenCaptureRequirement();
   el('creation-animation-reference-help').textContent = (animated
     ? 'A photo sets the opening frame. For an MP4, the reel uses its first frame.'
-    : 'The walkthrough uses your image or plays the full MP4 with narration in place of the clip’s original audio.') +
+    : 'Choose one image or up to two MP4 clips. Clips play in order with narration replacing their original audio.') +
     ' JPEG or PNG up to 8 MB, or MP4 up to 24 MB. Transparent PNG areas use a white background.';
 }
 
@@ -3932,15 +3934,35 @@ async function loadVideoReferences(session) {
 const animationReferenceId = creationPrompt.elements.animationReferenceId;
 const animationReferenceFile = creationPrompt.elements.animationReferenceFile;
 const clearAnimationReference = el('creation-animation-reference-clear');
-function updateAnimationReferenceClear() {
-  clearAnimationReference.hidden = !animationReferenceId.value && !animationReferenceFile.files.length;
+let reverseReferenceOrder = false;
+function orderedReferenceFiles() {
+  const files = [...animationReferenceFile.files];
+  return reverseReferenceOrder ? files.reverse() : files;
 }
+function updateAnimationReferenceClear() {
+  const files = orderedReferenceFiles();
+  clearAnimationReference.hidden = !animationReferenceId.value && !files.length;
+  const order = el('creation-reference-order');
+  order.hidden = files.length < 2;
+  order.replaceChildren(...files.map(file => {
+    const row = document.createElement('li');
+    row.textContent = file.name;
+    row.style.overflowWrap = 'anywhere';
+    return row;
+  }));
+  el('creation-reference-swap').hidden = files.length !== 2 || !animationReferenceFile.multiple;
+}
+el('creation-reference-swap').addEventListener('click', () => {
+  reverseReferenceOrder = !reverseReferenceOrder;
+  updateAnimationReferenceClear();
+});
 animationReferenceId.addEventListener('change', () => {
   creationPrompt.elements.screenCapture.checked = false;
   if (animationReferenceId.value) animationReferenceFile.value = '';
   updateAnimationReferenceClear();
 });
 animationReferenceFile.addEventListener('change', () => {
+  reverseReferenceOrder = false;
   creationPrompt.elements.screenCapture.checked = false;
   if (animationReferenceFile.files.length) animationReferenceId.value = '';
   updateAnimationReferenceClear();
@@ -4011,6 +4033,10 @@ async function generateAnimatedReel(option) {
   const look = creationPrompt.elements.animationLook.value;
   const requestId = previous || crypto.randomUUID();
   const path = recipePath({recipe:option, requestId});
+  if (animationReferenceFile.files.length > 1) {
+    status.textContent = 'Choose one reference for an animated Reel.';
+    return;
+  }
   const file = animationReferenceFile.files[0];
   const referenceId = animationReferenceId.value;
   const isPng = file && (file.type === 'image/png' || /\.png$/i.test(file.name));
@@ -4129,23 +4155,34 @@ function showImageBriefIdeas() {
 }
 
 async function narratedVideoSource(session) {
-  const file = animationReferenceFile.files[0];
-  let id = animationReferenceId.value;
-  let name = animationReferenceId.selectedOptions[0]?.textContent ?? '';
-  if (file) {
+  const files = orderedReferenceFiles();
+  const describe = name => ('User-provided reel media: ' + name.replace(/\.[a-z0-9]+$/i, '')).slice(0, 140);
+  if (!files.length) {
+    const id = animationReferenceId.value;
+    return id ? [{ id, description: describe(animationReferenceId.selectedOptions[0]?.textContent ?? '') }] : [];
+  }
+  if (files.length > 2 || (files.length === 2 && files.some(file => file.type !== 'video/mp4'))) {
+    throw new Error('Choose one JPEG or PNG image, or up to two MP4 clips.');
+  }
+  const uploads = files.map(file => {
     const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
     const maxSize = isPng || file.type === 'image/jpeg' ? 8 : file.type === 'video/mp4' ? 24 : 0;
     if (!maxSize || !file.size || file.size > maxSize * 1024 * 1024) {
-      throw new Error('Choose a JPEG or PNG up to 8 MB, or an MP4 up to 24 MB.');
+      throw new Error('Choose a JPEG or PNG up to 8 MB, or MP4 clips up to 24 MB each.');
     }
-    if (session.uploadedVideoReference?.file !== file) {
-      const { item } = await uploadLibraryFile(isPng ? await pngReferenceAsJpeg(file) : file);
-      session.uploadedVideoReference = { file, item };
+    return { file, isPng };
+  });
+  session.uploadedVideoReferences ??= new WeakMap();
+  const screens = [];
+  for (const { file, isPng } of uploads) {
+    let item = session.uploadedVideoReferences.get(file);
+    if (!item) {
+      ({ item } = await uploadLibraryFile(isPng ? await pngReferenceAsJpeg(file) : file));
+      session.uploadedVideoReferences.set(file, item);
     }
-    id = session.uploadedVideoReference.item.id;
-    name = file.name;
+    screens.push({ id: item.id, description: describe(file.name) });
   }
-  return id ? [{ id, description: ('User-provided reel media: ' + name.replace(/\.[a-z0-9]+$/i, '')).slice(0, 140) }] : [];
+  return screens;
 }
 
 creationPrompt.addEventListener('submit', async event => {

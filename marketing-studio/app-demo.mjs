@@ -276,7 +276,7 @@ async function mediaRuntime(directory, file, input, stream) {
   return seconds;
 }
 
-async function renderRecording(directory, narration, duration, aspectRatio) {
+async function renderRecording(directory, recordings, narration, duration, aspectRatio) {
   const voices = await Promise.all(narration.map(async (voice, index) => {
     const file = 'voice-' + index + '.wav';
     await writeFile(join(directory, file), voice.bytes);
@@ -291,22 +291,25 @@ async function renderRecording(directory, narration, duration, aspectRatio) {
   let offset = edge;
   const tempo = Array.from({ length: Math.floor(Math.log2(speed)) }, () => 'atempo=2');
   tempo.push('atempo=' + (speed / 2 ** (tempo.length)).toFixed(6));
-  const audio = voices.map((voice, index) => {
+  const filters = voices.map((voice, index) => {
     const delay = Math.round(offset * 1000);
     offset += voice.duration / speed + gap;
-    return '[' + (index + 1) + ':a]' + tempo.join(',') + ',adelay=' + delay + ':all=1[a' + index + ']';
+    return '[' + (index + recordings.length) + ':a]' + tempo.join(',') + ',adelay=' + delay + ':all=1[a' + index + ']';
   });
-  audio.push(voices.map((_, index) => '[a' + index + ']').join('') +
+  filters.push(voices.map((_, index) => '[a' + index + ']').join('') +
     'amix=inputs=' + voices.length + ':normalize=0,apad,atrim=duration=' + duration.toFixed(6) + '[voice]');
   const [width, height] = videoFrames[aspectRatio];
   const picture = 'fps=30,scale=' + width + ':' + height +
     ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' + width + ':' + height +
     ':(ow-iw)/2:(oh-ih)/2:color=0x191522,setsar=1';
+  const videoInputs = recordings.map((_, index) => '[video' + index + ']');
+  recordings.forEach((_, index) => filters.push('[' + index + ':v]' + picture + ',setpts=PTS-STARTPTS' + videoInputs[index]));
+  if (recordings.length > 1) filters.push(videoInputs.join('') + 'concat=n=' + recordings.length + ':v=1:a=0[video]');
   await run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file',
-    '-f', 'mov', '-enable_drefs', '0', '-i', 'recording.mp4',
+    ...recordings.flatMap(file => ['-f', 'mov', '-enable_drefs', '0', '-i', file]),
     ...voices.flatMap(voice => ['-f', 'wav', '-i', voice.file]),
-    '-filter_complex_threads', '1', '-filter_complex', audio.join(';'),
-    '-map', '0:v:0', '-map', '[voice]', '-vf', picture, '-c:v', 'libx264', '-threads', '2',
+    '-filter_complex_threads', '1', '-filter_complex', filters.join(';'),
+    '-map', recordings.length === 1 ? videoInputs[0] : '[video]', '-map', '[voice]', '-c:v', 'libx264', '-threads', '2',
     '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k',
     '-movflags', '+faststart', 'demo.mp4'], { cwd: directory, timeout: 120_000 });
   const output = join(directory, 'demo.mp4');
@@ -464,9 +467,15 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     if (!reservation) return respond(response, 429, { error: 'You need ' + creditCosts.appDemo + ' credits to create an App demo.' });
     directory = await mkdtemp(join(tmpdir(), 'socialforge-app-demo-'));
     let recordingDuration = null;
-    if (sources.length === 1 && sources[0].type === 'video/mp4') {
-      await writeFile(join(directory, 'recording.mp4'), sources[0].bytes);
-      recordingDuration = await mediaRuntime(directory, 'recording.mp4', ['-f', 'mov', '-enable_drefs', '0'], '0:v:0');
+    const recordings = [];
+    if (sources.length && sources.every(source => source.type === 'video/mp4')) {
+      recordingDuration = 0;
+      for (const [index, source] of sources.entries()) {
+        const file = 'recording-' + index + '.mp4';
+        await writeFile(join(directory, file), source.bytes);
+        recordingDuration += await mediaRuntime(directory, file, ['-f', 'mov', '-enable_drefs', '0'], '0:v:0');
+        recordings.push(file);
+      }
     }
     stage = 'script';
     const plan = script ?? await planDemo(apiKey, brief.trim(), direction.trim(), screens.map(screen => screen.description.trim()),
@@ -485,7 +494,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     const brand = (profile?.name || (workspace === 'maia' ? 'Maia' : plan.title)).slice(0, 70);
     stage = 'render';
     const bytes = recordingDuration
-      ? await renderRecording(directory, narration, recordingDuration, aspectRatio)
+      ? await renderRecording(directory, recordings, narration, recordingDuration, aspectRatio)
       : await renderDemo(directory, { ...plan, brand }, sources, narration, style, illustrations, aspectRatio);
     stage = 'save';
     const item = await store.saveAppDemo(workspace, reservation, randomUUID(), {
