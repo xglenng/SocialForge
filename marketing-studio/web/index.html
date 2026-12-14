@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=direct-post-review">
-<script type="module" src="/app.js?v=edit-saved-overlay"></script>
+<link rel="stylesheet" href="/styles.css?v=photo-text-layers">
+<script type="module" src="/app.js?v=photo-text-layers"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -184,6 +184,26 @@
         <div id="creation-inline-preview-media"></div>
         <p id="creation-inline-preview-caption" class="copy"></p>
       </section>
+      <button id="creation-edit-lines" class="secondary" type="button" hidden>Edit text on image</button>
+      <section id="creation-line-editor" aria-label="Edit individual text lines" hidden>
+        <div class="ad-line-surface">
+          <canvas id="creation-line-canvas" aria-label="Ad image preview"></canvas>
+          <div id="creation-line-targets"></div>
+        </div>
+        <div class="form-stack">
+          <label>Text line
+            <select id="creation-line-select">
+              <option value="brand">Business name</option>
+              <option value="benefit" selected>Benefit</option>
+              <option value="cta">Call to action</option>
+            </select>
+          </label>
+          <label>Line text <input id="creation-line-text" type="text"></label>
+          <label>Line size <input id="creation-line-size" type="range" min="2" max="10" step=".5"></label>
+          <label>Line horizontal position <input id="creation-line-x" type="range" min="10" max="90"></label>
+          <label>Line vertical position <input id="creation-line-y" type="range" min="5" max="95"></label>
+        </div>
+      </section>
       <p id="creation-saved" class="date"></p>
       <details id="creation-regenerate-video" class="creation-fieldset" hidden>
         <summary>Regenerate video</summary>
@@ -240,6 +260,7 @@
             <option value="gold">Gold</option>
           </select>
         </label>
+        <div class="form-stack" id="creation-overlay-group-layout">
         <label>Overlay size
           <input type="range" name="overlaySize" min="40" max="100" value="85" aria-describedby="overlay-position-help">
         </label>
@@ -250,6 +271,7 @@
           <input type="range" name="overlayY" min="0" max="100" value="80" aria-describedby="overlay-position-help">
         </label>
         <p class="date" id="overlay-position-help">Move the business name, benefit, and call to action together. Use Preview ad to check placement.</p>
+        </div>
       </div>
     </fieldset>
     <div class="creation-review-actions">

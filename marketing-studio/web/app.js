@@ -960,7 +960,11 @@ function preview(index, finalReview = false) {
   el('review-edit-overlay')?.addEventListener('click', () => {
     if (reopenCreationReview(index)) {
       previewDialog.close();
-      creationReview.elements.overlayBenefit.focus();
+      if (creation.type === 'image') {
+        el('creation-edit-lines').focus();
+        if (creation.lineLayout) el('creation-edit-lines').click();
+      }
+      else creationReview.elements.overlayBenefit.focus();
     }
   });
   updateControls();
@@ -3684,6 +3688,7 @@ function setCreationWorking(working) {
 function closeCreation() {
   if (!creation) return;
   clearInlineAdPreview();
+  lineEditor.hidden = true;
   creation = null;
   creationPage.hidden = true;
   creationPage.parentElement.classList.remove('is-creating');
@@ -3733,6 +3738,7 @@ function reopenCreationReview(index) {
     creation.destinations = storyOnly ? [creationStoryDestination] :
       [...postChannels(index), ...(companion ? [creationStoryDestination] : [])];
     creation.savedDraftIds = [id, ...(companion ? [companion] : [])];
+    creation.lineLayout = saved.lines && structuredClone(saved.lines);
     creation.overlayInitialized = true;
     creation.copyRequested = true;
     creation.brief = campaign.draftBriefs?.[index] ?? '';
@@ -4661,6 +4667,8 @@ el('creation-suggest').addEventListener('click', () => void suggestCreationCopy(
 function updateAdOverlayFields() {
   const fields = creationReview.elements;
   el('creation-ad-overlay-fields').hidden = !fields.adOverlay.checked;
+  el('creation-edit-lines').hidden = !fields.adOverlay.checked || creation?.type !== 'image';
+  el('creation-overlay-group-layout').hidden = Boolean(creation?.lineLayout);
   for (const input of [fields.overlayBrand, fields.overlayBenefit, fields.overlayCta]) {
     input.required = fields.adOverlay.checked;
   }
@@ -4678,7 +4686,8 @@ async function prepareCreationAdOverlay(session, item) {
     style: fields.overlayStyle.value,
     font: fields.overlayFont.value,
     color: fields.overlayColor.value,
-    size: Number(fields.overlaySize.value)
+    size: Number(fields.overlaySize.value),
+    ...(item.type === 'image/jpeg' && session.lineLayout ? {lines:structuredClone(session.lineLayout)} : {})
   };
   if (Object.values(overlay).some(value => !value)) throw new Error('Enter your business name, a benefit, and a call to action.');
   const x = Number(fields.overlayX.value);
@@ -4686,6 +4695,21 @@ async function prepareCreationAdOverlay(session, item) {
   if (x !== 50 || y !== 80) overlay.position = { x, y };
   const key = JSON.stringify([item.id,overlay]);
   if (session.renderedOverlay?.key === key) return session.renderedOverlay;
+  if (overlay.lines) {
+    const image = await loadLineEditorImage(item);
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.drawImage(image,0,0);
+    for (const [key] of adTextLayers) {
+      drawAdTextLine(context,canvas,overlay[key],overlay.lines[key],fields);
+    }
+    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',.9));
+    if (!blob || blob.size > 8 * 1024 * 1024) throw new Error('The edited image exceeds the Media Library size limit.');
+    const file = new File([blob],'Ad · ' + overlay.brand + '.jpg',{type:'image/jpeg'});
+    return session.renderedOverlay = {key,file,overlay};
+  }
   const response = await fetch('/api/media/' + encodeURIComponent(item.id) + '?ad-overlay', {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(overlay),
     signal:AbortSignal.timeout(75000)
@@ -4713,7 +4737,132 @@ function creationCaption(caption, link) {
   return link && !copy.split(/\s+/).includes(link) ? [copy,link].filter(Boolean).join('\n\n') : copy;
 }
 
-creationReview.addEventListener('input', clearInlineAdPreview);
+const adTextLayers = [['brand','overlayBrand'],['benefit','overlayBenefit'],['cta','overlayCta']];
+const lineEditor = el('creation-line-editor');
+
+function loadLineEditorImage(item) {
+  const image = new Image();
+  image.src = '/api/media/' + encodeURIComponent(item.id);
+  return image.decode().then(() => image);
+}
+
+function drawAdTextLine(context, canvas, text, line, fields) {
+  const style = fields.overlayStyle.value;
+  const font = ({serif:'serif',handwritten:'cursive',sans:'sans-serif'})[fields.overlayFont.value] ?? 'sans-serif';
+  const color = ({white:'#fff',ink:'#1a1a1a',green:'#163d2f',gold:'#ffd163'})[fields.overlayColor.value];
+  const size = Math.min(canvas.width,canvas.height) * line.size / 100;
+  const x = canvas.width * line.x / 100;
+  const y = canvas.height * line.y / 100;
+  context.font = 'bold ' + size + 'px ' + font;
+  context.textBaseline = 'middle';
+  context.textAlign = 'center';
+  const padding = size * .35;
+  const maxWidth = Math.max(1,2 * (Math.min(x,canvas.width-x) - padding));
+  const words = text.trim().split(/\s+/);
+  const rows = [];
+  for (const word of words) {
+    const previous = rows.at(-1);
+    if (previous && context.measureText(previous+' '+word).width <= maxWidth) rows[rows.length-1] += ' '+word;
+    else rows.push(word);
+  }
+  const leading = size * 1.15;
+  const top = Math.max(padding,Math.min(y-leading*rows.length/2,canvas.height-leading*rows.length-padding));
+  const width = Math.min(maxWidth,Math.max(...rows.map(row => context.measureText(row).width)));
+  if (style === 'panel' || style === 'light') {
+    context.fillStyle = style === 'light' ? '#fffdf7' : '#151c19';
+    context.beginPath();
+    context.roundRect(x-width/2-padding,top-padding,width+2*padding,leading*rows.length+2*padding,padding);
+    context.fill();
+  }
+  context.fillStyle = color || (style === 'light' || style === 'sign' ? '#163d2f' : '#fff');
+  rows.forEach((row,index) => context.fillText(row,x,top+leading*(index+.5),maxWidth));
+  return {x,top:top-padding,width:width+2*padding,height:leading*rows.length+2*padding};
+}
+
+el('creation-edit-lines').addEventListener('click', async () => {
+  const session = creation;
+  const fields = creationReview.elements;
+  const item = session?.assets.find(candidate => candidate.id === fields.asset.value);
+  if (session?.working || item?.type !== 'image/jpeg' || !fields.adOverlay.checked) return;
+  try {
+    const image = await loadLineEditorImage(item);
+    if (creation !== session || fields.asset.value !== item.id) return;
+    session.lineLayout ??= {brand:{x:50,y:67,size:3},benefit:{x:50,y:78,size:5},cta:{x:50,y:90,size:3}};
+    updateAdOverlayFields();
+    const canvas = el('creation-line-canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    const surface = el('creation-line-targets');
+    const picker = el('creation-line-select');
+    const text = el('creation-line-text');
+    const ranges = ['x','y','size'].map(key => [key,el('creation-line-'+key)]);
+    const active = () => session.lineLayout[picker.value];
+    const field = () => fields[adTextLayers.find(([key]) => key === picker.value)[1]];
+    const targets = [];
+    const refresh = !lineEditor.hidden;
+    function paint() {
+      context.drawImage(image,0,0);
+      for (const [key,name,button] of targets) {
+        const line = session.lineLayout[key];
+        const box = drawAdTextLine(context,canvas,fields[name].value,line,fields);
+        button.style.left = line.x + '%';
+        button.style.top = 100 * box.top / canvas.height + '%';
+        button.style.width = 100 * box.width / canvas.width + '%';
+        button.style.height = 100 * box.height / canvas.height + '%';
+        button.setAttribute('aria-pressed',String(key === picker.value));
+      }
+    }
+    function select() {
+      text.value = field().value;
+      text.maxLength = field().maxLength;
+      for (const [key,range] of ranges) range.value = active()[key];
+      paint();
+    }
+    surface.replaceChildren();
+    for (const [key,name] of adTextLayers) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-label','Select or drag '+picker.querySelector('option[value='+key+']').textContent);
+      button.onclick = () => { picker.value = key; select(); };
+      let dragOrigin;
+      button.onpointerdown = event => {
+        if (event.button !== 0) return;
+        picker.value = key;
+        select();
+        dragOrigin = {clientX:event.clientX,clientY:event.clientY,x:active().x,y:active().y};
+        button.setPointerCapture(event.pointerId);
+      };
+      button.onpointermove = event => {
+        if (!dragOrigin || !button.hasPointerCapture(event.pointerId)) return;
+        const bounds = surface.getBoundingClientRect();
+        active().x = Math.round(Math.max(10,Math.min(90,dragOrigin.x+100*(event.clientX-dragOrigin.clientX)/bounds.width)));
+        active().y = Math.round(Math.max(5,Math.min(95,dragOrigin.y+100*(event.clientY-dragOrigin.clientY)/bounds.height)));
+        select();
+      };
+      surface.append(button);
+      targets.push([key,name,button]);
+    }
+    picker.onchange = select;
+    text.oninput = () => { field().value = text.value; paint(); };
+    for (const [key,range] of ranges) range.oninput = () => { active()[key] = Number(range.value); paint(); };
+    lineEditor.hidden = false;
+    select();
+    if (!refresh) lineEditor.scrollIntoView({block:'nearest'});
+  } catch {
+    el('creation-review-status').textContent = 'Could not load the original image for text editing.';
+  }
+});
+
+creationReview.addEventListener('input', event => {
+  if (lineEditor.contains(event.target)) return;
+  if (!lineEditor.hidden) {
+    if (['asset','adOverlay'].includes(event.target.name)) lineEditor.hidden = true;
+    else if (event.target.name.startsWith('overlay')) el('creation-edit-lines').click();
+  }
+  clearInlineAdPreview();
+});
+
 creationReview.addEventListener('change', clearInlineAdPreview);
 el('creation-preview-post').addEventListener('click', async () => {
   const session = creation;
@@ -4740,6 +4889,7 @@ el('creation-preview-post').addEventListener('click', async () => {
       media.controls = true;
       media.playsInline = true;
     }
+    lineEditor.hidden = true;
     el('creation-inline-preview-media').replaceChildren(media);
     el('creation-inline-preview-caption').textContent = creationCaption(fields.caption.value,fields.postLink.value.trim());
     const preview = el('creation-inline-preview');

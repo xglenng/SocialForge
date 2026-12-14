@@ -79,6 +79,13 @@ function validCampaign(campaign, workspace, profile) {
         !['auto','sans','serif','handwritten'].includes(overlay.font) ||
         !['auto','white','ink','green','gold'].includes(overlay.color) ||
         !Number.isInteger(overlay.size) || overlay.size < 40 || overlay.size > 100 ||
+        (overlay.lines !== undefined && (!overlay.lines ||
+          !['brand','benefit','cta'].every(key => {
+            const line = overlay.lines[key];
+            return line && Number.isInteger(line.x) && line.x >= 10 && line.x <= 90 &&
+              Number.isInteger(line.y) && line.y >= 5 && line.y <= 95 &&
+              Number.isInteger(line.size * 2) && line.size >= 2 && line.size <= 10;
+          }))) ||
         (overlay.position != null && ![overlay.position.x,overlay.position.y].every(value =>
           Number.isInteger(value) && value >= 0 && value <= 100)))) return false;
   const mediaValid = item => item && ['photo', 'reel', 'carousel'].includes(item.format) && typeof item.approved === 'boolean' &&
