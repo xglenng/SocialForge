@@ -174,25 +174,50 @@ if (billingStep) {
       const count = credits => new Intl.NumberFormat('en-US').format(credits);
       for (const [index,option] of offers.entries()) {
         const label = document.createElement('label');
-        label.className = 'campaign-image-option';
+        label.className = 'starter-plan-option';
         const input = document.createElement('input');
         input.type = 'radio';
         input.name = 'intro';
         input.value = option.id;
         input.checked = index === 0;
-        const detail = document.createElement('span');
-        detail.textContent = option.weeks+' weeks · '+dollars(option.amount)+' · '+count(option.credits)+' credits';
-        label.append(input,detail);
+        const details = document.createElement('span');
+        details.className = 'starter-plan-details';
+        const title = document.createElement('strong');
+        title.textContent = option.weeks+'-week plan';
+        const costs = document.createElement('span');
+        costs.textContent = dollars(option.amount)+' upfront';
+        const credits = document.createElement('small');
+        credits.textContent = count(option.credits)+' credits';
+        details.append(title,costs,credits);
+
+        const rate = document.createElement('span');
+        rate.className = 'starter-plan-rate';
+        const daily = document.createElement('strong');
+        daily.textContent = dollars(option.amount/(option.weeks*7));
+        const unit = document.createElement('small');
+        unit.textContent = 'per day';
+        rate.append(daily,unit);
+        label.append(input,details,rate);
+        if (option.id === '4-week') {
+          const badge = document.createElement('span');
+          badge.className = 'starter-plan-badge';
+          badge.textContent = 'Popular';
+          label.append(badge);
+        }
         el('billing-intro-options').append(label);
       }
       const addon = document.createElement('input');
       addon.type = 'checkbox';
       addon.name = 'extraCredits';
       el('billing-intro-extra').append(addon,' Add '+count(extra.credits)+' credits for '+dollars(extra.amount)+' once');
+      el('billing-renewal-price').textContent = dollars(renewal);
       const quote = () => {
         const choice = offers.find(option => option.id === form.elements.intro.value);
-        el('billing-intro-total').textContent = dollars(choice.amount+(addon.checked ? extra.amount : 0))+
-          ' today, then '+dollars(renewal)+'/month after '+choice.weeks+' weeks.';
+        el('billing-intro-included').textContent = choice.weeks+' weeks of access and '+
+          count(choice.credits+(addon.checked ? extra.credits : 0))+' credits';
+        el('billing-intro-total').textContent = dollars(choice.amount+(addon.checked ? extra.amount : 0));
+        el('billing-renewal-start').textContent = 'Starter renews automatically after '+choice.weeks+
+          ' weeks.';
       };
       form.addEventListener('change',quote);
       quote();

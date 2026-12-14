@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=mobile-single-scroll">
-<script src="/account.js?v=starter-intro" defer></script>
+<link rel="stylesheet" href="/styles.css?v=starter-renewal-summary">
+<script src="/account.js?v=starter-renewal-summary" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -41,9 +41,27 @@
     <form id="billing-form" class="form-stack">
       <fieldset id="billing-intro" class="creation-fieldset form-stack" hidden>
         <legend>Choose your Starter intro</legend>
-        <div id="billing-intro-options" class="form-stack"></div>
+        <div id="billing-intro-options"></div>
         <label class="creation-overlay-toggle" id="billing-intro-extra"></label>
-        <p id="billing-intro-total" role="status"></p>
+        <section class="starter-plan-summary" aria-labelledby="billing-summary-title">
+          <h2 id="billing-summary-title">Your Starter package</h2>
+          <div class="starter-plan-breakdown" role="status">
+            <div class="starter-plan-phase">
+              <div>
+                <h3>Due today</h3>
+                <p id="billing-intro-included"></p>
+              </div>
+              <p class="starter-phase-price" id="billing-intro-total"></p>
+            </div>
+            <div class="starter-plan-phase starter-plan-renewal">
+              <div>
+                <h3>After your intro</h3>
+                <p id="billing-renewal-start"></p>
+              </div>
+              <p class="starter-phase-price"><span id="billing-renewal-price"></span> <small>per month</small></p>
+            </div>
+          </div>
+        </section>
       </fieldset>
       <label id="billing-interval-field" hidden>Billing interval
         <select name="interval" disabled><option value="month">Monthly</option><option value="year">Annual</option></select>

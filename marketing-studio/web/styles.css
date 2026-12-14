@@ -1514,3 +1514,134 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
     display: none;
   }
 }
+
+#billing-intro-options {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+
+#billing-intro-options .starter-plan-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(8px, 2.5vw, 16px);
+  min-height: 104px;
+  padding: 14px clamp(10px, 3vw, 20px);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+#billing-intro-options .starter-plan-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+#billing-intro-options .starter-plan-option input,
+#billing-intro-extra input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.starter-plan-details,
+.starter-plan-rate {
+  display: grid;
+  gap: 3px;
+}
+
+.starter-plan-details strong {
+  font-size: clamp(1rem, 3.8vw, 1.18rem);
+}
+
+.starter-plan-details small,
+.starter-plan-rate small {
+  color: var(--muted);
+}
+
+.starter-plan-rate {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.starter-plan-rate strong {
+  font-size: clamp(1.15rem, 4vw, 1.65rem);
+  line-height: 1;
+}
+
+.starter-plan-badge {
+  position: absolute;
+  inset: 0 12px auto auto;
+  transform: translateY(-50%);
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: .75rem;
+  line-height: 1.2;
+}
+
+#billing-intro-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.starter-plan-summary {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+
+.starter-plan-summary h2 {
+  font-size: 1rem;
+}
+
+.starter-plan-breakdown {
+  display: grid;
+  gap: 10px;
+}
+
+.starter-plan-phase {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 16px;
+  padding: 12px;
+}
+
+.starter-plan-phase h3 {
+  font-size: .875rem;
+  margin-bottom: 3px;
+}
+
+.starter-plan-phase p {
+  margin: 0;
+}
+
+.starter-plan-phase .starter-phase-price {
+  color: var(--ink);
+  font-weight: 750;
+  font-size: 1.15rem;
+  white-space: nowrap;
+}
+
+.starter-phase-price small {
+  font-size: .75em;
+  font-weight: 600;
+}
+
+.starter-plan-renewal {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
