@@ -105,24 +105,27 @@ function normalizeAds(ads) {
   });
 }
 
-export function discoverMetaCreatives(apiKey, topic) {
+export function discoverMetaCreatives(apiKey, topic, { video = false, limit = 12 } = {}) {
   if (!apiKey) return [];
-  const cached = discoveryCache.get(topic);
+  const key = JSON.stringify([topic, video, limit]);
+  const cached = discoveryCache.get(key);
   if (cached?.expires > Date.now()) return cached.result;
   const params = new URLSearchParams({
-    query: topic, limit: '12', order: 'most_relevant', live: 'true', languages: 'en',
+    query: topic, limit: String(limit), ...(video ? { display_format: 'video' } : {}), order: 'most_relevant', live: 'true', languages: 'en',
     start_date: new Date(Date.now() - 90 * day).toISOString().slice(0, 10) + ' 00:00:00'
   });
   params.append('publisher_platform', 'facebook');
   params.append('publisher_platform', 'instagram');
   const result = foreplayData('/api/discovery/ads', params, apiKey).then(ads =>
-    normalizeAds(ads).filter(ad => ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co')
+    normalizeAds(ads).filter(ad => video
+      ? ad.videoUrl && new URL(ad.url).hostname === 'app.foreplay.co'
+      : ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co')
       .map(ad => ({ ...ad, visualReference: true, discovered: true, title: ad.title || 'Meta ad' }))
   ).catch(error => {
     console.warn('Foreplay Meta discovery:', topic, error.message);
     return [];
   });
-  discoveryCache.set(topic, { result, expires: Date.now() + day });
+  discoveryCache.set(key, { result, expires: Date.now() + day });
   return result;
 }
 

@@ -432,6 +432,52 @@ async function loadMetaInspiration() {
   }
 }
 
+const industryVideoExamples = new Map();
+
+function industryVideoCards(goal) {
+  const state = industryVideoExamples.get(goal);
+  if (!state?.ads?.length) return '';
+  return state.ads.map(ad => '<article class="idea-card"><video class="industry-video-example" controls playsinline preload="none" ' +
+    'aria-label="' + safe(ad.title) + '" src="' + safe(ad.videoUrl) + '"' +
+    (ad.thumbnailUrl ? ' poster="' + safe(ad.thumbnailUrl) + '"' : '') + '></video>' +
+    '<div class="idea-copy"><h3>' + safe(ad.title) + '</h3>' +
+    '<a href="' + safe(ad.url) + '" target="_blank" rel="noopener">View ad on Foreplay ↗</a></div></article>').join('');
+}
+
+function industryVideoAction(goal) {
+  const state = industryVideoExamples.get(goal);
+  if (state?.ads?.length) return '';
+  return '<button type="button" class="secondary" data-industry-videos="' + goal + '"' +
+    (state?.loading ? ' disabled' : '') + '>' + (state?.loading ? 'Loading video examples…' : 'Watch ad examples') + '</button>' +
+    (state?.message ? '<p class="date" role="status">' + safe(state.message) + '</p>' : '');
+}
+
+el('industry-inspiration').addEventListener('click', async event => {
+  const button = event.target.closest('[data-industry-videos]');
+  if (!button) return;
+  const goal = button.dataset.industryVideos;
+  if (!industryInspiration.includes(goal) || industryVideoExamples.get(goal)?.loading) return;
+  industryVideoExamples.set(goal, { loading: true });
+  button.disabled = true;
+  button.textContent = 'Loading video examples…';
+  try {
+    const { ads } = await mediaRequest('/api/competitors?feed=industry-videos&industry=' + encodeURIComponent(goal));
+    industryVideoExamples.set(goal, { ads, message: ads.length ? '' : 'No playable examples were returned. You can still browse the templates.' });
+  } catch (error) {
+    industryVideoExamples.set(goal, { message: error.message });
+  }
+  if (view === 'overview') {
+    const rail = document.getElementById('industry-inspiration-' + goal + '-rail');
+    const actions = document.getElementById('industry-inspiration-' + goal + '-actions');
+    rail?.insertAdjacentHTML('afterbegin', industryVideoCards(goal));
+    if (actions) actions.innerHTML = industryVideoAction(goal);
+    if (industryVideoExamples.get(goal)?.ads?.length) {
+      rail?.scrollTo({ left: 0 });
+      rail?.focus();
+    } else actions?.querySelector('button')?.focus();
+  }
+});
+
 function renderDashboard() {
   el('overview-dashboard').hidden = view !== 'overview';
   el('creative-dashboard').hidden = view !== 'overview' || !recipes.length;
@@ -491,7 +537,9 @@ function renderDashboard() {
     const id = 'industry-inspiration-' + goal;
     const cards = dashboardIdeas.map((idea, index) => idea.goal === goal ? card(idea, index) : '').join('');
     return '<section class="dashboard-topic"><h3 id="' + id + '">' + inspirationGoals[goal] +
-      '</h3><div class="idea-rail" tabindex="0" role="region" aria-labelledby="' + id + '">' + cards + '</div></section>';
+      '</h3><div id="' + id + '-actions">' + industryVideoAction(goal) + '</div>' +
+      '<div id="' + id + '-rail" class="idea-rail" tabindex="0" role="region" aria-labelledby="' + id + '">' +
+      industryVideoCards(goal) + cards + '</div></section>';
   }).join('');
   const topicPool = Object.entries(inspirationGoals).filter(([goal]) => !industryInspiration.includes(goal));
   const month = new Date();

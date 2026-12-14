@@ -119,6 +119,15 @@ export async function handleCompetitors(request, response, url, workspace, profi
   if (request.method === 'GET' && url.searchParams.get('feed') === 'inspiration') {
     return respond(response, 200, await inspirationFeed());
   }
+  if (request.method === 'GET' && url.searchParams.get('feed') === 'industry-videos') {
+    const industry = url.searchParams.get('industry');
+    const topics = { services: 'book an appointment salon service', software: 'software demo workflow automation' };
+    if (!Object.hasOwn(topics, industry)) return respond(response, 400, { error: 'Choose services or software.' });
+    const key = process.env.FOREPLAY_API_KEY;
+    if (!key) return respond(response, 503, { error: 'Foreplay video examples are unavailable.' });
+    const ads = await discoverMetaCreatives(key, topics[industry], { video: true, limit: 4 });
+    return respond(response, 200, { ads: ads.map(({ title, videoUrl, thumbnailUrl, url }) => ({ title, videoUrl, thumbnailUrl, url })) });
+  }
   async function competitorFeed(name, media, cursor) {
     const options = name ? { media: media === 'video' ? 'video' : '', cursor: text(cursor, 2048) } : {};
     return readForeplayAds(workspace, process.env.FOREPLAY_API_KEY,
