@@ -4644,7 +4644,10 @@ async function prepareCreationAdOverlay(session, item) {
     brand: fields.overlayBrand.value.trim(),
     benefit: fields.overlayBenefit.value.trim(),
     cta: fields.overlayCta.value.trim(),
-    style: fields.overlayStyle.value
+    style: fields.overlayStyle.value,
+    font: fields.overlayFont.value,
+    color: fields.overlayColor.value,
+    size: Number(fields.overlaySize.value)
   };
   if (Object.values(overlay).some(value => !value)) throw new Error('Enter your business name, a benefit, and a call to action.');
   const x = Number(fields.overlayX.value);

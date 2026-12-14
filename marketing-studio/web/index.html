@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=direct-post-review">
-<script type="module" src="/app.js?v=ad-text-position"></script>
+<script type="module" src="/app.js?v=ad-overlay-design"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -215,12 +215,34 @@
         <label>Text style
           <select name="overlayStyle">
             <option value="panel">Dark panel</option>
+            <option value="light">Light panel</option>
+            <option value="plain">Text only</option>
             <option value="sign">Sign lettering · no background</option>
           </select>
         </label>
         <label>Business name <input name="overlayBrand" maxlength="54"></label>
         <label>Benefit <input name="overlayBenefit" maxlength="76" placeholder="What does the customer get?"></label>
         <label>Call to action <input name="overlayCta" maxlength="48"></label>
+        <label>Font
+          <select name="overlayFont">
+            <option value="auto">Match text style</option>
+            <option value="sans">Sans serif</option>
+            <option value="serif">Serif</option>
+            <option value="handwritten">Handwritten</option>
+          </select>
+        </label>
+        <label>Text color
+          <select name="overlayColor">
+            <option value="auto">Match text style</option>
+            <option value="white">White</option>
+            <option value="ink">Near black</option>
+            <option value="green">Forest green</option>
+            <option value="gold">Gold</option>
+          </select>
+        </label>
+        <label>Overlay size
+          <input type="range" name="overlaySize" min="40" max="100" value="85" aria-describedby="overlay-position-help">
+        </label>
         <label>Horizontal position
           <input type="range" name="overlayX" min="0" max="100" value="50" aria-describedby="overlay-position-help">
         </label>

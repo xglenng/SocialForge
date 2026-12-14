@@ -159,7 +159,7 @@ function dashboardOverlay(title, rows) {
   </svg>`).render().asPng();
 }
 
-export async function renderAdOverlay(item, { brand, benefit, cta, style, position }) {
+export async function renderAdOverlay(item, { brand, benefit, cta, style, position, font, color, size }) {
   const video = item.type === 'video/mp4';
   const directory = await mkdtemp(join(tmpdir(),'socialforge-ad-overlay-'));
   try {
@@ -167,6 +167,13 @@ export async function renderAdOverlay(item, { brand, benefit, cta, style, positi
     const overlay = join(directory,'overlay.png');
     const output = join(directory,video ? 'ad.mp4' : 'ad.jpg');
     const sign = style === 'sign';
+    const light = style === 'light';
+    const transparent = sign || style === 'plain';
+    const family = ({ sans:'DejaVu Sans, sans-serif', serif:'serif', handwritten:'Kalam' })[font] ||
+      (sign ? 'Kalam' : 'sans-serif');
+    const selectedColor = ({ white:'#ffffff', ink:'#1a1a1a', green:'#163d2f', gold:'#ffd163' })[color];
+    const accent = selectedColor || (sign || light ? '#163d2f' : '#d8ebbd');
+    const headline = selectedColor || (sign || light ? '#271b14' : '#ffffff');
     const brandLines = wrapLines(brand,36);
     const lines = wrapLines(benefit,sign ? 26 : 28);
     const ctaLines = wrapLines(cta,34);
@@ -180,14 +187,14 @@ export async function renderAdOverlay(item, { brand, benefit, cta, style, positi
       return `<text x="${x}" y="${y}" transform="rotate(${angle} ${x} ${y})" font-size="${Math.min(size,Math.floor(568/width))}" fill="${color}">${escapeXml(value)}</text>`;
     };
     const png = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="${height}">
-      ${sign ? '' : '<rect x="36" width="648" height="'+height+'" rx="24" fill="#151c19" fill-opacity=".96"/>'}
-      <g font-family="${sign ? 'Kalam' : 'sans-serif'}" font-weight="bold"
+      ${transparent ? '' : '<rect x="36" width="648" height="'+height+'" rx="24" fill="'+(light ? '#fffdf7' : '#151c19')+'" fill-opacity=".96"/>'}
+      <g font-family="${family}" font-weight="bold"
          text-anchor="${sign ? 'middle' : 'start'}" fill-opacity="${sign ? '.96' : '1'}">
-        ${brandLines.map((line,i) => text(line,46+i*30,sign ? 36 : 24,sign ? '#163d2f' : '#d8ebbd',sign ? -1 : 0)).join('')}
-        ${lines.map((line,i) => text(line,benefitY+i*leading,sign ? 49 : 39,sign ? '#271b14' : '#ffffff',sign ? (i % 2 ? -.8 : .8) : 0)).join('')}
-        ${ctaLines.map((line,i) => text(line,ctaY+i*32,sign ? 33 : 26,sign ? '#163d2f' : '#d8ebbd',sign ? 1 : 0)).join('')}
+        ${brandLines.map((line,i) => text(line,46+i*30,sign ? 36 : 24,accent,sign ? -1 : 0)).join('')}
+        ${lines.map((line,i) => text(line,benefitY+i*leading,sign ? 49 : 39,headline,sign ? (i % 2 ? -.8 : .8) : 0)).join('')}
+        ${ctaLines.map((line,i) => text(line,ctaY+i*32,sign ? 33 : 26,accent,sign ? 1 : 0)).join('')}
       </g>
-    </svg>`,sign ? { font:{ fontFiles:[signFont] } } : undefined).render().asPng();
+    </svg>`,family === 'Kalam' ? { font:{ fontFiles:[signFont] } } : undefined).render().asPng();
     await Promise.all([writeFile(source,item.bytes),writeFile(overlay,png)]);
     const input = ['-threads','1','-protocol_whitelist','file','-f',video ? 'mov' : 'image2','-i',source];
     const { stderr } = await run(ffmpeg,[
@@ -196,7 +203,7 @@ export async function renderAdOverlay(item, { brand, benefit, cta, style, positi
     const dimensions = [...stderr.matchAll(/Video:[^\n]*?\b(\d{2,5})x(\d{2,5})\b/g)].at(-1);
     if (!dimensions) throw new Error('Ad overlay media dimensions are unavailable.');
     const [frameWidth,frameHeight] = dimensions.slice(1).map(Number);
-    const width = Math.floor(Math.min(frameWidth * (position && position.x !== 50 ? .8 : 1),frameHeight * 1.65,frameHeight * 650 / height) / 2) * 2;
+    const width = Math.floor(Math.min(frameWidth * (size == null ? (position && position.x !== 50 ? .8 : 1) : size / 100),frameHeight * 1.65,frameHeight * 650 / height) / 2) * 2;
     const x = position ? `(W-w)*${position.x / 100}` : '(W-w)/2';
     const y = position ? `(H-h)*${.06 + position.y * .0088}` : `H-h-H*${sign ? .09 : .12}`;
     await run(ffmpeg,[
