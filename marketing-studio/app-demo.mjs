@@ -21,6 +21,7 @@ const maiaFocus = {
   'maia-calendar': { label: 'THE APPOINTMENT', x: 0.28, y: 0.65, zoom: 1.58 }
 };
 const videoFrames = { '9:16': [720, 1280], '1:1': [1080, 1080], '4:5': [1080, 1350], '16:9': [1280, 720] };
+const maxBriefLength = 600;
 const maxVideoBytes = 24 * 1024 * 1024;
 const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const videoStyles = {
@@ -112,8 +113,8 @@ async function planDemo(apiKey, brief, direction, descriptions, profile, model =
     if (!output || result.stop_reason !== 'end_turn') throw new Error('Missing Claude demo script');
     script = JSON.parse(output.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
   } else {
-    const response = await openAI('responses', apiKey, {
-      model, reasoning: { effort: 'minimal' }, max_output_tokens: 1800, instructions, input,
+    const payload = {
+      max_output_tokens: 1800, instructions, input,
       text: { format: {
         type: 'json_schema', name: 'app_demo', strict: true,
         schema: {
@@ -127,7 +128,14 @@ async function planDemo(apiKey, brief, direction, descriptions, profile, model =
           }
         }
       } }
-    });
+    };
+    let response;
+    try {
+      response = await openAI('responses', apiKey, { ...payload, model, reasoning: { effort: 'minimal' } });
+    } catch (error) {
+      if (error.message !== 'OpenAI HTTP 404') throw error;
+      response = await openAI('responses', apiKey, { ...payload, model: 'gpt-4.1-mini' });
+    }
     const result = await response.json();
     const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
     if (result.status !== 'completed' || !output) throw new Error('Missing app demo script');
@@ -325,6 +333,12 @@ function validPlan(plan, sceneCount) {
     plan.lines.every(line => validText(line, 110));
 }
 
+function scriptErrorMessage(error) {
+  return /^(OpenAI|Anthropic) HTTP (403|404)$/.test(error.message)
+    ? 'The script model is unavailable. Try a different model or try again later.'
+    : 'Could not write the video script. Keep your brief and try again.';
+}
+
 const scriptRequests = new Map();
 
 export async function handleAppDemo(request, response, url, workspace, store, apiKey, profile, anthropicKey) {
@@ -335,7 +349,10 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
   try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid App demo request.' }); }
   const { brief, direction = '', screens = [], script, screenCapture, model = 'gpt-5-mini', videoStyle = 'auto', aspectRatio = '9:16' } = input ?? {};
   const scriptOnly = url.pathname === '/api/app-demo/script';
-  if (!validText(brief, 600) || !Array.isArray(screens) || screens.length > 3 || (!screens.length && (scriptOnly || script !== undefined)) ||
+  if (typeof brief === 'string' && brief.length > maxBriefLength) {
+    return respond(response, 400, { error: 'Keep the creative brief to ' + maxBriefLength + ' characters or fewer.' });
+  }
+  if (!validText(brief, maxBriefLength) || !Array.isArray(screens) || screens.length > 3 || (!screens.length && (scriptOnly || script !== undefined)) ||
       (direction !== '' && !validText(direction, 300)) ||
       !screens.every(screen => typeof screen?.id === 'string' &&
         (mediaId.test(screen.id) || (workspace === 'maia' && maiaScreens.has(screen.id))) &&
@@ -367,7 +384,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
       return respond(response, 200, { script: plan });
     } catch (error) {
       console.warn('App demo script preview failed:', model, /^(Anthropic|OpenAI) HTTP \d+$/.test(error.message) ? error.message : error.name);
-      return respond(response, 502, { error: 'Could not generate a script with the selected model. Try again.' });
+      return respond(response, 502, { error: scriptErrorMessage(error) });
     } finally {
       setTimeout(() => scriptRequests.delete(workspace), 5000).unref();
     }
@@ -422,7 +439,7 @@ export async function handleAppDemo(request, response, url, workspace, store, ap
     console.warn('App demo generation failed:', stage, error.code ?? error.name, error.message?.startsWith('OpenAI HTTP ') ? error.message : '');
     if (reservation) await store.settleGeneration(workspace, reservation, 0);
     const detail = {
-      script: 'Could not write the video script. Try a shorter brief.',
+      script: scriptErrorMessage(error),
       illustrations: 'Could not create the cartoon scenes. Try again.',
       narration: 'Could not generate the video voiceover. Try again.',
       render: screens.length ? 'Could not render the video. Check that the selected media opens and try again.' : 'Could not render the video. Try again.',
