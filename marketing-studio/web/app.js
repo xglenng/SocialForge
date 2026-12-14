@@ -3808,10 +3808,6 @@ function updateVideoBriefCount() {
 
 creationPrompt.elements.brief.addEventListener('input', () => {
   if (creation?.type !== 'video') return;
-  if (creation.videoDirection && !creationPrompt.elements.brief.value.endsWith(creation.videoDirection)) {
-    creation.videoDirection = '';
-    for (const input of creationPrompt.querySelectorAll('[data-tuning-group]:checked')) input.checked = false;
-  }
   updateVideoBriefCount();
 });
 
@@ -3825,18 +3821,24 @@ function updateCreationDirection() {
     return;
   }
   const brief = creationPrompt.elements.brief;
-  const previous = creation.videoDirection;
-  const custom = (previous && brief.value.endsWith(previous)
-    ? brief.value.slice(0, -previous.length) : brief.value).trim();
+  const previous = creation.videoDirection?.trim();
+  const current = brief.value.trim();
+  const generatedLines = new Set(previous?.split('\n').map(line => line.trim()) ?? []);
+  const custom = previous && current.endsWith(previous)
+    ? current.slice(0, -previous.length).trim()
+    : current.split('\n').filter(line => !generatedLines.has(line.trim())).join('\n').trim();
   const separator = custom ? '\n\n' : '';
-  const room = brief.maxLength - custom.length - separator.length;
+  const room = Math.max(0, brief.maxLength - custom.length - separator.length);
   const [hook, show, close, cta] = brandedVideoDirection(business(), profile, videoStyle);
-  const essentials = [hook, show, close, cta].join('\n');
-  const tuning = options.length ? ' ' + options.join(' ') : '';
-  const generated = essentials.length <= room
-    ? [hook, show + tuning.slice(0, Math.max(0, room - essentials.length)).trimEnd(), close, cta].join('\n')
-    : custom ? '' : essentials.slice(0, Math.max(0, room)).trimEnd();
-  creation.videoDirection = generated ? separator + generated : '';
+  const styleLine = 'Style: ' + creationStyles.video[index][0] + '.';
+  const authoredSections = new Set([...custom.matchAll(/^\s*(hook|show|close|cta)\s*:/gim)]
+    .map(match => match[1].toLowerCase()));
+  const generated = [];
+  for (const line of [styleLine, hook, show, close, cta, options.join(' ')].filter(Boolean)) {
+    if (authoredSections.has(line.split(':', 1)[0].toLowerCase())) continue;
+    if ([...generated, line].join('\n').length <= room) generated.push(line);
+  }
+  creation.videoDirection = generated.length ? separator + generated.join('\n') : '';
   brief.value = custom + creation.videoDirection;
   updateVideoBriefCount();
 }
@@ -4008,13 +4010,13 @@ clearAnimationReference.addEventListener('click', () => {
 el('creation-storyboard-button').addEventListener('click', () => {
   const panel = el('creation-storyboard');
   const brief = creationPrompt.elements.brief.value;
-  const previous = creation.videoDirection;
-  const custom = previous && brief.endsWith(previous)
-    ? brief.slice(0, -previous.length).trim() : brief.trim();
   const mode = creationPrompt.elements.animationLook.value;
   if (!Object.hasOwn(animatedVideoDirections, mode)) return;
-  const shots = animatedReelStoryboard(custom || brief, business(), profile)
-    .map(shot => (animatedVideoDirections[mode] + ' ' + shot).slice(0, 320));
+  const shots = animatedReelStoryboard(brief, business(), profile)
+    .map(shot => {
+      const style = creationStyles.video[Number(creationPrompt.elements.style.value)][1];
+      return (style + ' ' + shot + ' ' + animatedVideoDirections[mode]).slice(0, 320);
+    });
   panel.replaceChildren();
   for (const [index, shot] of shots.entries()) {
     const label = document.createElement('label');
