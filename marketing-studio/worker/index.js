@@ -160,14 +160,8 @@ export async function generateComposerDraft(apiKey, profile, { format, channels,
 }
 
 export async function generateAssetPostCopy(apiKey, profile, { format, channels, brief, title }) {
-  const response = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(50000),
-    body: JSON.stringify({
-      model: 'gpt-5-mini',
+  const payload = {
       store: false,
-      reasoning: { effort: 'low' },
       max_output_tokens: 1800,
       instructions: [
         'Write public-facing organic social post copy from the business facts and audience supplied.',
@@ -180,9 +174,16 @@ export async function generateAssetPostCopy(apiKey, profile, { format, channels,
         type: 'object', additionalProperties: false, required: ['title', 'copy'],
         properties: { title: { type: 'string' }, copy: { type: 'string' } }
       } } }
-    })
+  };
+  const request = (model, reasoning) => fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(25000),
+    body: JSON.stringify({ ...payload, model, ...(reasoning ? { reasoning } : {}) })
   });
-  if (!response.ok) throw new Error('Post copy request failed');
+  let response = await request('gpt-5-mini', { effort: 'low' });
+  if (response.status === 404) response = await request('gpt-4.1-mini');
+  if (!response.ok) throw new Error('Post copy request failed (HTTP ' + response.status + ')');
   const result = await response.json();
   const output = result.output?.flatMap(item => item.content ?? []).find(item => item.type === 'output_text');
   if (result.status !== 'completed' || !output?.text) throw new Error('Incomplete post copy');

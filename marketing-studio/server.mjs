@@ -308,8 +308,11 @@ createServer(async (request, response) => {
           });
           return respond(response, 200, draft);
         } catch (error) {
-          console.warn('Included post copy failed:', error.name);
-          return respond(response, 502, { error: 'Could not write suggestions. Try again or enter your own title and caption.' });
+          const code = /^Post copy request failed \(HTTP (\d+)\)$/.exec(error.message)?.[1];
+          console.warn('Included post copy failed:', code ? 'HTTP ' + code : error.message === 'Incomplete post copy' || error.message === 'Invalid public post copy' ? error.message : error.name);
+          const detail = code === '403' || code === '404' ? 'The title and caption model is temporarily unavailable.'
+            : code === '429' ? 'Title and caption suggestions are temporarily limited.' : 'Could not write suggestions.';
+          return respond(response, 502, { error: detail + ' Try again or enter your own title and caption.' });
         } finally {
           includedCopyInFlight.delete(workspace);
         }
