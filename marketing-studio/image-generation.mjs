@@ -1,5 +1,5 @@
-import { readSavedMetaAdImage } from './ad-reference.mjs';
-import { readReferenceFrame, readReferenceRequest, referenceFrame } from './reels.mjs';
+import { readForeplayImageReference, readSavedMetaAdImage } from './ad-reference.mjs';
+import { readReferenceFrame, readReferenceRequest, recipeImageJpeg, referenceFrame } from './reels.mjs';
 import { campaignMediaIndices } from './web/campaign-refresh.js';
 import { spawn } from 'node:child_process';
 import ffmpeg from 'ffmpeg-static';
@@ -132,7 +132,9 @@ async function runJob(store, apiKey, workspace, draftKey, job, input) {
         (job.total > 1 ? (input.variants ? ' · Concept ' : ' · Slide ') + (index + 1) : '') + '.jpg';
       const save = async instruction => {
         if (!await store.touchImageJob(workspace, job.id)) return 'unavailable';
-        const referenceDirection = input.variants
+        const referenceDirection = input.foreplayAdaptation
+          ? 'Use the reference as a composition guide. Keep the focal object, camera angle, relative framing, negative space, and placement and scale of the headline and any offer block. Make the imagery and copy original to the draft brand. Use a verified benefit or CTA in place of any source price or offer. Exclude source logos, wording, people, and branded interface details.\n'
+          : input.variants
           ? 'Use the attached brand reference. Preserve recognizable colors, product details, and visible design. Avoid inventing product UI, claims, or branding.\n'
           : 'Use the attached image for visual inspiration. Create a new image using this brief.\n';
         const bytes = await generateImage(apiKey, workspace, input.reference ? referenceDirection + instruction : instruction, input.reference);
@@ -230,7 +232,10 @@ export async function handleImageGeneration(request, response, url, workspace, s
   }
 
   let reference;
-  if (input.savedAdUrl != null) {
+  if (input.foreplayImageReference != null) {
+    try { reference = await recipeImageJpeg(await readForeplayImageReference(apiKey, workspace, input.foreplayImageReference)); }
+    catch { return respond(response, 422, { error: 'Could not load the source ad image. Open the ad and try again.' }); }
+  } else if (input.savedAdUrl != null) {
     try { ({ bytes: reference } = await readSavedMetaAdImage(store, workspace, input.savedAdUrl)); }
     catch { return respond(response, 422, { error: 'Could not load the saved Meta ad image for generation.' }); }
   } else if (Buffer.isBuffer(input.reference?.bytes) || input.referenceId != null) {
@@ -242,7 +247,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, variants: input.variants === true, adAdaptation: input.adAdaptation === true, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
+    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, foreplayAdaptation: input.foreplayImageReference != null, variants: input.variants === true, adAdaptation: input.adAdaptation === true, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }

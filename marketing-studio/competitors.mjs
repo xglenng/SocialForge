@@ -1,6 +1,6 @@
 import { similarVideoRenderCost } from './runway-recipes.mjs';
 import { referenceFrame } from './reels.mjs';
-import { readSavedMetaAdImage } from './ad-reference.mjs';
+import { isForeplayImageUrl, readSavedMetaAdImage, signForeplayImageReference } from './ad-reference.mjs';
 import { readMetaInspiration } from './meta-ad-library.mjs';
 import { discoverMetaCreatives, readForeplayAds } from './foreplay.mjs';
 import { searchDirectory } from './web/competitor-directory.js';
@@ -236,7 +236,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
     if (!ad) return respond(response, 404, { error: 'This ad is no longer in the feed. Refresh and choose another ad.' });
     videoUrl = ad.videoUrl;
     requiresImage = ad.source === 'Meta Ad Library' || ad.requiresImage;
-    if (ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co') thumbnail = ad.thumbnailUrl;
+    if (isForeplayImageUrl(ad.thumbnailUrl)) thumbnail = ad.thumbnailUrl;
     example = {
       kind: video || (concepts && videoUrl) ? 'Video ad' : requiresImage ? 'Ad image' : ad.videoUrl ? 'Video ad poster' : 'Image ad',
       title: ad.title,
@@ -316,7 +316,9 @@ export async function handleCompetitors(request, response, url, workspace, profi
       dashboardRows: text(result.dashboardRows, 110).split('|').map(row => text(row, 24)).filter(Boolean).slice(0, 3),
       cta: text(result.cta, 38) || text(brand.cta, 38) || 'Learn more'
     } : undefined;
-    return respond(response, 200, { brief, brandName: brand.name, savedAdUrl, overlay });
+    const foreplayImageReference = input.action === 'adapt-ad' && !video && !videoUrl && isForeplayImageUrl(thumbnail)
+      ? signForeplayImageReference(apiKey, workspace, thumbnail) : undefined;
+    return respond(response, 200, { brief, brandName: brand.name, savedAdUrl, foreplayImageReference, overlay });
   } catch (error) {
     await store.settleGeneration(workspace, reservation, 0);
     const upstream = /^Competitor research API HTTP (\d+)$/.exec(error.message)?.[1];
