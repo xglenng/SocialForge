@@ -4623,7 +4623,8 @@ async function prepareCreationAdOverlay(session, item) {
   const overlay = {
     brand: fields.overlayBrand.value.trim(),
     benefit: fields.overlayBenefit.value.trim(),
-    cta: fields.overlayCta.value.trim()
+    cta: fields.overlayCta.value.trim(),
+    style: fields.overlayStyle.value
   };
   if (Object.values(overlay).some(value => !value)) throw new Error('Enter your business name, a benefit, and a call to action.');
   const key = JSON.stringify([item.id,overlay]);

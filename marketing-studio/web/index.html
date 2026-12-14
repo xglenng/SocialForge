@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=post-preview-action">
-<script type="module" src="/app.js?v=editable-ad-overlays"></script>
+<script type="module" src="/app.js?v=cardboard-ad-overlay"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -200,6 +200,12 @@
       <legend>On-screen ad text</legend>
       <label><input type="checkbox" name="adOverlay"> Show on the image or video</label>
       <div id="creation-ad-overlay-fields" class="form-stack">
+        <label>Text style
+          <select name="overlayStyle">
+            <option value="panel">Dark panel</option>
+            <option value="sign">Sign lettering · no background</option>
+          </select>
+        </label>
         <label>Business name <input name="overlayBrand" maxlength="54"></label>
         <label>Benefit <input name="overlayBenefit" maxlength="76" placeholder="What does the customer get?"></label>
         <label>Call to action <input name="overlayCta" maxlength="48"></label>

@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import ffmpeg from 'ffmpeg-static';
 import { Resvg } from '@resvg/resvg-js';
 import { reelCreditCost, reelDurations } from './web/campaign-refresh.js';
@@ -13,6 +14,7 @@ import { creditCosts, readJson, respond } from './campaign-store.mjs';
 
 const run = promisify(execFile);
 const maxVideoBytes = 24 * 1024 * 1024;
+const signFont = fileURLToPath(new URL('./assets/fonts/Kalam-Bold.ttf',import.meta.url));
 const mediaId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 let rendering = false;
@@ -157,29 +159,35 @@ function dashboardOverlay(title, rows) {
   </svg>`).render().asPng();
 }
 
-export async function renderAdOverlay(item, { brand, benefit, cta }) {
+export async function renderAdOverlay(item, { brand, benefit, cta, style }) {
   const video = item.type === 'video/mp4';
   const directory = await mkdtemp(join(tmpdir(),'socialforge-ad-overlay-'));
   try {
     const source = join(directory,video ? 'source.mp4' : 'source.jpg');
     const overlay = join(directory,'overlay.png');
     const output = join(directory,video ? 'ad.mp4' : 'ad.jpg');
-    const lines = wrapLines(benefit,28);
+    const sign = style === 'sign';
+    const brandLines = wrapLines(brand,36);
+    const lines = wrapLines(benefit,sign ? 26 : 28);
     const ctaLines = wrapLines(cta,34);
-    const ctaY = 132 + lines.length * 47;
-    const height = ctaY + ctaLines.length * 32 + 15;
-    const text = (value,y,size,color) => {
+    const benefitY = sign ? 132 : 112;
+    const leading = sign ? 55 : 47;
+    const ctaY = benefitY + lines.length * leading + (sign ? 19 : 20);
+    const height = ctaY + ctaLines.length * 32 + (sign ? 37 : 15);
+    const text = (value,y,size,color,angle=0) => {
       const width = [...value].reduce((total,letter) => total + (/[MW@%&]|[^\u0000-\u00ff]/u.test(letter) ? 1 : .66),0);
-      return `<text x="72" y="${y}" font-size="${Math.min(size,Math.floor(568/width))}" fill="${color}">${escapeXml(value)}</text>`;
+      const x = sign ? 360 : 72;
+      return `<text x="${x}" y="${y}" transform="rotate(${angle} ${x} ${y})" font-size="${Math.min(size,Math.floor(568/width))}" fill="${color}">${escapeXml(value)}</text>`;
     };
     const png = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="${height}">
-      <rect x="36" width="648" height="${height}" rx="24" fill="#151c19" fill-opacity=".96"/>
-      <g font-family="sans-serif" font-weight="bold">
-        ${wrapLines(brand,36).map((line,i) => text(line,46+i*30,24,'#d8ebbd')).join('')}
-        ${lines.map((line,i) => text(line,112+i*47,39,'#ffffff')).join('')}
-        ${ctaLines.map((line,i) => text(line,ctaY+i*32,26,'#d8ebbd')).join('')}
+      ${sign ? '' : '<rect x="36" width="648" height="'+height+'" rx="24" fill="#151c19" fill-opacity=".96"/>'}
+      <g font-family="${sign ? 'Kalam' : 'sans-serif'}" font-weight="bold"
+         text-anchor="${sign ? 'middle' : 'start'}" fill-opacity="${sign ? '.96' : '1'}">
+        ${brandLines.map((line,i) => text(line,46+i*30,sign ? 36 : 24,sign ? '#163d2f' : '#d8ebbd',sign ? -1 : 0)).join('')}
+        ${lines.map((line,i) => text(line,benefitY+i*leading,sign ? 49 : 39,sign ? '#271b14' : '#ffffff',sign ? (i % 2 ? -.8 : .8) : 0)).join('')}
+        ${ctaLines.map((line,i) => text(line,ctaY+i*32,sign ? 33 : 26,sign ? '#163d2f' : '#d8ebbd',sign ? 1 : 0)).join('')}
       </g>
-    </svg>`).render().asPng();
+    </svg>`,sign ? { font:{ fontFiles:[signFont] } } : undefined).render().asPng();
     await Promise.all([writeFile(source,item.bytes),writeFile(overlay,png)]);
     const input = ['-threads','1','-protocol_whitelist','file','-f',video ? 'mov' : 'image2','-i',source];
     const { stderr } = await run(ffmpeg,[
@@ -191,7 +199,7 @@ export async function renderAdOverlay(item, { brand, benefit, cta }) {
     await run(ffmpeg,[
       '-hide_banner','-loglevel','error','-nostdin','-filter_complex_threads','1',...input,
       '-threads','1','-f','image2','-i',overlay,
-      '-filter_complex',`[1:v]scale=${width}:-2[plate];[0:v][plate]overlay=x=(W-w)/2:y=H-h-H*0.12[out]`,
+      '-filter_complex',`[1:v]scale=${width}:-2[plate];[0:v][plate]overlay=x=(W-w)/2:y=H-h-H*${sign ? .09 : .12}[out]`,
       '-map','[out]',...(video ? ['-map','0:a:0?','-c:a','aac','-b:a','128k','-c:v','libx264',
         '-pix_fmt','yuv420p','-threads','2','-preset','veryfast','-crf','22','-maxrate','2M','-bufsize','4M','-movflags','+faststart']
         : ['-frames:v','1','-c:v','mjpeg','-q:v','2','-update','1']),

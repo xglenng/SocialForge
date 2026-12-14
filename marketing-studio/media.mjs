@@ -92,7 +92,7 @@ export async function handleMedia(request, response, url, workspace, store) {
     try { input = await readJson(request); }
     catch { return respond(response,400,{error:'Could not read the ad text.'}); }
     const fields = [['brand',54],['benefit',76],['cta',48]];
-    if (!fields.every(([key, limit]) => typeof input?.[key] === 'string' &&
+    if ((input?.style != null && !['panel','sign'].includes(input.style)) || !fields.every(([key, limit]) => typeof input?.[key] === 'string' &&
         input[key].trim() && input[key].length <= limit)) {
       return respond(response,400,{error:'Enter a business name, benefit, and call to action within the limits shown.'});
     }
@@ -102,7 +102,7 @@ export async function handleMedia(request, response, url, workspace, store) {
       const file = await store.readMedia(workspace,id);
       if (!file) return respond(response,404,{error:'This asset is no longer in the Media Library.'});
       const overlay = Object.fromEntries(fields.map(([key]) => [key,input[key].trim()]));
-      return sendMedia(request,response,{type:file.type,bytes:await renderAdOverlay(file,overlay)});
+      return sendMedia(request,response,{type:file.type,bytes:await renderAdOverlay(file,{ ...overlay, style:input.style })});
     } catch (error) {
       console.warn('Ad overlay render failed:',error.code ?? error.name,String(error.stderr ?? '').slice(0,400));
       return respond(response,422,{error:'Could not render the ad text on this asset. Try a different image or video.'});
