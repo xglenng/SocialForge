@@ -728,6 +728,11 @@ async function openAdCreator(item, saved, source) {
   captionInput.setCustomValidity('');
   captionPreview.replaceChildren();
   el('adapt-video-options').hidden = !video;
+  el('adapt-image-options').hidden = video;
+  const logo = adForm.elements.brandLogo;
+  logo.replaceChildren(new Option('Choose a JPEG logo', ''));
+  logo.disabled = true;
+  el('adapt-logo-status').textContent = '';
   captionCheck.disabled = true;
   el('adapt-source').textContent = item.title;
   el('adapt-preview').replaceChildren(referencePreview(item, { allowSound: true }));
@@ -737,6 +742,21 @@ async function openAdCreator(item, saved, source) {
   el('adapt-generate').disabled = video;
   document.querySelectorAll('#references video').forEach(video => video.pause());
   adDialog.showModal();
+  if (!video) {
+    try {
+      const response = await fetch('/api/media', { cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const { items } = await response.json();
+      if (adReference !== reference || !adDialog.open) return;
+      for (const item of items.filter(item => item.type === 'image/jpeg')) {
+        logo.add(new Option(item.name, item.id));
+      }
+      logo.disabled = logo.options.length === 1;
+      if (logo.disabled) el('adapt-logo-status').textContent = 'Upload a JPEG logo to the Media Library to select it here.';
+    } catch {
+      if (adReference === reference && adDialog.open) el('adapt-logo-status').textContent = 'Could not load your Media Library.';
+    }
+  }
   if (video) {
     try {
       const [recipeResponse, usageResponse] = await Promise.all([
@@ -791,7 +811,10 @@ adForm.addEventListener('submit', async event => {
     sessionStorage.setItem('socialforge-similar-image', JSON.stringify({
       reference: adReferenceRequest(item,saved,source),
       direction: adForm.elements.direction.value.trim(),
-      ...(video ? { recipe: { id: recipe.id, cost: recipe.cost }, requestId: crypto.randomUUID(), captions: captionInput.value.trim() } : {})
+      ...(video ? { recipe: { id: recipe.id, cost: recipe.cost }, requestId: crypto.randomUUID(), captions: captionInput.value.trim() } : {
+        brandLogoId: adForm.elements.brandLogo.value || undefined,
+        offerText: adForm.elements.offerText.value.trim()
+      })
     }));
     location.assign('/?library=media');
   } catch (error) {

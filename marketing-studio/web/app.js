@@ -3464,7 +3464,8 @@ async function generateSimilarImage(pending) {
       const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
       pending = { key, input: {
         title: 'Brand ad · ' + (brandName || business()).slice(0, 100),
-        copy: '', brief: [brief, pending.direction].filter(Boolean).join('\n').slice(0, 1200),
+        copy: '', brief,
+        creativeDirection: pending.direction, brandLogoId: pending.brandLogoId, offerText: pending.offerText,
         count: 1, adAdaptation: true, savedAdUrl, foreplayImageReference, requestId: crypto.randomUUID()
       } };
       sessionStorage.setItem(similarImageKey, JSON.stringify(pending));

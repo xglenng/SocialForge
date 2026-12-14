@@ -26,12 +26,12 @@ const slideIdeas = [
   'Finish with an uncluttered visual that can accompany the call to action.'
 ];
 
-function promptFor({ brief, title, copy, details, profile, count, index, direction, alternate, variants, adAdaptation, channel = 'instagram' }) {
+function promptFor({ brief, title, copy, details, profile, count, index, direction, alternate, variants, adAdaptation, creativeDirection, brandLogo, offerText, channel = 'instagram' }) {
   const brand = profile ? [profile.name, profile.website, profile.offer, profile.audience, profile.voice].filter(Boolean).join(' | ')
     : 'Embellished Studios, a tattoo and piercing studio in St. George, Utah.';
   return [
     'Create one original portrait-oriented marketing image for the ' + channel + ' draft.',
-    'Use the creative brief and business context below. Avoid fake product screenshots, customer likenesses, testimonials, pricing, and fabricated logos.',
+    'Use the creative brief and business context below. Avoid fake product screenshots, customer likenesses, testimonials, and fabricated logos. Use pricing only when explicitly provided for this brand.',
     'Keep the composition legible at phone size. Avoid text and watermarks unless the creative brief explicitly asks for short display text.',
     'Business, offer, audience, and voice: ' + brand,
     profile?.themes ? 'Recurring brand topics for inspiration (use only when relevant to this draft): ' + profile.themes : '',
@@ -43,6 +43,9 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
       ? 'Follow the creative brief’s layout, visual hierarchy, text treatment, and image-versus-type balance. Use its specified brand display copy. Keep text-only designs typographic.'
       : 'When consistent with the brief, compose this image as ' + direction + '.',
     alternate ? 'This is a regeneration. Keep the message and brand voice, but treat the storyboard’s visual layout as inspiration and make a distinctly different image. Change the subject framing, composition, and visual treatment. New art direction: ' + alternate : '',
+    creativeDirection ? 'Prioritize this user direction over the reference styling and generated brief. Apply the requested brand colors: ' + creativeDirection : '',
+    brandLogo ? 'Use the supplied brand logo. Preserve its lettering, artwork, proportions, and colors. Use its palette where consistent with the user direction.' : '',
+    offerText ? 'Display this exact offer text at phone-readable size, in the reference offer block when present: ' + JSON.stringify(offerText) : '',
     'Creative brief: ' + (brief || 'Create an editorial illustration that supports the caption.'),
     variants ? 'Create a standalone concept, not a carousel slide. Use this distinct art direction while respecting the brief and reference: ' + alternateConcepts[index] : '',
     count > 1 && !variants ? 'This is slide ' + (index + 1) + ' of ' + count +
@@ -51,7 +54,7 @@ function promptFor({ brief, title, copy, details, profile, count, index, directi
   ].filter(Boolean).join('\n');
 }
 
-export async function generateImage(apiKey, workspace, prompt, reference) {
+export async function generateImage(apiKey, workspace, prompt, reference, brandLogo) {
   const input = {
     model:'gpt-image-2.6-flare', prompt, n:1, size:'1024x1280', quality:'medium',
     output_format:'jpeg', output_compression:85,
@@ -59,15 +62,16 @@ export async function generateImage(apiKey, workspace, prompt, reference) {
   };
   const headers = { Authorization:'Bearer ' + apiKey };
   let body;
-  if (reference) {
+  if (reference || brandLogo) {
     body = new FormData();
     for (const [key,value] of Object.entries(input)) body.set(key,String(value));
-    body.set('image[]',new Blob([reference],{type:'image/jpeg'}),'reference.jpg');
+    if (reference) body.append('image[]', new Blob([reference], { type:'image/jpeg' }), 'ad-reference.jpg');
+    if (brandLogo) body.append('image[]', new Blob([brandLogo], { type:'image/jpeg' }), 'brand-logo.jpg');
   } else {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(input);
   }
-  const response = await fetch('https://api.openai.com/v1/images/' + (reference ? 'edits' : 'generations'), {
+  const response = await fetch('https://api.openai.com/v1/images/' + ((reference || brandLogo) ? 'edits' : 'generations'), {
     method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(150000)
   });
   if (response.status === 401 || response.status === 403 || response.status === 404) {
@@ -133,11 +137,11 @@ async function runJob(store, apiKey, workspace, draftKey, job, input) {
       const save = async instruction => {
         if (!await store.touchImageJob(workspace, job.id)) return 'unavailable';
         const referenceDirection = input.foreplayAdaptation
-          ? 'Use the reference as a composition guide. Keep the focal object, camera angle, relative framing, negative space, and placement and scale of the headline and any offer block. Make the imagery and copy original to the draft brand. Use a verified benefit or CTA in place of any source price or offer. Exclude source logos, wording, people, and branded interface details.\n'
+          ? 'Use the reference as a composition guide. Keep the focal object, camera angle, relative framing, negative space, and placement and scale of the headline and any offer block. Make the imagery and copy original to the draft brand. Use the supplied brand offer in the source offer position. If none is supplied, use a verified benefit or CTA. Exclude source logos, wording, people, and branded interface details.\n'
           : input.variants
           ? 'Use the attached brand reference. Preserve recognizable colors, product details, and visible design. Avoid inventing product UI, claims, or branding.\n'
           : 'Use the attached image for visual inspiration. Create a new image using this brief.\n';
-        const bytes = await generateImage(apiKey, workspace, input.reference ? referenceDirection + instruction : instruction, input.reference);
+        const bytes = await generateImage(apiKey, workspace, input.reference ? referenceDirection + instruction : instruction, input.reference, input.brandLogo);
         const sample = await imageSample(bytes);
         if (samples.some(previous => visuallySimilar(sample, previous))) return 'duplicate';
         const result = await store.saveGeneratedImage(workspace, job.id, randomUUID(), { name, type: 'image/jpeg', bytes });
@@ -231,6 +235,18 @@ export async function handleImageGeneration(request, response, url, workspace, s
     return respond(response, 400, { error: 'Choose one image or up to four carousel slides and enter a short brief.' });
   }
 
+  const { creativeDirection = '', offerText = '', brandLogoId } = input;
+  if (typeof creativeDirection !== 'string' || creativeDirection.length > 550 ||
+      typeof offerText !== 'string' || offerText.length > 80 ||
+      (brandLogoId != null && (typeof brandLogoId !== 'string' || !validJobId.test(brandLogoId)))) {
+    return respond(response, 400, { error: 'Check your creative direction, offer text, and logo selection.' });
+  }
+  let brandLogo;
+  if (brandLogoId) {
+    const item = await store.readMedia(workspace, brandLogoId);
+    if (item?.type !== 'image/jpeg') return respond(response, 422, { error: 'Choose an available JPEG logo from the Media Library.' });
+    brandLogo = item.bytes;
+  }
   let reference;
   if (input.foreplayImageReference != null) {
     try { reference = await recipeImageJpeg(await readForeplayImageReference(apiKey, workspace, input.foreplayImageReference)); }
@@ -247,7 +263,7 @@ export async function handleImageGeneration(request, response, url, workspace, s
   if (blocked) return respond(response, 409, { error: 'Another draft is generating images. Try again when it finishes.' });
   if (!job) return respond(response, 409, { error: 'Make room in the Media Library before generating more images.' });
   if (started) {
-    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, foreplayAdaptation: input.foreplayImageReference != null, variants: input.variants === true, adAdaptation: input.adAdaptation === true, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
+    void runJob(store, apiKey, workspace, draftKey, job, { title, reference, brandLogo, creativeDirection: creativeDirection.trim(), offerText: offerText.trim(), foreplayAdaptation: input.foreplayImageReference != null, variants: input.variants === true, adAdaptation: input.adAdaptation === true, brief: brief.trim(), copy, details, profile, channel: ['instagram','facebook','tiktok','email','video'].includes(channel) ? channel : 'instagram' }).catch(() => {
       console.error('Image generation status could not be saved.');
     });
   }

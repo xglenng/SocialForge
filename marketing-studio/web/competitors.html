@@ -75,6 +75,15 @@
         <label>Creative direction <span class="date">(optional)</span>
           <textarea name="direction" rows="3" maxlength="550" placeholder="Describe the scene, mood, or message for your brand"></textarea>
         </label>
+        <div id="adapt-image-options" class="form-stack" hidden>
+          <label>Brand logo from Media Library (optional)
+            <select name="brandLogo"><option value="">Choose a JPEG logo</option></select>
+          </label>
+          <p id="adapt-logo-status" class="date" role="status"></p>
+          <label>Offer or price to display (optional)
+            <input name="offerText" maxlength="80" placeholder="Enter your actual price or offer">
+          </label>
+        </div>
         <div id="adapt-video-options" class="form-stack" hidden>
           <p class="date">SocialForge uses the reference shots to plan framing and pacing. The video model receives a visual brief with no source frames or captions.</p>
           <label>Timed captions <span class="date">(optional)</span>
