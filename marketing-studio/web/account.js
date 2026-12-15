@@ -39,40 +39,189 @@ const isMaiaInvite = fragment.get('workspace') === 'maia';
 const isProfile = query.get('setup') === 'maia' || query.get('profile') === '1';
 const isInvite = !inviteToken && query.get('invite') === '1';
 const profileForm = el('profile-form');
-const profileSteps = [...profileForm.querySelectorAll('[data-profile-step]')];
+const emberSetup = Boolean(inviteToken && isSignupInvite && !isMaiaInvite);
+const emberSteps = [...profileForm.querySelectorAll('[data-ember-step]')];
+const profileSteps = [...(emberSetup ? emberSteps : []), ...profileForm.querySelectorAll('[data-profile-step]')];
+const lastProfileStep = profileSteps.length - 1;
 const wizard = Boolean(inviteToken && !isMaiaInvite);
 let profileStep = 0;
 const verifiedEmail = el('signup-verified-email');
 const verifiedEmailInput = verifiedEmail.querySelector('input');
 
+const emberChoices = new Map();
+const choicesByBusiness = {
+  products: {
+    offer: ['Physical products', 'Digital products', 'Handmade or custom goods', 'Subscription products'],
+    audience: ['Online shoppers', 'Local shoppers', 'Gift buyers', 'Business buyers'],
+    cta: ['Shop now', 'Browse products', 'Learn more', 'Send us a message']
+  },
+  services: {
+    offer: ['Appointment-based services', 'Professional services', 'Coaching or classes', 'Home or onsite services'],
+    audience: ['Local customers', 'Individual clients', 'Small businesses', 'Teams or organizations'],
+    cta: ['Book an appointment', 'Request a quote', 'Learn more', 'Send us a message']
+  },
+  software: {
+    offer: ['Business software', 'Consumer app', 'Online tool', 'Software platform or marketplace'],
+    audience: ['Small business owners', 'Independent professionals', 'Consumers', 'Teams or organizations'],
+    cta: ['Try it', 'Book a demo', 'Learn more', 'Send us a message']
+  },
+  mixed: {
+    offer: ['Products and services', 'Services and software', 'Products and software', 'Multiple offers'],
+    audience: ['Individual customers', 'Local customers', 'Small businesses', 'Teams or organizations'],
+    cta: ['Learn more', 'Explore our offers', 'Send us a message']
+  }
+};
+
+function addEmberChoice(name, title, { required = true, custom = true } = {}) {
+  const field = profileForm.elements[name];
+  const fieldGroup = field.closest('.profile-field') ?? field.closest('label');
+  const label = document.createElement('label');
+  const select = document.createElement('select');
+  select.required = required;
+  label.append(title, select);
+  fieldGroup.before(label);
+  const synchronize = () => {
+    const showCustom = select.value === '__custom';
+    fieldGroup.hidden = !showCustom;
+    field.disabled = !showCustom;
+    field.required = showCustom;
+  };
+  select.addEventListener('change', () => {
+    synchronize();
+    if (profileStep === lastProfileStep) renderFirstWeek();
+  });
+  emberChoices.set(name, { select, synchronize, required, custom });
+}
+
+function setEmberChoices(name, options, defaultValue = '') {
+  const {select,synchronize,required,custom} = emberChoices.get(name);
+  const previous = select.value;
+  select.replaceChildren(new Option(required ? 'Choose one' : 'No preference', ''),
+    ...options.map(option => new Option(option, option)));
+  if (custom) select.add(new Option('Something else', '__custom'));
+  select.value = options.includes(previous) || (custom && previous === '__custom') ? previous : defaultValue;
+  synchronize();
+}
+
+function onboardingValues() {
+  const values = userValues(profileForm);
+  if (!emberSetup) return values;
+  for (const [name, {select}] of emberChoices) {
+    if (select.value !== '__custom') values[name] = select.value;
+  }
+  values.goal = values.starterGoal;
+  if (values.cta !== 'Send us a message') values.ctaUrl = values.website ?? '';
+  return values;
+}
+
 function showProfileStep(index, focus = false) {
   profileStep = index;
-  const stepTitle = ['Tell us about your business', 'Shape your campaign'][index];
-  el('onboarding').querySelector('h1').textContent = stepTitle;
+  const titles = emberSetup
+    ? ['Set your marketing goal', 'Choose your business type', 'Tell us about your business', 'Review your first week']
+    : ['Tell us about your business', 'Shape your campaign'];
+  el('onboarding').querySelector('h1').textContent = titles[index];
   el('profile-progress').hidden = false;
   el('profile-progress').textContent = 'Step ' + (index + 1) + ' of ' + profileSteps.length;
   el('profile-step-actions').hidden = false;
   el('profile-previous').hidden = index === 0;
-  el('profile-next').hidden = index === profileSteps.length - 1;
+  el('profile-next').hidden = index === lastProfileStep;
   profileSteps.forEach((step, position) => { step.hidden = position !== index; });
   for (const id of ['invite-email-field', 'maia-password', 'invite-confirmation-field']) {
-    const inactive = index === 0 || (isSignupInvite && id === 'invite-email-field');
+    const inactive = index !== lastProfileStep || (isSignupInvite && id === 'invite-email-field');
     el(id).hidden = inactive;
     el(id).querySelector('input').disabled = inactive;
   }
-  verifiedEmail.hidden = !isSignupInvite || index === 0 || !verifiedEmailInput.value;
-  profileForm.querySelector('button[type=submit]').hidden = index === 0;
-  if (focus) profileSteps[index].querySelector('input,textarea').focus();
+  verifiedEmail.hidden = !isSignupInvite || index !== lastProfileStep || !verifiedEmailInput.value;
+  profileForm.querySelector('button[type=submit]').hidden = index !== lastProfileStep;
+  if (emberSetup && index === lastProfileStep) {
+    const fields = profileForm.elements;
+    const ctaOptions = fields.website.disabled || !fields.website.value.trim()
+      ? ['Send us a message', 'Follow for updates']
+      : choicesByBusiness[fields.businessType.value].cta;
+    setEmberChoices('cta', ctaOptions, ctaOptions[0]);
+    renderFirstWeek();
+  }
+  if (focus) profileSteps[index].querySelector('input:not([disabled]),select,textarea:not([disabled])')?.focus();
 }
 
 function nextProfileStep() {
-  for (const field of profileSteps[profileStep].querySelectorAll('input,textarea')) {
+  for (const field of profileSteps[profileStep].querySelectorAll('input,select,textarea')) {
     if (!field.reportValidity()) return;
+  }
+  if (emberSetup && profileStep === 1) {
+    const options = choicesByBusiness[profileForm.elements.businessType.value];
+    setEmberChoices('offer', options.offer);
+    setEmberChoices('audience', options.audience);
   }
   showProfileStep(profileStep + 1, true);
 }
 el('profile-next').addEventListener('click', nextProfileStep);
 el('profile-previous').addEventListener('click', () => showProfileStep(profileStep - 1, true));
+
+function renderFirstWeek() {
+  const { name, offer = '', audience = '', businessType, goal, cta = '', themes } = onboardingValues();
+  const subject = offer.trim();
+  const customer = audience.trim();
+  const demo = {
+    products: ['Show the product in use', 'Photograph one common way customers use your product. Explain a detail that helps them decide if it fits.'],
+    services: ['Show what a first visit looks like', 'Film a short walkthrough from inquiry to the first appointment. Explain what clients should expect.'],
+    software: ['Show one real workflow', 'Record your app taking one task from start to finish. Use your real interface and point out the result.'],
+    mixed: ['Show one offer in action', 'Pick one product or service and show how a customer would use it.']
+  }[businessType];
+  const posts = [
+    ['Monday', 'Photo post', 'Introduce ' + name.trim(), 'Explain how you help ' + customer + '. Describe what you offer in everyday language.'],
+    ['Tuesday', 'Carousel', 'Answer a question before someone buys', 'Pick a question ' + customer + ' often ask about your offer. Give one concrete answer per slide.'],
+    ['Wednesday', 'Reel', ...demo],
+    ['Thursday', 'Photo post', 'Show a detail that makes a difference', themes ? 'Make this post about ' + themes.toLowerCase() + ' and tie it to your offer.' : 'Share a detail behind your offer: ' + subject],
+    ['Friday', 'Photo post', 'Give readers a next step', 'Connect the post to your goal. Close with “' + cta.trim() + '.”']
+  ];
+  if (goal === 'Drive more sales or signups') {
+    [posts[0][2],posts[0][3]] = ['Lead with your offer', 'Show the benefit of choosing ' + name.trim() + ' for this audience: ' + customer];
+  } else if (goal === 'Bring in more bookings or inquiries') {
+    [posts[0][2],posts[0][3]] = ['Explain how to get started', 'Show ' + customer + ' how to ask a question or make an inquiry.'];
+  }
+  el('first-week-brief').textContent = name.trim() + ' · ' + goal.trim();
+  el('first-week-posts').replaceChildren(...posts.map(([day,format,title,description]) => {
+    const item = document.createElement('li');
+    const meta = document.createElement('small');
+    meta.textContent = day + ' · ' + format;
+    const heading = document.createElement('strong');
+    heading.textContent = title;
+    const body = document.createElement('p');
+    body.textContent = description;
+    item.append(meta,heading,body);
+    return item;
+  }));
+}
+
+if (emberSetup) {
+  emberSteps.forEach(step => { step.disabled = false; });
+  el('onboarding-sidekick').hidden = false;
+  el('first-week-preview').hidden = false;
+  el('profile-website-label').textContent = 'Business link';
+  el('profile-no-link').hidden = false;
+  const { noLink, website, goal, ctaUrl } = profileForm.elements;
+  noLink.disabled = false;
+  for (const field of [goal, ctaUrl]) {
+    field.closest('.profile-field').hidden = true;
+    field.disabled = true;
+  }
+  addEmberChoice('offer', 'What you offer');
+  addEmberChoice('audience', 'Target audience');
+  addEmberChoice('voice', 'Brand voice');
+  addEmberChoice('themes', 'Content theme (optional)', { required: false, custom: false });
+  addEmberChoice('cta', 'Call to action');
+  setEmberChoices('voice', ['Clear, friendly, and practical', 'Professional and direct', 'Warm and reassuring', 'Bold and playful'], 'Clear, friendly, and practical');
+  setEmberChoices('themes', ['How-to tips', 'Common customer questions', 'Behind the scenes', 'Offer walkthroughs']);
+  noLink.addEventListener('change', () => {
+    website.disabled = noLink.checked;
+    website.required = !noLink.checked;
+  });
+  profileForm.addEventListener('input', () => {
+    if (profileStep === lastProfileStep) renderFirstWeek();
+  });
+}
+
 
 
 async function request(path, options) {
@@ -256,7 +405,7 @@ if (billingStep) {
     profileForm.elements[name].required = true;
   }
   const submit = profileForm.querySelector('button[type=submit]');
-  submit.textContent = isSignupInvite ? 'Finish setup' : 'Accept invite';
+  submit.textContent = emberSetup ? 'See Starter plans' : isSignupInvite ? 'Finish setup' : 'Accept invite';
   submit.disabled = false;
   if (wizard) showProfileStep(0);
   if (isSignupInvite) {
@@ -264,7 +413,7 @@ if (billingStep) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: inviteToken })
     }).then(data => {
       verifiedEmailInput.value = data.email;
-      verifiedEmail.hidden = profileStep === 0;
+      verifiedEmail.hidden = profileStep !== lastProfileStep;
     }).catch(error => { status.textContent = error.message; });
   }
 } else if (isSignup || isForgot) {
@@ -294,6 +443,10 @@ if (billingStep) {
       if (profileForm.elements[key]) profileForm.elements[key].value = value;
     }
     savedWebsite = data.profile.website;
+    if (data.configured && query.get('profile') === '1') {
+      profileForm.elements.website.required = false;
+      profileForm.elements.ctaUrl.required = false;
+    }
     el('website-refresh').hidden = !data.configured || !savedWebsite;
     el('invite-email-field').hidden = data.configured;
     el('invite-email-field').firstChild.textContent = 'Email address';
@@ -348,18 +501,19 @@ el('copy-invite').addEventListener('click', async () => {
 
 profileForm.addEventListener('submit', event => {
   event.preventDefault();
-  if (wizard && profileStep === 0) {
+  if (wizard && profileStep !== lastProfileStep) {
     nextProfileStep();
     return;
   }
-  const { email, password, confirmation, ...profile } = userValues(profileForm);
+  const { email, password, confirmation, starterGoal, noLink, ...profile } = onboardingValues();
   if (inviteToken && password !== confirmation) {
     status.textContent = 'The passwords must match.';
     profileForm.elements.confirmation.focus();
     return;
   }
   if (inviteToken) {
-    send(profileForm, '/api/business-invites/accept', 'POST', { token: inviteToken, signup: isSignupInvite, email, password, profile }, openWorkspace);
+    send(profileForm, '/api/business-invites/accept', 'POST', { token: inviteToken, signup: isSignupInvite, email, password, profile },
+      emberSetup ? () => { location.href = '/account?billing=1'; } : openWorkspace);
   } else {
     send(profileForm, '/api/business', 'PUT', { profile, email, password }, openWorkspace);
   }

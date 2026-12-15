@@ -7,8 +7,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=ember-billing">
-<script src="/account.js?v=signup-button" defer></script>
+<link rel="stylesheet" href="/styles.css?v=ember-onboarding">
+<script src="/account.js?v=ember-onboarding-choices" defer></script>
 </head>
 <body class="account-page">
 <main class="account-shell">
@@ -123,15 +123,34 @@
     <h1>Business profile</h1>
     <a id="settings-admin" href="/admin" hidden>Admin settings</a>
     <p>SocialForge uses this profile to write campaigns. Use public business information and leave out customer details.</p>
+    <div class="signup-sidekick" id="onboarding-sidekick" hidden>
+      <img src="/ember-tiger.png" alt="" width="84" height="96">
+      <div><strong>Set up with Ember</strong><p>Preview your first week of posts before choosing a plan.</p></div>
+    </div>
     <p class="wizard-progress" id="profile-progress" role="status" hidden></p>
     <form id="profile-form" class="form-stack">
       <label id="signup-verified-email" hidden>Verified email<input type="email" readonly autocomplete="username"></label>
       <label id="invite-email-field" hidden>Invited email address<input name="email" type="email" maxlength="254" autocomplete="username" disabled></label>
       <div class="form-stack" id="business-fields">
+      <fieldset class="ember-choices profile-step" data-ember-step hidden disabled>
+        <legend>What would you like your first campaign to do?</legend>
+        <label><input type="radio" name="starterGoal" value="Reach my first customers" required> Reach my first customers</label>
+        <label><input type="radio" name="starterGoal" value="Bring in more bookings or inquiries" required> Bring in more bookings or inquiries</label>
+        <label><input type="radio" name="starterGoal" value="Drive more sales or signups" required> Drive more sales or signups</label>
+        <label><input type="radio" name="starterGoal" value="Build awareness and post consistently" required> Build awareness and post consistently</label>
+      </fieldset>
+      <fieldset class="ember-choices profile-step" data-ember-step hidden disabled>
+        <legend>What do you offer?</legend>
+        <label><input type="radio" name="businessType" value="products" required> Products</label>
+        <label><input type="radio" name="businessType" value="services" required> Services</label>
+        <label><input type="radio" name="businessType" value="software" required> Software or an app</label>
+        <label><input type="radio" name="businessType" value="mixed" required> A mix</label>
+      </fieldset>
       <div class="form-stack profile-step" data-profile-step="0">
       <div class="form-grid">
         <label>Business name<input name="name" maxlength="500" required></label>
-        <label>Website<input name="website" type="url" maxlength="500" required></label>
+        <label><span id="profile-website-label">Website</span><input name="website" type="url" maxlength="500" required></label>
+        <label class="creation-overlay-toggle" id="profile-no-link" hidden><input type="checkbox" name="noLink" disabled> I don’t have a business link yet</label>
       </div>
       <div id="website-refresh" class="form-stack" hidden>
         <div><button type="button" class="secondary" id="website-refresh-button">Refresh from website</button></div>
@@ -173,6 +192,11 @@
         <input id="profile-ctaUrl" name="ctaUrl" type="url" maxlength="500" required>
       </div>
       </div>
+      <section id="first-week-preview" class="starter-plan-summary" aria-labelledby="first-week-title" hidden>
+        <h2 id="first-week-title">Suggested first week of posts</h2>
+        <p id="first-week-brief"></p>
+        <ol id="first-week-posts"></ol>
+      </section>
       </div>
       </div>
       <label id="maia-password">Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256"></label>

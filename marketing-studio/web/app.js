@@ -637,7 +637,7 @@ function render() {
   const initials = business().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   document.querySelectorAll('.sidebar-footer .avatar').forEach(avatar => { avatar.textContent = initials; });
   const workspaceDetail = el('workspace-detail');
-  workspaceDetail.textContent = profile ? new URL(profile.website).hostname.replace(/^www\./i, '') : 'St. George, Utah';
+  workspaceDetail.textContent = profile ? (profile.website ? new URL(profile.website).hostname.replace(/^www\./i, '') : 'Business profile') : 'St. George, Utah';
   workspaceDetail.title = profile ? profile.website : '';
   document.querySelector('.workspace-switcher').setAttribute('aria-label', 'Switch business profile. Current business is ' + business());
   document.querySelectorAll('[data-view]').forEach(button => {
@@ -2152,7 +2152,8 @@ function showSource() {
   source.rel = 'noopener noreferrer';
   source.textContent = business() + ' website';
   const sourceStatus = profile ? 'Based on your business profile' : checked ? 'Website checked ' + checked + ' MT' : 'Used saved studio details because the live website check was unavailable';
-  status.replaceChildren(assets.length + (campaign.drafts ? ' AI drafts · ' : ' template drafts · ') + sourceStatus + ' · ', source);
+  status.replaceChildren(assets.length + (campaign.drafts ? ' AI drafts · ' : ' template drafts · ') + sourceStatus);
+  if (campaign.source.source) status.append(' · ', source);
   const media = campaign.mediaPreparation;
   el('retry-campaign-media').textContent = media?.reels ? 'Retry missing campaign media' : 'Retry missing suggested images';
   el('retry-campaign-media').hidden = !(media && ['partial','interrupted'].includes(media.status) && (media.retries ?? 0) < 1);
@@ -3375,6 +3376,8 @@ async function initializeWorkspace() {
         assets = getAssets();
         el('website').value = profile.website;
         el('website').readOnly = true;
+        el('website').required = Boolean(profile.website);
+        if (!profile.website) el('website').placeholder = 'Using your business profile';
         el('generator-title').textContent = 'Generate your campaign.';
         el('generation-instructions').textContent = 'Plan five shared posts per week using your offer, audience, and brand voice.';
       }

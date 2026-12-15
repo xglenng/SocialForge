@@ -25,10 +25,15 @@ export const maiaDefaults = {
   ctaUrl: 'https://maia.gavakatasoftware.com/#demo'
 };
 
-function validatedProfile(input) {
+function validatedProfile(input, optionalLinks = false) {
   const profile = {};
   for (const key of Object.keys(maiaDefaults)) {
-    const value = input?.[key];
+    const link = key === 'website' || key === 'ctaUrl';
+    const value = input?.[key] ?? (optionalLinks && link ? '' : undefined);
+    if (optionalLinks && link && typeof value === 'string' && !value.trim()) {
+      profile[key] = '';
+      continue;
+    }
     if (typeof value !== 'string' || !value.trim() || value.length > 500) return null;
     profile[key] = value.trim();
   }
@@ -36,7 +41,12 @@ function validatedProfile(input) {
     if (typeof input.themes !== 'string' || input.themes.length > 500) return null;
     if (input.themes.trim()) profile.themes = input.themes.trim();
   }
+  if (input?.businessType !== undefined) {
+    if (!['products', 'services', 'software', 'mixed'].includes(input.businessType)) return null;
+    profile.businessType = input.businessType;
+  }
   for (const key of ['website', 'ctaUrl']) {
+    if (!profile[key]) continue;
     try {
       const url = new URL(profile[key]);
       if (url.protocol !== 'https:' || url.username || url.password) return null;
@@ -172,8 +182,9 @@ export function createAccounts(store, username, password, localSetup = false, em
       }
       let input;
       try { input = await readJson(request); } catch { return respond(response, 400, { error: 'Invalid business profile.' }); }
-      const profile = validatedProfile(input?.profile);
+      const profile = validatedProfile(input?.profile, true);
       if (!profile) return respond(response, 400, { error: 'Complete all profile fields and use HTTPS links.' });
+      if (!profile.businessType && account.profile.businessType) profile.businessType = account.profile.businessType;
       await store.updateBusiness(workspace, profile);
       return respond(response, 200, { profile, configured: true });
     }
@@ -387,13 +398,13 @@ export function createAccounts(store, username, password, localSetup = false, em
     if (email === username.toLowerCase() || email === (await store.readMaia())?.username) {
       return respond(response, 409, { error: 'That email already has an account. Sign in instead.' });
     }
-    const profile = target === 'maia' ? null : validatedProfile(input?.profile);
-    if (target !== 'maia' && !profile) return respond(response, 400, { error: 'Complete all business fields and use HTTPS links.' });
+    const profile = target === 'maia' ? null : validatedProfile(input?.profile, target === 'signup');
+    if (target !== 'maia' && !profile) return respond(response, 400, { error: 'Complete the required business fields and use HTTPS for any links.' });
     const salt = randomBytes(24).toString('base64url');
     const hash = await derive(input.password, salt, 64);
     const nextWorkspace = target === 'maia' ? maiaWorkspace : 'biz-' + randomUUID();
     try {
-      if (!await store.redeemInvite(tokenHash, email, nextWorkspace, profile, salt, hash, target === 'signup' && emailConfig.billingEnabled)) {
+      if (!await store.redeemInvite(tokenHash, email, nextWorkspace, profile, salt, hash, target === 'signup')) {
         return respond(response, 409, { error: 'This invitation is no longer available.' });
       }
     } catch (error) {

@@ -1688,3 +1688,41 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
   height: 67px;
   object-fit: contain;
 }
+
+.ember-choices {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.ember-choices legend {
+  margin-bottom: .75rem;
+  font-weight: 700;
+}
+.account-card .form-stack .ember-choices label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: .75rem;
+  min-height: 48px;
+  padding: .7rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.ember-choices label:has(:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.ember-choices input { width: auto; accent-color: var(--accent); }
+#first-week-posts {
+  display: grid;
+  gap: 12px;
+  padding-inline-start: 1.4rem;
+  margin-block-end: 0;
+}
+#first-week-posts li { padding-inline-start: .25rem; }
+#first-week-posts :is(small,strong) { display: block; }
+#first-week-posts small { color: var(--muted); }
+#first-week-posts p { margin: 3px 0 0; }
