@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=reel-text-quality';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=scene-quality-retry';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4316,7 +4316,7 @@ function renderAnimatedStoryAd() {
   cost.className = 'creation-output';
   const textReview = document.createElement('p');
   textReview.className = 'date';
-  textReview.textContent = 'Text protection: animated phones stay face-down or show blank glass. Product screens must come from reviewed real footage. Captions are added in editing. Generated scenes and final captions are visually checked before saving; failed checks release reserved credits.';
+  textReview.textContent = 'Text protection: animated phones stay face-down or show blank glass. Product screens must come from reviewed real footage. Captions are added in editing. Generated scenes and final captions are visually checked before saving. Rejected animated scenes retry automatically up to three times; passed scenes are retained. If checks still fail, reserved credits are released.';
   quality.append(summary, checks, textReview, footageStatus, cost);
   panel.append(quality);
   const reset = document.createElement('button');

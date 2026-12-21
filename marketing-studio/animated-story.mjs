@@ -37,9 +37,9 @@ export function validateStory(input, profile) {
   return { plan, quote };
 }
 
-async function generateClip(key, shot, character, frame) {
+async function generateClip(key, shot, character, frame, correction = '') {
   const promptText = ('Original cinematic 3D cartoon physical comedy. Use fast, distinct camera cuts at the timed beats; exaggerated poses, reaction shots and visible actions. ' +
-    cleanVideoDirection + ' Any phone must be face-down with blank rear casing or completely blank unlit glass; no phone UI or notification graphics. ' + character + ' ' + shot.visual).slice(0,1000);
+    cleanVideoDirection + ' Keep phones completely off camera; convey buzzing with reactions and sound only. ' + correction + ' ' + shot.visual + ' ' + character).slice(0,1000);
   const task = await runway(key, frame ? '/image_to_video' : '/text_to_video', {
     model:'kling3.0_standard', ratio:'720:1280', duration:shot.duration, audio:false, promptText,
     ...(frame ? {promptImage:'data:image/jpeg;base64,' + frame.toString('base64')} : {})
@@ -55,6 +55,28 @@ async function generateClip(key, shot, character, frame) {
 }
 
 // Inspect sampled full-resolution frames before a generated scene can be reused or saved.
+export class StoryTextQualityError extends Error {
+  constructor(reason) {
+    super('Video text quality check failed: '+reason);
+    this.name = 'StoryTextQualityError';
+  }
+}
+
+export async function retryStoryScene(generate, inspect, onRetry, maxAttempts = 4) {
+  let correction = '';
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const bytes = await generate(correction, attempt);
+    try {
+      await inspect(bytes);
+      return bytes;
+    } catch (error) {
+      if (!(error instanceof StoryTextQualityError) || attempt === maxAttempts) throw error;
+      correction = 'Prior visual defect: '+error.message.slice(0,180)+'. Remove offending objects completely. Use plain unmarked props and expressive reactions.';
+      onRetry(attempt+1, maxAttempts, error.message);
+    }
+  }
+}
+
 export async function reviewStoryText(apiKey, frames, instruction, request = openAI) {
   const response = await request('chat/completions', apiKey, {
     model: 'gpt-4.1-mini',
@@ -69,7 +91,7 @@ export async function reviewStoryText(apiKey, frames, instruction, request = ope
   });
   const result = await response.json();
   const review = JSON.parse(result.choices?.[0]?.message?.content ?? '{}');
-  if (review.passed !== true) throw new Error('Video text quality check failed: '+(review.reason || 'Could not verify readable text')+'. Reserved credits released.');
+  if (review.passed !== true) throw new StoryTextQualityError(review.reason || 'Could not verify readable text');
 }
 
 async function inspectText(apiKey, bytes, directory, label, duration, instruction) {
@@ -101,10 +123,18 @@ async function produce(job, plan, quote, recordings, directory, store, workspace
       job.message = 'Creating scene ' + (index + 1) + ' of 7 · ' + shot.beat;
       let bytes;
       if (shot.source === 'animation') {
-        bytes = await generateClip(runwayKey, shot, plan.character, frame);
-        job.message = 'Checking animated scene for invented screens and text · '+shot.beat;
-        await inspectText(apiKey,bytes,directory,'quality-scene-'+index,shot.duration,
-          'These are generated animation frames. Phones may appear only with blank glass or their reverse side. Reject any visible phone UI, fake notification, letters, or text-like marks on generated props. There should be no captions in these frames.');
+        bytes = await retryStoryScene(
+          (correction, attempt) => generateClip(runwayKey, shot, plan.character, attempt === 1 ? frame : undefined, correction),
+          async candidate => {
+            job.message = 'Checking animated scene for invented screens and text · '+shot.beat;
+            await inspectText(apiKey,candidate,directory,'quality-scene-'+index,shot.duration,
+              'These are generated animation frames. Reject visible phone UI, fake notifications, logos, letters, or text-like marks on generated props. Blank surfaces and ordinary object shapes such as camera lenses are acceptable. There should be no captions in these frames.');
+          },
+          (attempt, max, reason) => {
+            job.message = 'Retrying only '+shot.beat+' · attempt '+attempt+' of '+max+' · '+reason;
+            job.retries = (job.retries ?? 0)+1;
+          }
+        );
         try { frame = await referenceFrame({type:'video/mp4', bytes}, true, Math.max(0,shot.duration - 0.5)); }
         catch { frame = await referenceFrame({type:'video/mp4', bytes}, true); }
       } else if (shot.source === 'recording') {
@@ -137,25 +167,42 @@ async function produce(job, plan, quote, recordings, directory, store, workspace
     await run(ffmpeg,['-v','error','-i',audioPath,'-i',foleyPath,'-filter_complex',
       '[0:a]volume=1.5[voice];[1:a]volume=0.8[foley];[voice][foley]amix=inputs=2:normalize=0,alimiter=limit=0.89:latency=1',
       '-ar','48000','-ac','2',mixedPath],{timeout:30000});
-    const bytes = await assembleStoryClips(clips,{format:'wav',bytes:await readFile(mixedPath)},
-      {captions,cta:plan.cta,neutralCaptions:true,storyEndCard:true,brand:plan.name,recordingSlots:plan.shots.map(s=>s.source==='recording'),endDuration:plan.shots.at(-1).duration},start,plan.shots.map(s=>s.duration));
+    const overlay = {captions,cta:plan.cta,neutralCaptions:true,storyEndCard:true,brand:plan.name,
+      recordingSlots:plan.shots.map(s=>s.source==='recording'),endDuration:plan.shots.at(-1).duration};
+    const audio = {format:'wav',bytes:await readFile(mixedPath)};
+    const assemble = () => assembleStoryClips(clips,audio,overlay,start,plan.shots.map(s=>s.duration));
+    let bytes = await assemble();
     job.message = 'Checking final caption readability and authentic product footage';
-    // Inspect one representative rendered frame per storyboard beat against exact copy.
     let sceneStart = 0;
-    for (const shot of plan.shots) {
-      const frame = await referenceFrame({type:'video/mp4',bytes},true,sceneStart+shot.duration/2);
-      const expected = shot.source === 'end-card' ? plan.name+' / '+plan.cta : shot.narration;
-      await reviewStoryText(apiKey,[frame],
-        'Verify the overlay is fully visible, legible and exactly matches: '+JSON.stringify(expected)+
-        '. '+(shot.source === 'recording' ? 'This is attached real product footage; genuine UI text may be visible.' : 'Reject any additional malformed or fabricated text.'));
+    for (const [index, shot] of plan.shots.entries()) {
+      const expected = shot.source === 'end-card' ? plan.name+' and '+plan.cta : shot.narration;
+      const inspect = async () => {
+        const frame = await referenceFrame({type:'video/mp4',bytes},true,sceneStart+shot.duration/2);
+        await reviewStoryText(apiKey,[frame],
+          'Verify the overlay is fully visible, legible and matches these words: '+JSON.stringify(expected)+
+          '. Decorative punctuation may be omitted. '+(shot.source === 'recording'
+            ? 'This is attached real product footage. Genuine UI text is permitted; assess only the added caption.'
+            : 'Reject any additional malformed or fabricated text.'));
+      };
+      try {
+        await inspect();
+      } catch (error) {
+        if (!(error instanceof StoryTextQualityError)) throw error;
+        job.message = 'Adjusting caption on '+shot.beat+'; keeping all approved footage.';
+        job.retries = (job.retries ?? 0)+1;
+        if (shot.source === 'end-card') overlay.endCardCompact = true;
+        else captions[index].top = 870;
+        bytes = await assemble();
+        await inspect();
+      }
       sceneStart += shot.duration;
     }
     const item = await store.saveAppDemo(workspace,reservation,randomUUID(),{name:'Animated Story Ad - '+plan.name+'.mp4',type:'video/mp4',bytes},quote.total);
     if (!item) throw new Error('Could not save the finished video.');
-    Object.assign(job,{status:'completed',item,progress:1,message:'Saved to Media Library.'});
+    Object.assign(job,{status:'completed',item,progress:1,message:'Saved to Media Library. All visual checks passed.'});
   } catch (error) {
     await store.settleGeneration(workspace,reservation,0);
-    Object.assign(job,{status:'failed',error:error.message || 'Story generation failed.'});
+    Object.assign(job,{status:'failed',error:(error.message || 'Story generation failed.')+' Reserved credits released.'});
   } finally {
     active.delete(workspace);
     await rm(directory,{recursive:true,force:true});
