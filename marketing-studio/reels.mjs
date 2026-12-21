@@ -292,7 +292,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
     const framing = preserveFrame ? 'scale=trunc(iw/2)*2:trunc(ih/2)*2' :
       'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280';
     const filters = inputs.map((_, slot) =>
-      `[${slot}:v]${framing},setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${durations[slot]},trim=duration=${durations[slot]},setpts=PTS-STARTPTS[v${slot}]`);
+      `[${slot}:v]${overlay?.recordingSlots?.[slot] ? "scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black" : framing},setsar=1,fps=24,format=yuv420p,tpad=stop_mode=clone:stop_duration=${durations[slot]},trim=duration=${durations[slot]},setpts=PTS-STARTPTS[v${slot}]`);
     const hasAudio = audio ? [] : await Promise.all(inputs.map(async path => {
       try {
         const { stderr } = await run(ffmpeg,['-hide_banner','-nostdin','-protocol_whitelist','file','-f','mov','-i',path,
@@ -333,15 +333,15 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
       {demo:'review',timing:'gte(t,5.75)*lt(t,7)'}
     ] : [];
     for (const {text,top,fontSize,width,timing,dashboard,demo,center,plateWidth} of [
-      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.layout === 'full_frame' || presenterDemo ? 950 : 190,fontSize:36,width:27,timing:`lt(t,${Math.min(4,seconds - 2)})`},
+      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.layout === 'full_frame' || presenterDemo ? 950 : 190,fontSize:36,width:27,timing:overlay?.storyEndCard ? `gte(t,${seconds-overlay.endDuration})` : `lt(t,${Math.min(4,seconds - 2)})`},
       ...(upperDashboard && overlay.dashboardTitle ? [{
         text:overlay.dashboardTitle,dashboard:true,timing:`gte(t,4)*lt(t,${seconds - 2})`
       }] : []),
       ...graphics,
       ...(overlay?.productCallouts ?? []).map(callout => ({ ...callout, fontSize:24, width:23, plateWidth:320 })),
-      {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:presenterDemo ? 'gte(t,7)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
+      {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:overlay?.storyEndCard ? `gte(t,${seconds-overlay.endDuration})` : presenterDemo ? 'gte(t,7)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end}) =>
-        ({text,top:760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
+        ({text,top:overlay?.storyEndCard ? 1160 : 760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {
       if (!text && !demo) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');

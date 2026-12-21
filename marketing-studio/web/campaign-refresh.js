@@ -221,7 +221,7 @@ export function checkAnimatedStoryPlan(plan) {
   const shots = plan.shots;
   const duration = shots.reduce((sum, shot) => sum + Number(shot.duration), 0);
   const checks = [
-    { label: '35–38 second timeline', passed: duration >= 35 && duration <= 38 && shots.every(shot => Number.isInteger(shot.duration) && shot.duration > 0) },
+    { label: '35–38 second timeline', passed: duration >= 35 && duration <= 38 && shots.every(shot => Number.isInteger(shot.duration) && shot.duration >= (shot.source === 'animation' ? 3 : 1) && shot.duration <= 15) },
     { label: 'Saved brand, offer, audience and CTA', passed: Boolean(plan.name && plan.offer && plan.audience && plan.cta) },
     { label: 'Consistent original 3D character direction', passed: Boolean(plan.character.trim()) },
     { label: 'Problem, escalation, comic peak, solution, proof and resolution', passed: shots.length === 7 && shots.every(shot => shot.visual.trim()) },

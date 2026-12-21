@@ -173,7 +173,7 @@ async function narrate(apiKey, line) {
   return { bytes, caption: transcript || line.trim() };
 }
 
-async function narrateSpeech(apiKey, line, style) {
+export async function narrateSpeech(apiKey, line, style) {
   const response = await openAI('audio/speech', apiKey, {
     model: 'gpt-4o-mini-tts',
     voice: 'marin',
@@ -266,7 +266,7 @@ function cartoonCaption(caption) {
     svgText(caption, 974, 32, 32, '#ffffff') + '</svg>').render().asPng();
 }
 
-async function mediaRuntime(directory, file, input, stream) {
+export async function mediaRuntime(directory, file, input, stream) {
   const { stdout } = await run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error',
     '-protocol_whitelist', 'file', ...input, '-i', file, '-map', stream,
     '-progress', 'pipe:1', '-f', 'null', '-'], { cwd: directory, timeout: 60_000 });

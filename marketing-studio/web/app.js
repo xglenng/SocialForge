@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=animated-story-attachments';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=kling-story-render';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4204,8 +4204,8 @@ function renderAnimatedStoryAd() {
     lengthLabel.textContent = 'Seconds';
     const length = document.createElement('input');
     length.type = 'number';
-    length.min = 1;
-    length.max = 38;
+    length.min = shot.source === 'animation' ? 3 : 1;
+    length.max = 15;
     length.value = shot.duration;
     length.addEventListener('input', () => { shot.duration = Number(length.value); refreshChecks(); });
     lengthLabel.append(length);
@@ -4302,6 +4302,71 @@ function renderAnimatedStoryAd() {
     renderAnimatedStoryAd();
   });
   panel.append(reset);
+  const generate = document.createElement('button');
+  generate.type = 'button';
+  const progress = document.createElement('progress');
+  progress.max = 1;
+  progress.hidden = true;
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  panel.append(generate, progress, status);
+  let requestId;
+  generate.addEventListener('click', async () => {
+    if (session.working) return;
+    setCreationWorking(true);
+    progress.hidden = false;
+    try {
+      if (!requestId) {
+        const shots = [];
+        for (const shot of plan.shots) {
+          const { recordingFile, previewUrl, ...payload } = shot;
+          if (recordingFile && !payload.recordingId) {
+            const {item} = await uploadLibraryFile(recordingFile);
+            payload.recordingId = shot.recordingId = item.id;
+          }
+          shots.push(payload);
+        }
+        requestId = crypto.randomUUID();
+        await mediaRequest('/api/animated-story?id=' + requestId, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({character:plan.character,shots,quotedCost:animatedStoryEstimate(plan,generationUsage?.costs?.appDemo ?? 30).total})
+        });
+      }
+      for (let attempt = 0; attempt < 600; attempt++) {
+        const {job} = await mediaRequest('/api/animated-story?id=' + requestId);
+        if (!job || job.status === 'failed') {
+          requestId = undefined;
+          throw new Error(job?.error || 'Story generation could not be found.');
+        }
+        status.textContent = job.message;
+        progress.value = job.progress;
+        if (job.status === 'completed') {
+          session.assets = [job.item];
+          session.brief = plan.shots.map(shot => shot.narration).join(' ');
+          requestId = undefined;
+          showCreationReview();
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 5000));
+      }
+      status.textContent = 'Still rendering. Check progress using the same button.';
+    } catch (error) {
+      status.textContent = error.message;
+      if (requestId) {
+        try {
+          const {job} = await mediaRequest('/api/animated-story?id=' + requestId);
+          if (!job || job.status === 'failed') requestId = undefined;
+        } catch {}
+      }
+    } finally {
+      progress.hidden = true;
+      if (creation === session) {
+        setCreationWorking(false);
+        refreshChecks();
+      }
+      void loadGenerationUsage();
+    }
+  });
 
   function refreshChecks() {
     let start = 0;
@@ -4322,11 +4387,14 @@ function renderAnimatedStoryAd() {
     footageStatus.textContent = 'Recording readiness: ' + ready + ' of ' + required.length +
       ' required recordings reviewed and long enough. Storyboard planning is free.';
     const estimate = animatedStoryEstimate(plan, generationUsage?.costs?.appDemo ?? 30);
+    const enoughCredits = (generationUsage?.creditsRemaining ?? 0) >= estimate.total;
+    generate.textContent = requestId ? 'Check rendering progress' : 'Render 3D comedy · ' + estimate.total + ' credits';
+    generate.disabled = session.working || (!requestId && (!result.passed || ready !== required.length || !enoughCredits));
     cost.textContent = result.passed
       ? 'Estimated full reel: ' + estimate.total + ' credits · ' + estimate.animationSeconds +
         ' animated seconds × ' + estimate.creditsPerSecond + ' = ' + estimate.animationCredits +
         ' credits · ' + estimate.recordingSeconds + ' real recording seconds, 0 animation credits · ' +
-        estimate.assemblyCredits + ' credits for narration, end card and assembly. Planning estimate.'
+        estimate.assemblyCredits + ' credits for narration, end card and assembly. Kling through Runway + OpenAI narration.'
       : 'Fix storyboard checks to calculate a valid production estimate.';
   }
   refreshChecks();

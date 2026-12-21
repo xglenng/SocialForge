@@ -841,9 +841,9 @@ export async function createCampaignStore(connectionString) {
         if (result.rowCount) await settleCredits(client, workspace, clip.attempt, bytes ? clipCost : 0);
       });
     },
-    async reserveGeneration(workspace, amount) {
+    async reserveGeneration(workspace, amount, lifetime) {
       const id = randomUUID();
-      return lockedMedia(workspace, async client => await reserveCredits(client, workspace, id, amount) ? id : null);
+      return lockedMedia(workspace, async client => await reserveCredits(client, workspace, id, amount, lifetime) ? id : null);
     },
     async settleGeneration(workspace, id, spent) {
       return lockedMedia(workspace, client => settleCredits(client, workspace, id, spent));
@@ -970,14 +970,14 @@ export async function createCampaignStore(connectionString) {
     async addMedia(workspace, id, item) {
       return await lockedMedia(workspace, client => insertMedia(client, workspace, id, item));
     },
-    async saveAppDemo(workspace, reservation, id, item) {
+    async saveAppDemo(workspace, reservation, id, item, cost = creditCosts.appDemo) {
       return lockedMedia(workspace, async client => {
         await expireCreditHolds(client, workspace);
         const { rowCount } = await client.query(
           'SELECT 1 FROM socialforge_credit_reservations WHERE workspace = $1 AND id = $2', [workspace, reservation]);
         if (!rowCount) return null;
         const saved = await insertMedia(client, workspace, id, item);
-        await settleCredits(client, workspace, reservation, saved ? creditCosts.appDemo : 0);
+        await settleCredits(client, workspace, reservation, saved ? cost : 0);
         return saved;
       });
     },
