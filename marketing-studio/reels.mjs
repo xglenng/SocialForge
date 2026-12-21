@@ -333,13 +333,13 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
       {demo:'review',timing:'gte(t,5.75)*lt(t,7)'}
     ] : [];
     for (const {text,top,fontSize,width,timing,dashboard,demo,center,plateWidth} of [
-      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.storyEndCard && overlay.endCardCompact ? 400 : overlay?.layout === 'full_frame' || presenterDemo ? 950 : 190,fontSize:36,width:27,timing:overlay?.storyEndCard ? `gte(t,${seconds-overlay.endDuration})` : `lt(t,${Math.min(4,seconds - 2)})`},
+      {text:[overlay?.brand,overlay?.headline].filter(Boolean).join(' · '),top:overlay?.storyEndCard && overlay.endCardCompact ? 260 : overlay?.layout === 'full_frame' || presenterDemo ? 950 : 190,fontSize:36,width:27,timing:overlay?.storyEndCard ? `gte(t,${seconds-overlay.endDuration})` : `lt(t,${Math.min(4,seconds - 2)})`},
       ...(upperDashboard && overlay.dashboardTitle ? [{
         text:overlay.dashboardTitle,dashboard:true,timing:`gte(t,4)*lt(t,${seconds - 2})`
       }] : []),
       ...graphics,
       ...(overlay?.productCallouts ?? []).map(callout => ({ ...callout, fontSize:24, width:23, plateWidth:320 })),
-      {text:overlay?.cta,top:overlay?.storyEndCard && overlay.endCardCompact ? 730 : upperDashboard ? 190 : 950,fontSize:48,width:20,timing:overlay?.storyEndCard ? `gte(t,${seconds-overlay.endDuration})` : presenterDemo ? 'gte(t,7)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
+      {text:overlay?.cta,top:overlay?.storyEndCard && overlay.endCardCompact ? 1050 : upperDashboard ? 190 : 950,fontSize:48,width:20,timing:overlay?.storyEndCard ? `gte(t,${seconds-overlay.endDuration})` : presenterDemo ? 'gte(t,7)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end,top}) =>
         ({text,top:top ?? (overlay?.storyEndCard ? 1030 : 760),fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {

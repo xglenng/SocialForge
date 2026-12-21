@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=scene-quality-retry';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, storyNeedsAttachment, storyFootageDuration, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=barber-dialogue';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4205,29 +4205,32 @@ function renderAnimatedStoryAd() {
     lengthLabel.textContent = 'Seconds';
     const length = document.createElement('input');
     length.type = 'number';
-    length.min = shot.source === 'animation' ? 3 : 1;
+    length.min = shot.source === 'mixed' ? 5 : shot.source === 'animation' ? 3 : 1;
     length.max = 15;
     length.value = shot.duration;
     length.addEventListener('input', () => { shot.duration = Number(length.value); refreshChecks(); });
     lengthLabel.append(length);
-    section.append(lengthLabel,
+    const sceneRequirement = document.createElement('p');
+    sceneRequirement.className = 'date';
+    sceneRequirement.textContent = 'Required action: ' + shot.requiredAction + ' · Speaker: ' + shot.speaker;
+    section.append(lengthLabel, sceneRequirement,
       createField('Visual direction', shot.visual, value => shot.visual = value),
-      createField('Narration / exact spoken words', shot.narration, value => shot.narration = value, 2),
+      createField('Dialogue / exact spoken words', shot.narration, value => shot.narration = value, 2),
       createField('Timed sound effects (seconds within scene)', shot.soundEffects, value => shot.soundEffects = value, 2));
-    if (shot.source === 'recording') section.append(
-      createField('Required real footage', shot.footage, value => shot.footage = value, 2));
-    if (shot.source === 'recording') {
+    if (storyNeedsAttachment(shot)) section.append(
+      createField(shot.source === 'end-card' ? 'Required brand logo' : 'Required real footage', shot.footage, value => shot.footage = value, 2));
+    if (storyNeedsAttachment(shot)) {
       const mediaLabel = document.createElement('label');
-      mediaLabel.textContent = 'Real screenshot or recording';
+      mediaLabel.textContent = shot.source === 'end-card' ? 'Actual brand logo image' : 'Real screenshot or recording';
       const select = document.createElement('select');
       select.append(new Option('Loading media…', ''));
       select.disabled = true;
       mediaLabel.append(select);
       const fileLabel = document.createElement('label');
-      fileLabel.textContent = 'Or choose a JPEG, PNG, or MP4 for this scene';
+      fileLabel.textContent = shot.source === 'end-card' ? 'Or choose a JPEG or PNG logo' : 'Or choose a JPEG, PNG, or MP4 for this scene';
       const file = document.createElement('input');
       file.type = 'file';
-      file.accept = 'image/jpeg,image/png,video/mp4,.jpg,.jpeg,.png,.mp4';
+      file.accept = shot.source === 'end-card' ? 'image/jpeg,image/png,.jpg,.jpeg,.png' : 'image/jpeg,image/png,video/mp4,.jpg,.jpeg,.png,.mp4';
       fileLabel.append(file);
       const preview = document.createElement('video');
       preview.controls = true;
@@ -4243,7 +4246,7 @@ function renderAnimatedStoryAd() {
       const confirm = document.createElement('input');
       confirm.type = 'checkbox';
       confirm.disabled = true;
-      confirmLabel.append(confirm, ' I reviewed this attachment and it shows the required real workflow.');
+      confirmLabel.append(confirm, shot.source === 'end-card' ? ' I reviewed this attachment and it is the actual brand logo.' : ' I reviewed this attachment and it shows the required real workflow.');
       const updateAttachment = () => {
         if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
         delete shot.previewUrl;
@@ -4299,7 +4302,7 @@ function renderAnimatedStoryAd() {
       preview.addEventListener('error', attachmentError);
       screenshot.addEventListener('error', attachmentError);
       confirm.addEventListener('change', () => { shot.recordingReviewed = confirm.checked; refreshChecks(); });
-      recordingPickers.push(select);
+      recordingPickers.push({select, logo:shot.source === 'end-card'});
       section.append(mediaLabel, fileLabel, preview, screenshot, confirmLabel);
     }
     panel.append(section);
@@ -4316,7 +4319,7 @@ function renderAnimatedStoryAd() {
   cost.className = 'creation-output';
   const textReview = document.createElement('p');
   textReview.className = 'date';
-  textReview.textContent = 'Text protection: animated phones stay face-down or show blank glass. Product screens must come from reviewed real footage. Captions are added in editing. Generated scenes and final captions are visually checked before saving. Rejected animated scenes retry automatically up to three times; passed scenes are retained. If checks still fail, reserved credits are released.';
+  textReview.textContent = 'Scene protection: the ringing phone must be visible, with blank glass or its reverse side. Every generated scene is inspected for the specified actions, props, characters and speaker. Spoken dialogue is checked for accuracy; captions, authentic product footage and logo are verified before saving. Failed animated scenes retry up to three times; approved scenes are retained. If checks still fail, reserved credits are released.';
   quality.append(summary, checks, textReview, footageStatus, cost);
   panel.append(quality);
   const reset = document.createElement('button');
@@ -4414,11 +4417,11 @@ function renderAnimatedStoryAd() {
       item.textContent = (check.passed ? '✓ ' : 'Needs attention · ') + check.label;
       return item;
     }));
-    const required = plan.shots.filter(shot => shot.source === 'recording');
+    const required = plan.shots.filter(storyNeedsAttachment);
     const ready = required.filter(shot => (shot.recordingId || shot.recordingFile) &&
-      shot.recordingReviewed && (shot.recordingIsImage || shot.recordingDuration >= shot.duration)).length;
+      shot.recordingReviewed && (shot.recordingIsImage || (shot.source !== 'end-card' && shot.recordingDuration >= storyFootageDuration(shot)))).length;
     footageStatus.textContent = 'Attachment readiness: ' + ready + ' of ' + required.length +
-      ' required real screenshots or recordings reviewed. Storyboard planning is free.';
+      ' required real workflow and brand attachments reviewed. Storyboard planning is free.';
     const estimate = animatedStoryEstimate(plan, generationUsage?.costs?.appDemo ?? 30);
     const enoughCredits = (generationUsage?.creditsRemaining ?? 0) >= estimate.total;
     generate.textContent = requestId ? 'Check rendering progress' : 'Render 3D comedy · ' + estimate.total + ' credits';
@@ -4434,13 +4437,13 @@ function renderAnimatedStoryAd() {
   void mediaRequest('/api/media').then(({ items }) => {
     if (creation !== session || session.storyAdPlan !== plan) return;
     for (const item of items) mediaTypes.set(item.id,item.type);
-    for (const select of recordingPickers) {
+    for (const {select,logo} of recordingPickers) {
       select.replaceChildren(new Option('Choose a Media Library attachment', ''), ...items
-        .filter(item => ['video/mp4','image/jpeg'].includes(item.type)).map(item => new Option(item.name, item.id)));
+        .filter(item => logo ? item.type === 'image/jpeg' : ['video/mp4','image/jpeg'].includes(item.type)).map(item => new Option(item.name, item.id)));
       select.disabled = false;
     }
   }).catch(() => {
-    for (const select of recordingPickers) select.replaceChildren(new Option('Library unavailable. Choose a local JPEG, PNG, or MP4.', ''));
+    for (const {select} of recordingPickers) select.replaceChildren(new Option('Library unavailable. Choose a local JPEG, PNG, or MP4.', ''));
   });
 }
 

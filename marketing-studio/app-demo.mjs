@@ -176,7 +176,7 @@ async function narrate(apiKey, line) {
 export async function narrateSpeech(apiKey, line, style) {
   const response = await openAI('audio/speech', apiKey, {
     model: 'gpt-4o-mini-tts',
-    voice: 'marin',
+    voice: style?.voiceName ?? 'marin',
     input: line.trim(),
     instructions: style?.voice ?? 'Sound like a real studio colleague explaining one thing to another person. Use a relaxed, conversational pace, light emphasis, and natural phrasing. No announcer voice or sales pitch.',
     response_format: 'wav'

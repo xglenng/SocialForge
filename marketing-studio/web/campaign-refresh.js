@@ -197,13 +197,13 @@ export function animatedStoryPlan(brand, profile, brief = '') {
     ? 'Original stylized 3D barber: warm brown skin, short curly dark hair, expressive eyebrows, burgundy shirt and black barber apron. Same face, outfit and proportions in a lively barbershop with striped pole, barber chair, mirror and tools. Distinct fictional client in a teal cape. Springy squash-and-stretch reactions, cinematic lighting and expressive body acting.'
     : 'Original 3D cartoon business owner appropriate for ' + (audience || 'the saved audience') + '. Keep face, wardrobe, proportions and setting consistent throughout.';
   const story = maia ? [
-    [5, 'Hook', '0–2s wide: barber confidently trims a client in a teal cape. 2–3s smash cut: a closed plain drawer rattles from a buzzing phone entirely out of sight. 3–5s extreme close-up: barber freezes, eyes bulge and eyebrows spring up; safely set clippers down before reacting. Big cartoon anticipation and snap timing.', 'Ever try cutting hair while your phone goes wild?', '', '0.2 clipper, 2.1 buzz, 3.2 boing'],
-    [6, 'Escalation', '0–2s overhead close-up: three buzzing interruptions rattle a closed drawer; phone stays off-camera. 2–4s whip-pan: barber darts toward the blank notebook, then back to the chair. 4–6s low-angle reaction: a stack of plain towels wobbles, eyes widen, shoulders bounce. Rapid cuts and rubbery double takes.', 'A booking. A reschedule. Another text. Seriously?', '', '0.4 ping, 1.1 buzz, 2.1 whoosh, 3.5 ping, 4.8 boing'],
-    [6, 'Comic peak', '0–2s side angle: barber safely parks tools, grabs a comically tall stack of plain white towels. 2–4s close-up: the tower teeters, then tumbles into the barber’s arms. 4–6s wide: a harmless towel avalanche covers the counter; barber freezes with an enormous stunned expression. Client reacts with amused surprise.', 'And that deposit? One more thing to juggle!', '', '0.8 rustle, 2.0 whoosh, 3.2 rustle, 4.4 thud, 5.2 boing'],
-    [6, 'Solution', 'Match cut from the towel avalanche to a real Maia conversation and deposit workflow for a fictional barber client. Show the deposit status or request in the authentic interface; keep it legible with a clean close framing.', 'Maia handles client conversations and tracks deposits in one place.', 'Real Maia barber appointment conversation or deposit screen recording or screenshot', '0.1 whoosh, 0.7 chime'],
-    [6, 'Product proof', 'Cut to the real Maia calendar with a sample haircut appointment and available slots. Show the workflow with readable UI and no fabricated screens. Use a short, crisp transition into the real product footage.', 'See your bookings and schedule without juggling messages.', 'Real Maia calendar showing a sample haircut appointment and available times', '0.1 whoosh, 1.0 chime'],
-    [5, 'Relief', '0–2s wide: same barber sets the towels neatly on the shelf and shuts the plain drawer. 2–3s close-up: exaggerated relieved exhale and shoulders drop, then a proud grin. 3–5s medium shot: barber safely picks up clippers and resumes the haircut; client smiles. End on a light comic eyebrow wiggle.', 'Back to fades, fresh cuts, and a little peace.', '', '0.5 rustle, 1.9 chime, 3.4 clipper'],
-    [3, 'Call to action', 'Hard cut to an original branded end card with crisp Maia Front Desk name and exact CTA. Hold for the full three seconds.', cta, '', '0.15 chime']
+    [5, 'Haircut', 'Wide then medium shot: a relaxed, confident barber actively trims the seated client’s hair with electric clippers. The client wears a teal cape. Show a recognizable barbershop with chair, mirror and striped pole.', 'Just another fresh fade.', '', '0.2 clipper', 'barber', 'Barber actually cuts the seated client’s hair with clippers; both characters remain recognizable.'],
+    [6, 'Customer questions', 'A distinct walk-in customer enters the barbershop, faces the barber and visibly asks a booking question. Cut to the barber pausing the haircut, safely lowering the clippers and turning toward the customer. The seated client remains in the chair.', 'Hey, do you have any openings tomorrow?', '', '0.4 chime, 2.5 whoosh, 4.8 boing', 'customer', 'A separate walk-in customer visibly speaks to the barber; the barber interrupts the haircut to respond.'],
+    [6, 'Cancellations and unpaid invoices', 'Close-up of an unmistakable black smartphone visibly vibrating on the counter; its display is completely blank or its back faces the camera. Cut to the barber taking a call, then a worried look at unmarked invoice papers. The cancellation and unpaid invoice are conveyed by spoken words and edited captions. No generated screen text, logos, or substitute objects.', 'A cancellation? Another unpaid invoice? Seriously?', '', '0.15 buzz, 1.1 buzz, 2.7 ping, 4.2 rustle, 5.0 boing', 'barber', 'The actual smartphone visibly rings or vibrates, followed by the barber reacting to a cancellation and unpaid invoice. The phone is a phone; papers are invoice props, never towels.'],
+    [6, 'Comic meltdown', 'The barber safely sets the clippers down. Fast cuts: hands on head, wide eyes and raised eyebrows, then a comically exaggerated exasperated gesture. The client remains safely seated and looks surprised, then sympathetic. Maintain the original character and shop.', 'I can’t cut hair and run a front desk at the same time!', '', '0.5 thud, 2.2 boing, 4.0 whoosh, 5.1 boing', 'barber', 'Barber has a visible exaggerated meltdown with expressive face and hands; clippers are safely set down and client reacts.'],
+    [6, 'Client introduces Maia', 'Medium two-shot of the seated teal-cape client addressing the stressed barber. The client turns toward the barber, makes a reassuring open-hand gesture and moves their mouth while speaking the exact dialogue. The barber listens and visibly calms down. No narration from an off-camera announcer.', 'Calm down, man. Maia Front Desk can take care of that for you.', '', '0.2 chime', 'client', 'The seated client clearly addresses the barber, visibly speaks, and reassures him; the barber listens and starts to relax.'],
+    [5, 'Maia solution and relief', 'First three seconds: same barber visibly exhales, smiles, and resumes cutting hair. Last two seconds: cut to authentic Maia product footage showing a real booking, client conversation, or deposit workflow for a barber business. Keep the actual screen intact and readable.', 'Maia handles my messages, bookings and deposits.', 'Real Maia barber workflow screenshot or recording showing a haircut booking, client conversation or deposit; use sample data and avoid unrelated services.', '0.25 chime, 1.5 clipper, 3.1 whoosh', 'barber', 'The barber visibly relaxes and resumes cutting the client’s hair; the final two seconds show real Maia handling a relevant barber workflow.', 'mixed'],
+    [3, 'Call to action', 'Show the actual Maia logo from the reviewed attachment on a clean charcoal end card. Add the exact saved brand name and CTA as readable text in editing.', cta, 'Actual Maia logo image from the Media Library or upload.', '0.15 chime', 'narrator', 'The genuine Maia logo and brand name are visible with the exact Create your account CTA.', 'end-card']
   ] : [
     [5, 'Hook', 'Open with a character from the saved audience during a recognizable task related to the offer: ' + offer, 'Every busy day has its moments.', ''],
     [6, 'Escalation', 'Two short reaction cuts showing the actual customer problem in the brief. ' + brief, 'Little interruptions can add up fast.', ''],
@@ -213,8 +213,11 @@ export function animatedStoryPlan(brand, profile, brief = '') {
     [5, 'Relief', 'Return to the original character and show relief after the verified workflow.', 'Get back to what matters.', ''],
     [3, 'Call to action', 'Composite the saved brand name and CTA on a clean end card.', cta, '']
   ];
-  return { name, audience, offer, cta, character, brief, shots: story.map(([duration, beat, visual, narration, footage, soundEffects]) =>
-    ({ duration, beat, visual, narration, footage, soundEffects: soundEffects ?? (footage ? '0.1 chime' : '0.2 whoosh'), source: footage ? "recording" : beat === "Call to action" ? "end-card" : "animation" })) };
+  return { name, audience, offer, cta, character, brief, shots: story.map(([duration, beat, visual, narration, footage, soundEffects, speaker, requiredAction, explicitSource]) =>
+    ({ duration, beat, visual, narration, footage, speaker: speaker ?? 'narrator',
+      requiredAction: requiredAction ?? visual, attachmentKind: footage ? (explicitSource === 'end-card' ? 'logo' : 'workflow') : undefined,
+      soundEffects: soundEffects ?? (footage ? '0.1 chime' : '0.2 whoosh'),
+      source: explicitSource ?? (footage ? "recording" : beat === "Call to action" ? "end-card" : "animation") })) };
 }
 
 export const storySoundNames = ['clipper', 'buzz', 'ping', 'boing', 'whoosh', 'rustle', 'thud', 'chime'];
@@ -231,31 +234,37 @@ export function parseStorySoundEffects(value, duration) {
   return cues.length <= 10 && cues.every(Boolean) ? cues : null;
 }
 
+export const storyAnimationDuration = shot => shot.source === 'mixed' ? shot.duration - 2 : shot.source === 'animation' ? shot.duration : 0;
+export const storyFootageDuration = shot => shot.source === 'mixed' ? 2 : shot.source === 'recording' ? shot.duration : 0;
+export const storyNeedsAttachment = shot => Boolean(shot.attachmentKind);
+
 export function checkAnimatedStoryPlan(plan) {
   const shots = plan.shots;
   const duration = shots.reduce((sum, shot) => sum + Number(shot.duration), 0);
   const checks = [
-    { label: '35–38 second timeline', passed: duration >= 35 && duration <= 38 && shots.every(shot => Number.isInteger(shot.duration) && shot.duration >= (shot.source === 'animation' ? 3 : 1) && shot.duration <= 15) },
+    { label: '35–38 second timeline', passed: duration >= 35 && duration <= 38 && shots.every(shot => Number.isInteger(shot.duration) && shot.duration >= (shot.source === 'mixed' ? 5 : shot.source === 'animation' ? 3 : 1) && shot.duration <= 15) },
     { label: 'Saved brand, offer, audience and CTA', passed: Boolean(plan.name && plan.offer && plan.audience && plan.cta) },
     { label: 'Consistent original 3D character direction', passed: Boolean(plan.character.trim()) },
     { label: 'Problem, escalation, comic peak, solution, proof and resolution', passed: shots.length === 7 && shots.every(shot => shot.visual.trim()) },
-    { label: 'Real product footage identified', passed: shots.filter(shot => shot.source === "recording" && shot.footage.trim()).length >= 2 },
+    { label: 'Real product footage identified', passed: shots.filter(shot => storyFootageDuration(shot) > 0 && shot.footage.trim()).length >= (shots.some(shot => shot.source === 'mixed') ? 1 : 2) },
     { label: 'Narration fits each shot', passed: shots.every(shot => shot.narration.trim() && shot.narration.trim().split(/\s+/).length <= Math.floor(shot.duration * 2.6)) },
-    { label: 'Timed comedy sound effects fit the scenes', passed: shots.every(shot => parseStorySoundEffects(shot.soundEffects ?? '', shot.duration) !== null) && shots.filter(shot => shot.source === 'animation' && parseStorySoundEffects(shot.soundEffects ?? '', shot.duration)?.length).length >= 4 },
+    { label: 'Timed comedy sound effects fit the scenes', passed: shots.every(shot => parseStorySoundEffects(shot.soundEffects ?? '', shot.duration) !== null) && shots.filter(shot => storyAnimationDuration(shot) > 0 && parseStorySoundEffects(shot.soundEffects ?? '', shot.duration)?.length).length >= 4 },
     { label: 'Readable captions and authentic screens', passed: shots.every(shot => {
       const narration = shot.narration.trim();
       return narration.length <= 84 && !/[\uFFFD\u0000-\u001F]/.test(narration);
     }) },
+    { label: 'Required action and dialogue identified for every scene', passed: shots.every(shot => shot.requiredAction?.trim() && shot.speaker && shot.narration.trim() && (!storyNeedsAttachment(shot) || shot.footage.trim())) },
+    { label: 'Client delivers Maia’s exact recommendation', passed: !shots.some(shot => shot.beat === 'Client introduces Maia') ||
+      shots.some(shot => shot.beat === 'Client introduces Maia' && shot.speaker === 'client' &&
+        shot.narration.trim() === 'Calm down, man. Maia Front Desk can take care of that for you.') },
     { label: 'Closing narration uses saved CTA', passed: Boolean(plan.cta && shots.at(-1)?.narration.trim() === plan.cta) }
   ];
   return { duration, checks, passed: checks.every(check => check.passed) };
 }
 
 export function animatedStoryEstimate(plan, assemblyCredits = 30) {
-  const animationSeconds = plan.shots.filter(shot => shot.source === 'animation')
-    .reduce((sum, shot) => sum + Number(shot.duration), 0);
-  const recordingSeconds = plan.shots.filter(shot => shot.source === 'recording')
-    .reduce((sum, shot) => sum + Number(shot.duration), 0);
+  const animationSeconds = plan.shots.reduce((sum, shot) => sum + storyAnimationDuration(shot), 0);
+  const recordingSeconds = plan.shots.reduce((sum, shot) => sum + storyFootageDuration(shot), 0);
   const animationCredits = animationSeconds * animatedCreditsPerSecond;
   return { animationSeconds, recordingSeconds, animationCredits, assemblyCredits,
     creditsPerSecond: animatedCreditsPerSecond, total: animationCredits + assemblyCredits };
