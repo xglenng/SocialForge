@@ -186,3 +186,48 @@ export function animatedReelStoryboard(brief, brand, profile) {
   const close = [parts.close || closeDirection.replace(/^Close: /, ''), parts.cta || cta].join(' ');
   return [opening || 'Open on a recognizable problem your audience faces.', middle, close].map(shot=>shot.slice(0,320));
 }
+
+export function animatedStoryPlan(brand, profile, brief = '') {
+  const name = String(profile?.name || brand || '').trim();
+  const audience = String(profile?.audience || '').trim();
+  const offer = String(profile?.offer || '').trim();
+  const cta = String(profile?.cta || '').trim();
+  const maia = /\bmaia\b/i.test(name) && /booking|booking[s]?|appointment|schedule/i.test(offer);
+  const character = maia
+    ? 'Original 3D cartoon appointment-based studio owner: expressive face, charcoal work apron, short wavy hair, same wardrobe, studio and proportions throughout. New fictional client.'
+    : 'Original 3D cartoon business owner appropriate for ' + (audience || 'the saved audience') + '. Keep face, wardrobe, proportions and setting consistent throughout.';
+  const story = maia ? [
+    [5, 'Hook', 'Busy independent studio owner concentrates on a client. Phone vibrates on the counter; the owner gives it a weary side-eye.', 'When you run your own studio, the messages never stop.', ''],
+    [6, 'Escalation', 'Quick reaction cuts: owner checks an incoming message after stepping away from the client, then another buzz. Animate eyes, hands and shoulders; keep display out of frame.', 'A booking question. A reschedule. Another message.', ''],
+    [6, 'Comic peak', 'After the appointment, owner wrestles with a tangled roll of paper notes, searching for a deposit reminder; exaggerated sigh and a harmless paper spill.', 'And somehow, you still need to chase deposits.', ''],
+    [6, 'Solution', 'Cut to real Maia conversation and deposit workflow. Use sample client data; show the message reply and deposit request step.', 'Maia brings client conversations and deposit requests into one workflow.', 'Maia conversation and deposit request screen recording'],
+    [6, 'Product proof', 'Cut to actual Maia calendar. Show available times and an example booking in the real app.', 'See the schedule and move bookings forward.', 'Maia calendar screen recording showing available times and booking'],
+    [5, 'Relief', 'Back to the same owner and client. Owner sets the phone aside, relaxes, and returns to working with the client.', 'More time for your craft. Less time juggling admin.', ''],
+    [3, 'Call to action', 'End on the original brand name and approved CTA, composited as crisp type on a clean background.', cta, '']
+  ] : [
+    [5, 'Hook', 'Open with a character from the saved audience during a recognizable task related to the offer: ' + offer, 'Every busy day has its moments.', ''],
+    [6, 'Escalation', 'Two short reaction cuts showing the actual customer problem in the brief. ' + brief, 'Little interruptions can add up fast.', ''],
+    [6, 'Comic peak', 'A harmless, exaggerated visual gag grows out of the same problem. Keep the character and scene continuous.', 'There has to be an easier way.', ''],
+    [6, 'Solution', 'Show the actual product or service in action using a real capture. ' + offer, 'See how ' + name + ' can help.', 'Real product or service workflow recording'],
+    [6, 'Product proof', 'Show one additional verified step or customer outcome from the saved offer.', 'See the next step in action.', 'Real recording of the demonstrated result'],
+    [5, 'Relief', 'Return to the original character and show relief after the verified workflow.', 'Get back to what matters.', ''],
+    [3, 'Call to action', 'Composite the saved brand name and CTA on a clean end card.', cta, '']
+  ];
+  return { name, audience, offer, cta, character, brief, shots: story.map(([duration, beat, visual, narration, footage]) =>
+    ({ duration, beat, visual, narration, footage })) };
+}
+
+export function checkAnimatedStoryPlan(plan) {
+  const shots = plan.shots;
+  const duration = shots.reduce((sum, shot) => sum + Number(shot.duration), 0);
+  const checks = [
+    { label: '35–38 second timeline', passed: duration >= 35 && duration <= 38 && shots.every(shot => Number.isInteger(shot.duration) && shot.duration > 0) },
+    { label: 'Saved brand, offer, audience and CTA', passed: Boolean(plan.name && plan.offer && plan.audience && plan.cta) },
+    { label: 'Consistent original 3D character direction', passed: Boolean(plan.character.trim()) },
+    { label: 'Problem, escalation, comic peak, solution, proof and resolution', passed: shots.length === 7 && shots.every(shot => shot.visual.trim()) },
+    { label: 'Real product footage identified', passed: shots.filter(shot => shot.footage.trim()).length >= 2 },
+    { label: 'Narration fits each shot', passed: shots.every(shot => shot.narration.trim() && shot.narration.trim().split(/\s+/).length <= Math.floor(shot.duration * 2.6)) },
+    { label: 'Closing narration uses saved CTA', passed: Boolean(plan.cta && shots.at(-1)?.narration.trim() === plan.cta) }
+  ];
+  return { duration, checks, passed: checks.every(check => check.passed) };
+}

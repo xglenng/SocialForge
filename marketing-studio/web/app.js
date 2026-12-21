@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=library-delete';
+import { animatedStoryPlan, checkAnimatedStoryPlan, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=animated-story-ad';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4159,6 +4159,95 @@ const animatedVideoDirections = {
   cartoon: 'Use expressive animated characters and clear motion.'
 };
 
+function renderAnimatedStoryAd() {
+  const panel = el('creation-story-ad');
+  const session = creation;
+  const brief = creationPrompt.elements.brief.value.trim();
+  if (session.storyAdPlan && panel.dataset.initialized === '1') return;
+  const plan = session.storyAdPlan = animatedStoryPlan(business(), profile, brief);
+  panel.dataset.initialized = '1';
+  panel.replaceChildren();
+  const title = document.createElement('h2');
+  title.textContent = 'Animated Story Ad';
+  panel.append(title);
+  const context = document.createElement('p');
+  context.className = 'date';
+  context.textContent = 'Brand: ' + plan.name + ' · Audience: ' + plan.audience + ' · Offer: ' + plan.offer + ' · CTA: ' + plan.cta;
+  panel.append(context);
+  const createField = (labelText, value, change, rows = 3) => {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const field = document.createElement('textarea');
+    field.rows = rows;
+    field.value = value;
+    field.addEventListener('input', () => { change(field.value); refreshChecks(); });
+    label.append(field);
+    return label;
+  };
+  panel.append(createField('Character and visual continuity', plan.character, value => plan.character = value));
+  const production = document.createElement('p');
+  production.className = 'date';
+  production.textContent = 'Stage the comedy with original 3D characters. Use physical action and reaction cuts. Composite captions and brand text in editing. Use authentic screen recordings for app interfaces and sample customer data.';
+  panel.append(production);
+  const timings = [];
+  for (const shot of plan.shots) {
+    const section = document.createElement('fieldset');
+    section.className = 'creation-fieldset form-stack';
+    const legend = document.createElement('legend');
+    timings.push(legend);
+    section.append(legend);
+    const lengthLabel = document.createElement('label');
+    lengthLabel.textContent = 'Seconds';
+    const length = document.createElement('input');
+    length.type = 'number';
+    length.min = 1;
+    length.max = 38;
+    length.value = shot.duration;
+    length.addEventListener('input', () => { shot.duration = Number(length.value); refreshChecks(); });
+    lengthLabel.append(length);
+    section.append(lengthLabel,
+      createField('Visual direction', shot.visual, value => shot.visual = value),
+      createField('Narration / exact spoken words', shot.narration, value => shot.narration = value, 2),
+      createField('Required real footage', shot.footage, value => shot.footage = value, 2));
+    panel.append(section);
+  }
+  const quality = document.createElement('section');
+  quality.setAttribute('aria-label', 'Storyboard quality checks');
+  quality.setAttribute('aria-live', 'polite');
+  const summary = document.createElement('h3');
+  const checks = document.createElement('ul');
+  const footageStatus = document.createElement('p');
+  footageStatus.className = 'date';
+  quality.append(summary, checks, footageStatus);
+  panel.append(quality);
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'secondary';
+  reset.textContent = 'Rebuild storyboard from current brief · Free';
+  reset.addEventListener('click', () => {
+    delete session.storyAdPlan;
+    renderAnimatedStoryAd();
+  });
+  panel.append(reset);
+
+  function refreshChecks() {
+    let start = 0;
+    plan.shots.forEach((shot, index) => {
+      timings[index].textContent = start + '–' + (start + shot.duration) + 's · ' + shot.beat;
+      start += shot.duration;
+    });
+    const result = checkAnimatedStoryPlan(plan);
+    summary.textContent = result.duration + ' seconds · ' + (result.passed ? 'Storyboard checks passed' : 'Review storyboard checks');
+    checks.replaceChildren(...result.checks.map(check => {
+      const item = document.createElement('li');
+      item.textContent = (check.passed ? '✓ ' : 'Needs attention · ') + check.label;
+      return item;
+    }));
+    footageStatus.textContent = 'Production readiness: real recordings still need to be supplied and reviewed before rendering. Storyboard planning is free.';
+  }
+  refreshChecks();
+}
+
 function updateAnimationMode() {
   const isVideo = creation?.type === 'video';
   const picker = creationPrompt.elements.animationLook;
@@ -4166,6 +4255,7 @@ function updateAnimationMode() {
   picker.disabled = !isVideo;
   const mode = isVideo ? picker.value : '';
   const animated = Object.hasOwn(animatedVideoDirections, mode);
+  const storyAd = mode === 'story-ad';
   const existing = mode === 'existing';
   const cards = mode === 'cards';
   const { opening, full } = animatedReelOptions;
@@ -4176,14 +4266,17 @@ function updateAnimationMode() {
   }
   animationReferenceFile.multiple = mode === 'walkthrough';
   updateAnimationReferenceClear();
-  el('creation-animation').hidden = !isVideo || !mode || cards;
+  el('creation-story-ad').hidden = !storyAd;
+  if (storyAd) renderAnimatedStoryAd();
+  el('creation-animation').hidden = !isVideo || !mode || cards || storyAd;
   el('creation-animation-controls').hidden = !animated;
-  el('creation-standard-output').hidden = isVideo && (!mode || animated);
+  el('creation-standard-output').hidden = isVideo && (!mode || animated || storyAd);
   el('creation-video-output').hidden = !isVideo || existing;
   if (animated) updateCreationStoryboard();
   updateScreenCaptureRequirement();
   if (isVideo) {
     const guidance = {
+      'story-ad': 'Plan a 35–38 second original 3D comedy with real product footage. Free storyboard.',
       walkthrough: 'Show your real app or service footage. Narration plays over your full recordings.',
       existing: 'Use a ready-to-post MP4 with its original sound. No generation credits.',
       cards: 'Create motion graphics with narration and illustrated cards.'
@@ -4520,7 +4613,7 @@ async function narratedVideoSource(session, requireVideo = false) {
 creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
   const mode = creationPrompt.elements.animationLook.value;
-  if (creation?.type === 'video' && (!mode || Object.hasOwn(animatedVideoDirections, mode))) return;
+  if (creation?.type === 'video' && (!mode || mode === 'story-ad' || Object.hasOwn(animatedVideoDirections, mode))) return;
   if (creation.working) return;
   const session = creation;
   const values = new FormData(creationPrompt);
