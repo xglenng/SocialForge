@@ -4197,7 +4197,7 @@ function renderAnimatedStoryAd() {
   const mediaTypes = new Map();
   for (const shot of plan.shots) {
     const section = document.createElement('fieldset');
-    section.className = 'creation-fieldset form-stack';
+    section.className = 'creation-fieldset form-stack story-scene';
     const legend = document.createElement('legend');
     timings.push(legend);
     section.append(legend);
@@ -4212,7 +4212,8 @@ function renderAnimatedStoryAd() {
     lengthLabel.append(length);
     section.append(lengthLabel,
       createField('Visual direction', shot.visual, value => shot.visual = value),
-      createField('Narration / exact spoken words', shot.narration, value => shot.narration = value, 2),
+      createField('Narration / exact spoken words', shot.narration, value => shot.narration = value, 2));
+    if (shot.source === 'recording') section.append(
       createField('Required real footage', shot.footage, value => shot.footage = value, 2));
     if (shot.source === 'recording') {
       const mediaLabel = document.createElement('label');
@@ -4303,6 +4304,7 @@ function renderAnimatedStoryAd() {
     panel.append(section);
   }
   const quality = document.createElement('section');
+  quality.className = 'story-quality';
   quality.setAttribute('aria-label', 'Storyboard quality checks');
   quality.setAttribute('aria-live', 'polite');
   const summary = document.createElement('h3');
@@ -4324,7 +4326,10 @@ function renderAnimatedStoryAd() {
     delete session.storyAdPlan;
     renderAnimatedStoryAd();
   });
-  panel.append(reset);
+  const actions = document.createElement('div');
+  actions.className = 'draft-actions story-actions';
+  actions.append(reset);
+  panel.append(actions);
   const generate = document.createElement('button');
   generate.type = 'button';
   const progress = document.createElement('progress');
@@ -4332,7 +4337,8 @@ function renderAnimatedStoryAd() {
   progress.hidden = true;
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
-  panel.append(generate, progress, status);
+  actions.append(generate);
+  panel.append(progress, status);
   let requestId;
   generate.addEventListener('click', async () => {
     if (session.working) return;
@@ -4442,6 +4448,7 @@ function updateAnimationMode() {
   const mode = isVideo ? picker.value : '';
   const animated = Object.hasOwn(animatedVideoDirections, mode);
   const storyAd = mode === 'story-ad';
+  creationPrompt.classList.toggle('is-story-ad', storyAd);
   const existing = mode === 'existing';
   const cards = mode === 'cards';
   const { opening, full } = animatedReelOptions;

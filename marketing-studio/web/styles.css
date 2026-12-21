@@ -1245,6 +1245,20 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 @media(max-width:760px) {#creation-prompt.is-video {grid-template-columns:minmax(0,1fr)}}
 @media(max-width:375px) {.is-video #creation-styles {grid-template-columns:minmax(0,1fr)}}
 
+#creation-prompt.is-story-ad {grid-template-columns:minmax(0,1fr);max-width:1120px}
+#creation-prompt.is-story-ad .creation-render-settings {min-width:0;margin-top:0}
+#creation-story-ad {grid-template-columns:repeat(auto-fit,minmax(min(100%, 300px),1fr));align-items:start;margin-top:0;gap:16px}
+#creation-story-ad > :not(.story-scene) {grid-column:1/-1}
+#creation-story-ad .story-scene {border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;margin-top:0}
+#creation-story-ad .story-scene legend {padding:0 6px}
+#creation-story-ad .story-scene input[type=number] {max-width:110px}
+#creation-story-ad .story-scene :is(img,video) {max-height:240px;object-fit:contain;justify-self:start}
+#creation-story-ad .story-quality {padding:16px;border:1px solid var(--line);border-radius:12px}
+#creation-story-ad .story-actions {margin:0;justify-content:flex-end}
+#creation-story-ad progress {width:100%}
+@media(max-width:760px) {#creation-story-ad {grid-template-columns:minmax(0,1fr)}}
+
+
 :is(.asset-toolbar, .research-gallery-filters) select {
   border:1px solid var(--line);border-radius:10px;min-height:44px;
   padding:9px 34px 9px 12px;background-color:var(--surface);color:var(--ink);
