@@ -116,7 +116,6 @@ async function inspectText(apiKey, bytes, directory, label, duration, instructio
 async function produce(job, plan, quote, recordings, directory, store, workspace, runwayKey, apiKey, reservation) {
   try {
     const clips = [];
-    const captions = [];
     let start = 0;
     let frame;
     const voices = [];
@@ -155,7 +154,6 @@ async function produce(job, plan, quote, recordings, directory, store, workspace
       const fitted = join(directory,'fitted-' + index + '.wav');
       await run(ffmpeg,['-v','error','-i',join(directory,voiceFile),'-af', 'atempo=' + speed + ',apad,atrim=duration=' + shot.duration,'-ar','48000','-ac','2',fitted],{timeout:30000});
       voices.push(fitted);
-      if (shot.source !== 'end-card') captions.push({text:shot.narration,start,end:start+shot.duration});
       for (const cue of parseStorySoundEffects(shot.soundEffects,shot.duration)) soundCues.push({...cue,time:start+cue.time});
       start += shot.duration;
       job.progress = (index + 1) / 8;
@@ -169,17 +167,23 @@ async function produce(job, plan, quote, recordings, directory, store, workspace
     await run(ffmpeg,['-v','error','-i',audioPath,'-i',foleyPath,'-filter_complex',
       '[0:a]volume=1.5[voice];[1:a]volume=0.8[foley];[voice][foley]amix=inputs=2:normalize=0,alimiter=limit=0.89:latency=1',
       '-ar','48000','-ac','2',mixedPath],{timeout:30000});
-    const overlay = {captions,cta:plan.cta,neutralCaptions:true,storyEndCard:true,brand:plan.name,
-      recordingSlots:plan.shots.map(s=>s.source==='recording'),endDuration:plan.shots.at(-1).duration};
-    const audio = {format:'wav',bytes:await readFile(mixedPath)};
-    const assemble = () => assembleStoryClips(clips,audio,overlay,start,plan.shots.map(s=>s.duration));
-    let bytes = await assemble();
-    job.message = 'Checking final caption readability and authentic product footage';
+    // Compose and inspect each scene independently to bound encoder memory.
+    const finished = [];
     let sceneStart = 0;
     for (const [index, shot] of plan.shots.entries()) {
-      const expected = shot.source === 'end-card' ? plan.name+' and '+plan.cta : shot.narration;
+      const endCard = shot.source === 'end-card';
+      const partAudio = join(directory,'part-audio-'+index+'.wav');
+      await run(ffmpeg,['-v','error','-i',mixedPath,'-ss',String(sceneStart),'-t',String(shot.duration),partAudio],{timeout:30000});
+      const audio = {format:'wav',bytes:await readFile(partAudio)};
+      const overlay = {captions:endCard ? [] : [{text:shot.narration,start:0,end:shot.duration}],
+        neutralCaptions:true,storyEndCard:true,recordingSlots:[shot.source==='recording'],endDuration:shot.duration,
+        ...(endCard ? {cta:plan.cta,brand:plan.name} : {})};
+      const assemble = () => assembleStoryClips([clips[index]],audio,overlay,shot.duration,[shot.duration]);
+      let part = await assemble();
+      job.message = 'Checking final caption readability · '+shot.beat;
+      const expected = endCard ? plan.name+' and '+plan.cta : shot.narration;
       const inspect = async () => {
-        const frame = await referenceFrame({type:'video/mp4',bytes},true,sceneStart+shot.duration/2);
+        const frame = await referenceFrame({type:'video/mp4',bytes:part},true,shot.duration/2);
         await reviewStoryText(apiKey,[frame],
           'Verify the overlay is fully visible, legible and matches these words: '+JSON.stringify(expected)+
           '. Decorative punctuation may be omitted. '+(shot.source === 'recording'
@@ -192,13 +196,25 @@ async function produce(job, plan, quote, recordings, directory, store, workspace
         if (!(error instanceof StoryTextQualityError)) throw error;
         job.message = 'Adjusting caption on '+shot.beat+'; keeping all approved footage.';
         job.retries = (job.retries ?? 0)+1;
-        if (shot.source === 'end-card') overlay.endCardCompact = true;
-        else captions[index].top = 870;
-        bytes = await assemble();
+        if (endCard) overlay.endCardCompact = true;
+        else overlay.captions[0].top = 870;
+        part = await assemble();
         await inspect();
       }
+      const path = 'finished-'+index+'.mp4';
+      await writeFile(join(directory,path),part);
+      finished.push(path);
       sceneStart += shot.duration;
     }
+    job.message = 'Joining approved scenes and soundtrack';
+    const manifest = join(directory,'finished.txt');
+    await writeFile(manifest,finished.map(path=>"file '"+path+"'").join('\n'));
+    const output = join(directory,'finished.mp4');
+    await run(ffmpeg,['-v','error','-f','concat','-safe','1','-i',manifest,'-i',mixedPath,
+      '-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','160k','-t',String(start),
+      '-movflags','+faststart',output],{timeout:30000});
+    const bytes = await readFile(output);
+    if (bytes.length > 24*1024*1024) throw new Error('Finished reel exceeds the Media Library size limit.');
     const item = await store.saveAppDemo(workspace,reservation,randomUUID(),{name:'Animated Story Ad - '+plan.name+'.mp4',type:'video/mp4',bytes},quote.total);
     if (!item) throw new Error('Could not save the finished video.');
     Object.assign(job,{status:'completed',item,progress:1,message:'Saved to Media Library. All visual checks passed.'});
