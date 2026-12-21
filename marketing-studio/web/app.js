@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=animated-story-ad';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=animated-story-attachments';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -3755,6 +3755,9 @@ function setCreationWorking(working) {
 
 function closeCreation() {
   if (!creation) return;
+  for (const shot of creation.storyAdPlan?.shots ?? []) {
+    if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
+  }
   clearInlineAdPreview();
   lineEditor.hidden = true;
   creation = null;
@@ -4190,6 +4193,7 @@ function renderAnimatedStoryAd() {
   production.textContent = 'Stage the comedy with original 3D characters. Use physical action and reaction cuts. Composite captions and brand text in editing. Use authentic screen recordings for app interfaces and sample customer data.';
   panel.append(production);
   const timings = [];
+  const recordingPickers = [];
   for (const shot of plan.shots) {
     const section = document.createElement('fieldset');
     section.className = 'creation-fieldset form-stack';
@@ -4209,6 +4213,70 @@ function renderAnimatedStoryAd() {
       createField('Visual direction', shot.visual, value => shot.visual = value),
       createField('Narration / exact spoken words', shot.narration, value => shot.narration = value, 2),
       createField('Required real footage', shot.footage, value => shot.footage = value, 2));
+    if (shot.source === 'recording') {
+      const mediaLabel = document.createElement('label');
+      mediaLabel.textContent = 'Media Library recording';
+      const select = document.createElement('select');
+      select.append(new Option('Loading recordings…', ''));
+      select.disabled = true;
+      mediaLabel.append(select);
+      const fileLabel = document.createElement('label');
+      fileLabel.textContent = 'Or choose a local MP4 for this scene';
+      const file = document.createElement('input');
+      file.type = 'file';
+      file.accept = 'video/mp4,.mp4';
+      fileLabel.append(file);
+      const preview = document.createElement('video');
+      preview.controls = true;
+      preview.playsInline = true;
+      preview.preload = 'metadata';
+      preview.hidden = true;
+      preview.style.maxWidth = '100%';
+      const confirmLabel = document.createElement('label');
+      const confirm = document.createElement('input');
+      confirm.type = 'checkbox';
+      confirm.disabled = true;
+      confirmLabel.append(confirm, ' I reviewed this recording and it shows the required real workflow.');
+      const updateAttachment = () => {
+        if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
+        delete shot.previewUrl;
+        delete shot.recordingId;
+        delete shot.recordingFile;
+        shot.recordingReviewed = false;
+        shot.recordingDuration = null;
+        confirm.checked = false;
+        confirm.disabled = true;
+        preview.hidden = true;
+        preview.removeAttribute('src');
+        if (file.files[0]) {
+          shot.recordingFile = file.files[0];
+          shot.previewUrl = URL.createObjectURL(shot.recordingFile);
+          preview.src = shot.previewUrl;
+        } else if (select.value) {
+          shot.recordingId = select.value;
+          preview.src = '/api/media/' + encodeURIComponent(select.value);
+        }
+        if (preview.getAttribute('src')) preview.hidden = false;
+        refreshChecks();
+      };
+      select.addEventListener('change', () => { file.value = ''; updateAttachment(); });
+      file.addEventListener('change', () => { select.value = ''; updateAttachment(); });
+      preview.addEventListener('loadedmetadata', () => {
+        shot.recordingDuration = Number.isFinite(preview.duration) ? preview.duration : null;
+        confirm.disabled = shot.recordingDuration === null;
+        refreshChecks();
+      });
+      preview.addEventListener('error', () => {
+        shot.recordingDuration = null;
+        shot.recordingReviewed = false;
+        confirm.checked = false;
+        confirm.disabled = true;
+        refreshChecks();
+      });
+      confirm.addEventListener('change', () => { shot.recordingReviewed = confirm.checked; refreshChecks(); });
+      recordingPickers.push(select);
+      section.append(mediaLabel, fileLabel, preview, confirmLabel);
+    }
     panel.append(section);
   }
   const quality = document.createElement('section');
@@ -4218,13 +4286,18 @@ function renderAnimatedStoryAd() {
   const checks = document.createElement('ul');
   const footageStatus = document.createElement('p');
   footageStatus.className = 'date';
-  quality.append(summary, checks, footageStatus);
+  const cost = document.createElement('p');
+  cost.className = 'creation-output';
+  quality.append(summary, checks, footageStatus, cost);
   panel.append(quality);
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.className = 'secondary';
   reset.textContent = 'Rebuild storyboard from current brief · Free';
   reset.addEventListener('click', () => {
+    for (const shot of plan.shots) {
+      if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
+    }
     delete session.storyAdPlan;
     renderAnimatedStoryAd();
   });
@@ -4243,9 +4316,30 @@ function renderAnimatedStoryAd() {
       item.textContent = (check.passed ? '✓ ' : 'Needs attention · ') + check.label;
       return item;
     }));
-    footageStatus.textContent = 'Production readiness: real recordings still need to be supplied and reviewed before rendering. Storyboard planning is free.';
+    const required = plan.shots.filter(shot => shot.source === 'recording');
+    const ready = required.filter(shot => (shot.recordingId || shot.recordingFile) &&
+      shot.recordingReviewed && shot.recordingDuration >= shot.duration).length;
+    footageStatus.textContent = 'Recording readiness: ' + ready + ' of ' + required.length +
+      ' required recordings reviewed and long enough. Storyboard planning is free.';
+    const estimate = animatedStoryEstimate(plan, generationUsage?.costs?.appDemo ?? 30);
+    cost.textContent = result.passed
+      ? 'Estimated full reel: ' + estimate.total + ' credits · ' + estimate.animationSeconds +
+        ' animated seconds × ' + estimate.creditsPerSecond + ' = ' + estimate.animationCredits +
+        ' credits · ' + estimate.recordingSeconds + ' real recording seconds, 0 animation credits · ' +
+        estimate.assemblyCredits + ' credits for narration, end card and assembly. Planning estimate.'
+      : 'Fix storyboard checks to calculate a valid production estimate.';
   }
   refreshChecks();
+  void mediaRequest('/api/media').then(({ items }) => {
+    if (creation !== session || session.storyAdPlan !== plan) return;
+    for (const select of recordingPickers) {
+      select.replaceChildren(new Option('Choose a Media Library video', ''), ...items
+        .filter(item => item.type === 'video/mp4').map(item => new Option(item.name, item.id)));
+      select.disabled = false;
+    }
+  }).catch(() => {
+    for (const select of recordingPickers) select.replaceChildren(new Option('Library unavailable. Choose a local MP4.', ''));
+  });
 }
 
 function updateAnimationMode() {

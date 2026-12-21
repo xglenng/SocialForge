@@ -214,7 +214,7 @@ export function animatedStoryPlan(brand, profile, brief = '') {
     [3, 'Call to action', 'Composite the saved brand name and CTA on a clean end card.', cta, '']
   ];
   return { name, audience, offer, cta, character, brief, shots: story.map(([duration, beat, visual, narration, footage]) =>
-    ({ duration, beat, visual, narration, footage })) };
+    ({ duration, beat, visual, narration, footage, source: footage ? "recording" : beat === "Call to action" ? "end-card" : "animation" })) };
 }
 
 export function checkAnimatedStoryPlan(plan) {
@@ -225,9 +225,19 @@ export function checkAnimatedStoryPlan(plan) {
     { label: 'Saved brand, offer, audience and CTA', passed: Boolean(plan.name && plan.offer && plan.audience && plan.cta) },
     { label: 'Consistent original 3D character direction', passed: Boolean(plan.character.trim()) },
     { label: 'Problem, escalation, comic peak, solution, proof and resolution', passed: shots.length === 7 && shots.every(shot => shot.visual.trim()) },
-    { label: 'Real product footage identified', passed: shots.filter(shot => shot.footage.trim()).length >= 2 },
+    { label: 'Real product footage identified', passed: shots.filter(shot => shot.source === "recording" && shot.footage.trim()).length >= 2 },
     { label: 'Narration fits each shot', passed: shots.every(shot => shot.narration.trim() && shot.narration.trim().split(/\s+/).length <= Math.floor(shot.duration * 2.6)) },
     { label: 'Closing narration uses saved CTA', passed: Boolean(plan.cta && shots.at(-1)?.narration.trim() === plan.cta) }
   ];
   return { duration, checks, passed: checks.every(check => check.passed) };
+}
+
+export function animatedStoryEstimate(plan, assemblyCredits = 30) {
+  const animationSeconds = plan.shots.filter(shot => shot.source === 'animation')
+    .reduce((sum, shot) => sum + Number(shot.duration), 0);
+  const recordingSeconds = plan.shots.filter(shot => shot.source === 'recording')
+    .reduce((sum, shot) => sum + Number(shot.duration), 0);
+  const animationCredits = animationSeconds * animatedCreditsPerSecond;
+  return { animationSeconds, recordingSeconds, animationCredits, assemblyCredits,
+    creditsPerSecond: animatedCreditsPerSecond, total: animationCredits + assemblyCredits };
 }
