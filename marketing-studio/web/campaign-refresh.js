@@ -194,16 +194,16 @@ export function animatedStoryPlan(brand, profile, brief = '') {
   const cta = String(profile?.cta || '').trim();
   const maia = /\bmaia\b/i.test(name) && /booking|booking[s]?|appointment|schedule/i.test(offer);
   const character = maia
-    ? 'Original 3D cartoon appointment-based studio owner: expressive face, charcoal work apron, short wavy hair, same wardrobe, studio and proportions throughout. New fictional client.'
+    ? 'Original stylized 3D barber: warm brown skin, short curly dark hair, expressive eyebrows, burgundy shirt and black barber apron. Same face, outfit and proportions in a lively barbershop with striped pole, barber chair, mirror and tools. Distinct fictional client in a teal cape. Springy squash-and-stretch reactions, cinematic lighting and expressive body acting.'
     : 'Original 3D cartoon business owner appropriate for ' + (audience || 'the saved audience') + '. Keep face, wardrobe, proportions and setting consistent throughout.';
   const story = maia ? [
-    [5, 'Hook', 'Busy independent studio owner concentrates on a client. Phone vibrates on the counter; the owner gives it a weary side-eye.', 'When you run your own studio, the messages never stop.', ''],
-    [6, 'Escalation', 'Quick reaction cuts: owner checks an incoming message after stepping away from the client, then another buzz. Animate eyes, hands and shoulders; keep display out of frame.', 'A booking question. A reschedule. Another message.', ''],
-    [6, 'Comic peak', 'After the appointment, owner wrestles with a tangled roll of paper notes, searching for a deposit reminder; exaggerated sigh and a harmless paper spill.', 'And somehow, you still need to chase deposits.', ''],
-    [6, 'Solution', 'Cut to real Maia conversation and deposit workflow. Use sample client data; show the message reply and deposit request step.', 'Maia brings client conversations and deposit requests into one workflow.', 'Maia conversation and deposit request screen recording'],
-    [6, 'Product proof', 'Cut to actual Maia calendar. Show available times and an example booking in the real app.', 'See the schedule and move bookings forward.', 'Maia calendar screen recording showing available times and booking'],
-    [5, 'Relief', 'Back to the same owner and client. Owner sets the phone aside, relaxes, and returns to working with the client.', 'More time for your craft. Less time juggling admin.', ''],
-    [3, 'Call to action', 'End on the original brand name and approved CTA, composited as crisp type on a clean background.', cta, '']
+    [5, 'Hook', '0–2s wide: barber confidently trims a client in a teal cape. 2–3s smash cut: phone vibrates across the counter. 3–5s extreme close-up: barber freezes, eyes bulge and eyebrows spring up; safely set clippers down before reacting. Big cartoon anticipation and snap timing.', 'Ever try cutting hair while your phone goes wild?', '', '0.2 clipper, 2.1 buzz, 3.2 boing'],
+    [6, 'Escalation', '0–2s overhead close-up: three buzzing interruptions arrive as the barber reaches for the face-down phone. 2–4s whip-pan: barber darts toward the booking notebook, then back to the chair. 4–6s low-angle reaction: a pile of blank reminder slips wobbles, eyes widen, shoulders bounce. Rapid cuts and rubbery double takes.', 'A booking. A reschedule. Another text. Seriously?', '', '0.4 ping, 1.1 buzz, 2.1 whoosh, 3.5 ping, 4.8 boing'],
+    [6, 'Comic peak', '0–2s side angle: barber safely parks tools, grabs an absurdly long roll of blank deposit reminders. 2–4s close-up: the roll unspools like a runaway ribbon, tangles around the barber’s shoes. 4–6s wide: harmless paper avalanche covers the counter; barber freezes with an enormous stunned expression. Client reacts with amused surprise.', 'And that deposit? Somewhere under all this paperwork.', '', '0.8 rustle, 2.0 whoosh, 3.2 rustle, 4.4 thud, 5.2 boing'],
+    [6, 'Solution', 'Match cut from the paper avalanche to a real Maia conversation and deposit workflow for a fictional barber client. Show the deposit status or request in the authentic interface; keep it legible with a clean close framing.', 'Maia handles client conversations and tracks deposits in one place.', 'Real Maia barber appointment conversation or deposit screen recording or screenshot', '0.1 whoosh, 0.7 chime'],
+    [6, 'Product proof', 'Cut to the real Maia calendar with a sample haircut appointment and available slots. Show the workflow with readable UI and no fabricated screens. Use a short, crisp transition into the real product footage.', 'See your bookings and schedule without juggling messages.', 'Real Maia calendar showing a sample haircut appointment and available times', '0.1 whoosh, 1.0 chime'],
+    [5, 'Relief', '0–2s wide: same barber brushes the last paper slip aside and slides the phone away. 2–3s close-up: exaggerated relieved exhale and shoulders drop, then a proud grin. 3–5s medium shot: barber safely picks up clippers and resumes the haircut; client smiles. End on a light comic eyebrow wiggle.', 'Back to fades, fresh cuts, and a little peace.', '', '0.5 rustle, 1.9 chime, 3.4 clipper'],
+    [3, 'Call to action', 'Hard cut to an original branded end card with crisp Maia Front Desk name and exact CTA. Hold for the full three seconds.', cta, '', '0.15 chime']
   ] : [
     [5, 'Hook', 'Open with a character from the saved audience during a recognizable task related to the offer: ' + offer, 'Every busy day has its moments.', ''],
     [6, 'Escalation', 'Two short reaction cuts showing the actual customer problem in the brief. ' + brief, 'Little interruptions can add up fast.', ''],
@@ -213,8 +213,22 @@ export function animatedStoryPlan(brand, profile, brief = '') {
     [5, 'Relief', 'Return to the original character and show relief after the verified workflow.', 'Get back to what matters.', ''],
     [3, 'Call to action', 'Composite the saved brand name and CTA on a clean end card.', cta, '']
   ];
-  return { name, audience, offer, cta, character, brief, shots: story.map(([duration, beat, visual, narration, footage]) =>
-    ({ duration, beat, visual, narration, footage, source: footage ? "recording" : beat === "Call to action" ? "end-card" : "animation" })) };
+  return { name, audience, offer, cta, character, brief, shots: story.map(([duration, beat, visual, narration, footage, soundEffects]) =>
+    ({ duration, beat, visual, narration, footage, soundEffects: soundEffects ?? (footage ? '0.1 chime' : '0.2 whoosh'), source: footage ? "recording" : beat === "Call to action" ? "end-card" : "animation" })) };
+}
+
+export const storySoundNames = ['clipper', 'buzz', 'ping', 'boing', 'whoosh', 'rustle', 'thud', 'chime'];
+
+export function parseStorySoundEffects(value, duration) {
+  if (typeof value !== 'string' || value.length > 180) return null;
+  if (!value.trim()) return [];
+  const cues = value.split(',').map(part => {
+    const match = part.trim().match(/^(\d+(?:\.\d{1,2})?)\s+([a-z]+)$/);
+    if (!match || !storySoundNames.includes(match[2])) return null;
+    const time = Number(match[1]);
+    return time >= 0 && time < duration ? { time, sound: match[2] } : null;
+  });
+  return cues.length <= 10 && cues.every(Boolean) ? cues : null;
 }
 
 export function checkAnimatedStoryPlan(plan) {
@@ -227,6 +241,7 @@ export function checkAnimatedStoryPlan(plan) {
     { label: 'Problem, escalation, comic peak, solution, proof and resolution', passed: shots.length === 7 && shots.every(shot => shot.visual.trim()) },
     { label: 'Real product footage identified', passed: shots.filter(shot => shot.source === "recording" && shot.footage.trim()).length >= 2 },
     { label: 'Narration fits each shot', passed: shots.every(shot => shot.narration.trim() && shot.narration.trim().split(/\s+/).length <= Math.floor(shot.duration * 2.6)) },
+    { label: 'Timed comedy sound effects fit the scenes', passed: shots.every(shot => parseStorySoundEffects(shot.soundEffects ?? '', shot.duration) !== null) && shots.filter(shot => shot.source === 'animation' && parseStorySoundEffects(shot.soundEffects ?? '', shot.duration)?.length).length >= 4 },
     { label: 'Closing narration uses saved CTA', passed: Boolean(plan.cta && shots.at(-1)?.narration.trim() === plan.cta) }
   ];
   return { duration, checks, passed: checks.every(check => check.passed) };

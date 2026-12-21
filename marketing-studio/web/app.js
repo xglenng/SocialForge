@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=kling-story-screenshots';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=barber-comedy';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4190,7 +4190,7 @@ function renderAnimatedStoryAd() {
   panel.append(createField('Character and visual continuity', plan.character, value => plan.character = value));
   const production = document.createElement('p');
   production.className = 'date';
-  production.textContent = 'Stage the comedy with original 3D characters. Use physical action and reaction cuts. Composite captions and brand text in editing. Use authentic screen recordings for app interfaces and sample customer data.';
+  production.textContent = 'Use timed camera cuts, exaggerated physical comedy and real product footage. Sound effects are mixed with narration in editing. Enter cue offsets within each scene, e.g. 0.5 buzz, 2.0 whoosh. Available sounds: clipper, buzz, ping, boing, whoosh, rustle, thud, chime.';
   panel.append(production);
   const timings = [];
   const recordingPickers = [];
@@ -4212,7 +4212,8 @@ function renderAnimatedStoryAd() {
     lengthLabel.append(length);
     section.append(lengthLabel,
       createField('Visual direction', shot.visual, value => shot.visual = value),
-      createField('Narration / exact spoken words', shot.narration, value => shot.narration = value, 2));
+      createField('Narration / exact spoken words', shot.narration, value => shot.narration = value, 2),
+      createField('Timed sound effects (seconds within scene)', shot.soundEffects, value => shot.soundEffects = value, 2));
     if (shot.source === 'recording') section.append(
       createField('Required real footage', shot.footage, value => shot.footage = value, 2));
     if (shot.source === 'recording') {
@@ -4423,7 +4424,7 @@ function renderAnimatedStoryAd() {
       ? 'Estimated full reel: ' + estimate.total + ' credits · ' + estimate.animationSeconds +
         ' animated seconds × ' + estimate.creditsPerSecond + ' = ' + estimate.animationCredits +
         ' credits · ' + estimate.recordingSeconds + ' real product footage seconds, 0 animation credits · ' +
-        estimate.assemblyCredits + ' credits for narration, end card and assembly. Kling through Runway + OpenAI narration.'
+        estimate.assemblyCredits + ' credits for narration, sound effects, end card and assembly. Kling through Runway + OpenAI narration.'
       : 'Fix storyboard checks to calculate a valid production estimate.';
   }
   refreshChecks();
