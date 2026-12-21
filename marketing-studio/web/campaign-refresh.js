@@ -202,7 +202,7 @@ export function animatedStoryPlan(brand, profile, brief = '') {
     [6, 'Cancellations and unpaid invoices', 'Close-up of an unmistakable black smartphone visibly vibrating on the counter; its display is completely blank or its back faces the camera. Cut to the barber taking a call, then a worried look at unmarked invoice papers. The cancellation and unpaid invoice are conveyed by spoken words and edited captions. No generated screen text, logos, or substitute objects.', 'A cancellation? Another unpaid invoice? Seriously?', '', '0.15 buzz, 1.1 buzz, 2.7 ping, 4.2 rustle, 5.0 boing', 'barber', 'The actual smartphone visibly rings or vibrates, followed by the barber reacting to a cancellation and unpaid invoice. The phone is a phone; papers are invoice props, never towels.'],
     [6, 'Comic meltdown', 'The barber safely sets the clippers down. Fast cuts: hands on head, wide eyes and raised eyebrows, then a comically exaggerated exasperated gesture. The client remains safely seated and looks surprised, then sympathetic. Maintain the original character and shop.', 'I can’t cut hair and run a front desk at the same time!', '', '0.5 thud, 2.2 boing, 4.0 whoosh, 5.1 boing', 'barber', 'Barber has a visible exaggerated meltdown with expressive face and hands; clippers are safely set down and client reacts.'],
     [6, 'Client introduces Maia', 'Medium two-shot of the seated teal-cape client addressing the stressed barber. The client turns toward the barber, makes a reassuring open-hand gesture and moves their mouth while speaking the exact dialogue. The barber listens and visibly calms down. No narration from an off-camera announcer.', 'Calm down, man. Maia Front Desk can take care of that for you.', '', '0.2 chime', 'client', 'The seated client clearly addresses the barber, visibly speaks, and reassures him; the barber listens and starts to relax.'],
-    [5, 'Maia solution and relief', 'First three seconds: same barber visibly exhales, smiles, and resumes cutting hair. Last two seconds: cut to authentic Maia product footage showing a real booking, client conversation, or deposit workflow for a barber business. Keep the actual screen intact and readable.', 'Maia handles my messages, bookings and deposits.', 'Real Maia barber workflow screenshot or recording showing a haircut booking, client conversation or deposit; use sample data and avoid unrelated services.', '0.25 chime, 1.5 clipper, 3.1 whoosh', 'barber', 'The barber visibly relaxes and resumes cutting the client’s hair; the final two seconds show real Maia handling a relevant barber workflow.', 'mixed'],
+    [5, 'Maia solution and relief', 'First three seconds: same barber visibly exhales, smiles, and resumes cutting hair. Last two seconds: show a clean phone graphic with readable incoming booking and deposit messages, or use reviewed real Maia barber workflow footage. Label illustrative messages clearly.', 'Maia handles my messages, bookings and deposits.', 'Optional real Maia barber booking screenshot or recording. Otherwise use an illustrative phone with readable booking and deposit notifications.', '0.25 chime, 1.5 clipper, 3.1 whoosh', 'barber', 'The barber visibly relaxes and resumes cutting the client’s hair; the final two seconds show a readable illustrative phone notification graphic or reviewed real barber workflow.', 'mixed'],
     [3, 'Call to action', 'Show the actual Maia logo from the reviewed attachment on a clean charcoal end card. Add the exact saved brand name and CTA as readable text in editing.', cta, 'Actual Maia logo image from the Media Library or upload.', '0.15 chime', 'narrator', 'The genuine Maia logo and brand name are visible with the exact Create your account CTA.', 'end-card']
   ] : [
     [5, 'Hook', 'Open with a character from the saved audience during a recognizable task related to the offer: ' + offer, 'Every busy day has its moments.', ''],
@@ -215,7 +215,7 @@ export function animatedStoryPlan(brand, profile, brief = '') {
   ];
   return { name, audience, offer, cta, character, brief, shots: story.map(([duration, beat, visual, narration, footage, soundEffects, speaker, requiredAction, explicitSource]) =>
     ({ duration, beat, visual, narration, footage, speaker: speaker ?? 'narrator',
-      requiredAction: requiredAction ?? visual, attachmentKind: footage ? (explicitSource === 'end-card' ? 'logo' : 'workflow') : undefined,
+      requiredAction: requiredAction ?? visual, proofMode: explicitSource === 'mixed' ? 'phone' : undefined, attachmentKind: footage ? (explicitSource === 'end-card' ? 'logo' : 'workflow') : undefined,
       soundEffects: soundEffects ?? (footage ? '0.1 chime' : '0.2 whoosh'),
       source: explicitSource ?? (footage ? "recording" : beat === "Call to action" ? "end-card" : "animation") })) };
 }
@@ -236,7 +236,7 @@ export function parseStorySoundEffects(value, duration) {
 
 export const storyAnimationDuration = shot => shot.source === 'mixed' ? shot.duration - 2 : shot.source === 'animation' ? shot.duration : 0;
 export const storyFootageDuration = shot => shot.source === 'mixed' ? 2 : shot.source === 'recording' ? shot.duration : 0;
-export const storyNeedsAttachment = shot => Boolean(shot.attachmentKind);
+export const storyNeedsAttachment = shot => Boolean(shot.attachmentKind) && !(shot.source === 'mixed' && shot.proofMode === 'phone');
 
 export function checkAnimatedStoryPlan(plan) {
   const shots = plan.shots;
@@ -246,7 +246,7 @@ export function checkAnimatedStoryPlan(plan) {
     { label: 'Saved brand, offer, audience and CTA', passed: Boolean(plan.name && plan.offer && plan.audience && plan.cta) },
     { label: 'Consistent original 3D character direction', passed: Boolean(plan.character.trim()) },
     { label: 'Problem, escalation, comic peak, solution, proof and resolution', passed: shots.length === 7 && shots.every(shot => shot.visual.trim()) },
-    { label: 'Real product footage identified', passed: shots.filter(shot => storyFootageDuration(shot) > 0 && shot.footage.trim()).length >= (shots.some(shot => shot.source === 'mixed') ? 1 : 2) },
+    { label: 'Product proof or illustrative phone graphic identified', passed: shots.filter(shot => storyFootageDuration(shot) > 0 && shot.footage.trim() && (shot.source !== 'mixed' || ['phone','recording'].includes(shot.proofMode))).length >= (shots.some(shot => shot.source === 'mixed') ? 1 : 2) },
     { label: 'Narration fits each shot', passed: shots.every(shot => shot.narration.trim() && shot.narration.trim().split(/\s+/).length <= Math.floor(shot.duration * 2.6)) },
     { label: 'Timed comedy sound effects fit the scenes', passed: shots.every(shot => parseStorySoundEffects(shot.soundEffects ?? '', shot.duration) !== null) && shots.filter(shot => storyAnimationDuration(shot) > 0 && parseStorySoundEffects(shot.soundEffects ?? '', shot.duration)?.length).length >= 4 },
     { label: 'Readable captions and authentic screens', passed: shots.every(shot => {

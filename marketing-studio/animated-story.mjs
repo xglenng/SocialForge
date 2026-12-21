@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import ffmpeg from 'ffmpeg-static';
+import { Resvg } from '@resvg/resvg-js';
 import { animatedStoryPlan, animatedStoryEstimate, checkAnimatedStoryPlan, parseStorySoundEffects, storyAnimationDuration, storyFootageDuration, storyNeedsAttachment } from './web/campaign-refresh.js';
 import { creditCosts, readJson, respond } from './campaign-store.mjs';
 import { runway, downloadRunwayAsset } from './video-reels.mjs';
@@ -26,11 +27,14 @@ export function validateStory(input, profile) {
     const shot = input.shots[index];
     if (!text(shot?.visual, 900) || !text(shot.narration, 200) || !Number.isInteger(shot.duration) ||
         shot.duration < 1 || shot.duration > 15 || (original.source === 'animation' && shot.duration < 3) || (original.source === 'mixed' && shot.duration < 5)) throw new Error('Review scene text and lengths. Animated scenes need 3–15 seconds.');
-    if (storyNeedsAttachment(original) && (!shot.recordingReviewed || !text(shot.recordingId, 36))) throw new Error('Attach and review the required real workflow and logo assets.');
+    if (original.source === 'mixed' && !['phone','recording'].includes(shot.proofMode)) throw new Error('Choose phone illustration or real workflow footage.');
+    const proofMode = original.source === 'mixed' ? shot.proofMode : original.proofMode;
+    const selected = {...original,proofMode};
+    if (storyNeedsAttachment(selected) && (!shot.recordingReviewed || !text(shot.recordingId, 36))) throw new Error('Attach and review the required real workflow and logo assets.');
     const soundEffects = shot.soundEffects ?? original.soundEffects;
     if (parseStorySoundEffects(soundEffects,shot.duration) === null) throw new Error('Review timed sound cues for '+original.beat+'.');
-    return { ...original, visual:shot.visual, narration:shot.narration, duration:shot.duration, soundEffects,
-      footage:storyNeedsAttachment(original) ? original.footage : '',
+    return { ...original, proofMode, visual:shot.visual, narration:shot.narration, duration:shot.duration, soundEffects,
+      footage:original.footage,
       recordingId:shot.recordingId };
   });
   if (!checkAnimatedStoryPlan(plan).passed) throw new Error('Fix the storyboard quality checks.');
@@ -152,6 +156,42 @@ async function speakChecked(apiKey, shot) {
   throw new Error('Dialogue verification failed for '+shot.beat+'.');
 }
 
+// Use deterministic artwork, so the examples are spelled correctly and are
+// clearly identified as an illustration rather than an actual product screen.
+export function barberPhoneGraphic() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">
+    <rect width="720" height="1280" fill="#191d26"/>
+    <rect x="116" y="105" width="488" height="820" rx="70" fill="#11151c" stroke="#8e99ab" stroke-width="8"/>
+    <rect x="136" y="125" width="448" height="780" rx="52" fill="#e9edf3"/>
+    <rect x="287" y="143" width="146" height="24" rx="12" fill="#11151c"/>
+    <g font-family="sans-serif" fill="#172338">
+      <text x="170" y="218" font-size="30" font-weight="700">Incoming messages</text>
+      <text x="170" y="258" font-size="20">ILLUSTRATIVE EXAMPLE</text>
+      <rect x="163" y="292" width="394" height="170" rx="24" fill="#fff"/>
+      <circle cx="194" cy="328" r="12" fill="#e96824"/>
+      <text x="218" y="338" font-size="24" font-weight="700">Booking inquiry</text>
+      <text x="185" y="385" font-size="25">Do you have time</text><text x="185" y="420" font-size="25">for a fade tomorrow?</text>
+      <rect x="163" y="482" width="394" height="170" rx="24" fill="#fff"/>
+      <circle cx="194" cy="518" r="12" fill="#e96824"/>
+      <text x="218" y="528" font-size="24" font-weight="700">Appointment change</text>
+      <text x="185" y="575" font-size="25">Can I move my</text><text x="185" y="610" font-size="25">appointment?</text>
+      <rect x="163" y="672" width="394" height="170" rx="24" fill="#fff"/>
+      <circle cx="194" cy="708" r="12" fill="#e96824"/>
+      <text x="218" y="718" font-size="24" font-weight="700">Deposit question</text>
+      <text x="185" y="765" font-size="25">How do I send</text><text x="185" y="800" font-size="25">my deposit?</text>
+    </g>
+    <rect x="285" y="874" width="150" height="9" rx="5" fill="#11151c"/>
+  </svg>`;
+  return new Resvg(svg).render().asPng();
+}
+async function makePhoneClip(directory,index) {
+  const source = join(directory,'phone-'+index+'.png');
+  const output = join(directory,'phone-'+index+'.mp4');
+  await writeFile(source,barberPhoneGraphic());
+  await run(ffmpeg,['-v','error','-loop','1','-framerate','24','-i',source,'-t','2','-c:v','libx264','-threads','2','-pix_fmt','yuv420p',output],{timeout:30000});
+  return readFile(output);
+}
+
 async function combineRelief(directory,index,animation,footage,shot) {
   const inputs = ['relief-animation-'+index+'.mp4','relief-proof-'+index+'.mp4'];
   await Promise.all([writeFile(join(directory,inputs[0]),animation),writeFile(join(directory,inputs[1]),footage)]);
@@ -201,7 +241,7 @@ async function produce(job, plan, quote, recordings, directory, store, workspace
         );
         try { frame = await referenceFrame({type:'video/mp4', bytes}, true, Math.max(0,storyAnimationDuration(shot) - 0.5)); }
         catch { frame = await referenceFrame({type:'video/mp4', bytes}, true); }
-        if (shot.source === 'mixed') bytes = await combineRelief(directory,index,bytes,recordings.get(index),shot);
+        if (shot.source === 'mixed') bytes = await combineRelief(directory,index,bytes,shot.proofMode === 'phone' ? await makePhoneClip(directory,index) : recordings.get(index),shot);
       } else if (shot.source === 'recording') {
         bytes = recordings.get(index);
       } else if (shot.attachmentKind === 'logo') {
@@ -254,7 +294,7 @@ async function produce(job, plan, quote, recordings, directory, store, workspace
         const frames = shot.source === 'mixed' ? [frame,await referenceFrame({type:'video/mp4',bytes:part},true,shot.duration-1)] : [frame];
         await reviewStoryText(apiKey,frames,
           'Verify the overlay is fully visible, legible and matches these words: '+JSON.stringify(expected)+
-          '. Decorative punctuation may be omitted. '+(storyFootageDuration(shot) > 0
+          '. Decorative punctuation may be omitted. '+(shot.proofMode === 'phone' ? 'The phone graphic is deliberately labeled as an illustrative example. Its three message examples are clean, editorially rendered text; verify readability and correct caption.' : storyFootageDuration(shot) > 0
             ? 'This is attached real product footage. Genuine UI text is permitted; assess only the added caption.'
             : shot.attachmentKind === 'logo' ? 'The reviewed actual brand logo is allowed; reject any garbled lettering or missing logo.' : 'Reject any additional malformed or fabricated text.'));
         if (shot.attachmentKind === 'logo') await reviewStoryText(apiKey,[frame],shot.requiredAction,openAI,'evidence');

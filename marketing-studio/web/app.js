@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, storyNeedsAttachment, storyFootageDuration, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=barber-dialogue';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, storyNeedsAttachment, storyFootageDuration, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=phone-proof';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4217,9 +4217,19 @@ function renderAnimatedStoryAd() {
       createField('Visual direction', shot.visual, value => shot.visual = value),
       createField('Dialogue / exact spoken words', shot.narration, value => shot.narration = value, 2),
       createField('Timed sound effects (seconds within scene)', shot.soundEffects, value => shot.soundEffects = value, 2));
-    if (storyNeedsAttachment(shot)) section.append(
+    let proofSelector;
+    if (shot.source === 'mixed') {
+      const label = document.createElement('label');
+      label.textContent = 'Resolution visual';
+      proofSelector = document.createElement('select');
+      proofSelector.append(new Option('Illustrative phone with incoming messages','phone'),new Option('Real Maia screenshot or recording','recording'));
+      proofSelector.value = shot.proofMode;
+      label.append(proofSelector);
+      section.append(label);
+    }
+    if (shot.attachmentKind) section.append(
       createField(shot.source === 'end-card' ? 'Required brand logo' : 'Required real footage', shot.footage, value => shot.footage = value, 2));
-    if (storyNeedsAttachment(shot)) {
+    if (shot.attachmentKind) {
       const mediaLabel = document.createElement('label');
       mediaLabel.textContent = shot.source === 'end-card' ? 'Actual brand logo image' : 'Real screenshot or recording';
       const select = document.createElement('select');
@@ -4303,7 +4313,15 @@ function renderAnimatedStoryAd() {
       screenshot.addEventListener('error', attachmentError);
       confirm.addEventListener('change', () => { shot.recordingReviewed = confirm.checked; refreshChecks(); });
       recordingPickers.push({select, logo:shot.source === 'end-card'});
-      section.append(mediaLabel, fileLabel, preview, screenshot, confirmLabel);
+      const attachments = document.createElement('div');
+      attachments.className = 'form-stack';
+      attachments.append(mediaLabel,fileLabel,preview,screenshot,confirmLabel);
+      section.append(attachments);
+      if (proofSelector) {
+        const updateProof = () => { shot.proofMode = proofSelector.value; attachments.hidden = !storyNeedsAttachment(shot); refreshChecks(); };
+        attachments.hidden = !storyNeedsAttachment(shot);
+        proofSelector.addEventListener('change',updateProof);
+      }
     }
     panel.append(section);
   }
@@ -4319,7 +4337,7 @@ function renderAnimatedStoryAd() {
   cost.className = 'creation-output';
   const textReview = document.createElement('p');
   textReview.className = 'date';
-  textReview.textContent = 'Scene protection: the ringing phone must be visible, with blank glass or its reverse side. Every generated scene is inspected for the specified actions, props, characters and speaker. Spoken dialogue is checked for accuracy; captions, authentic product footage and logo are verified before saving. Failed animated scenes retry up to three times; approved scenes are retained. If checks still fail, reserved credits are released.';
+  textReview.textContent = 'Scene protection: the ringing phone must be visible, with blank glass or its reverse side. Every generated scene is inspected for the specified actions, props, characters and speaker. Spoken dialogue is checked for accuracy; captions, clearly labeled illustrative messages or authentic footage, and logo are verified before saving. Failed animated scenes retry up to three times; approved scenes are retained. If checks still fail, reserved credits are released.';
   quality.append(summary, checks, textReview, footageStatus, cost);
   panel.append(quality);
   const reset = document.createElement('button');
@@ -4421,7 +4439,7 @@ function renderAnimatedStoryAd() {
     const ready = required.filter(shot => (shot.recordingId || shot.recordingFile) &&
       shot.recordingReviewed && (shot.recordingIsImage || (shot.source !== 'end-card' && shot.recordingDuration >= storyFootageDuration(shot)))).length;
     footageStatus.textContent = 'Attachment readiness: ' + ready + ' of ' + required.length +
-      ' required real workflow and brand attachments reviewed. Storyboard planning is free.';
+      ' required attachments reviewed. Storyboard planning is free.';
     const estimate = animatedStoryEstimate(plan, generationUsage?.costs?.appDemo ?? 30);
     const enoughCredits = (generationUsage?.creditsRemaining ?? 0) >= estimate.total;
     generate.textContent = requestId ? 'Check rendering progress' : 'Render 3D comedy · ' + estimate.total + ' credits';
@@ -4429,7 +4447,7 @@ function renderAnimatedStoryAd() {
     cost.textContent = result.passed
       ? 'Estimated full reel: ' + estimate.total + ' credits · ' + estimate.animationSeconds +
         ' animated seconds × ' + estimate.creditsPerSecond + ' = ' + estimate.animationCredits +
-        ' credits · ' + estimate.recordingSeconds + ' real product footage seconds, 0 animation credits · ' +
+        ' credits · ' + estimate.recordingSeconds + ' product proof or illustrative graphic seconds, 0 animation credits · ' +
         estimate.assemblyCredits + ' credits for narration, sound effects, end card and assembly. Kling through Runway + OpenAI narration.'
       : 'Fix storyboard checks to calculate a valid production estimate.';
   }
