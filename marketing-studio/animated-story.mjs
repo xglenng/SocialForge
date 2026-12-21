@@ -25,7 +25,7 @@ export function validateStory(input, profile) {
     const shot = input.shots[index];
     if (!text(shot?.visual, 900) || !text(shot.narration, 200) || !Number.isInteger(shot.duration) ||
         shot.duration < 1 || shot.duration > 15 || (original.source === 'animation' && shot.duration < 3)) throw new Error('Review scene text and lengths. Animated scenes need 3–15 seconds.');
-    if (original.source === 'recording' && (!shot.recordingReviewed || !text(shot.recordingId, 36))) throw new Error('Attach and review both real workflow recordings.');
+    if (original.source === 'recording' && (!shot.recordingReviewed || !text(shot.recordingId, 36))) throw new Error('Attach and review both real workflow screenshots or recordings.');
     return { ...original, visual:shot.visual, narration:shot.narration, duration:shot.duration, recordingId:shot.recordingId };
   });
   if (!checkAnimatedStoryPlan(plan).passed) throw new Error('Fix the storyboard quality checks.');
@@ -120,11 +120,20 @@ export async function handleAnimatedStory(request,response,url,workspace,store,r
     for (const [index, shot] of plan.shots.entries()) {
       if (shot.source !== 'recording') continue;
       const source = await store.readMedia(workspace,shot.recordingId);
-      if (source?.type !== 'video/mp4') throw new Error('Choose a real MP4 for '+shot.beat+'.');
+      if (!['video/mp4','image/jpeg'].includes(source?.type)) throw new Error('Choose a real JPEG screenshot or MP4 recording for '+shot.beat+'.');
       const file = 'recording-'+index+'.mp4';
-      await writeFile(join(directory,file),source.bytes);
-      if (await mediaRuntime(directory,file,['-f','mov','-enable_drefs','0'],'0:v:0') < shot.duration) throw new Error('Recording too short for '+shot.beat+'.');
-      recordings.set(index,source.bytes);
+      if (source.type === 'image/jpeg') {
+        const imagePath = join(directory,'screen-'+index+'.jpg');
+        await writeFile(imagePath,source.bytes);
+        await run(ffmpeg,['-v','error','-loop','1','-framerate','24','-i',imagePath,'-vf',
+          'scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1',
+          '-t',String(shot.duration),'-c:v','libx264','-pix_fmt','yuv420p','-threads','2',join(directory,file)],{timeout:30000});
+        recordings.set(index,await readFile(join(directory,file)));
+      } else {
+        await writeFile(join(directory,file),source.bytes);
+        if (await mediaRuntime(directory,file,['-f','mov','-enable_drefs','0'],'0:v:0') < shot.duration) throw new Error('Recording too short for '+shot.beat+'.');
+        recordings.set(index,source.bytes);
+      }
     }
     reservation = await store.reserveGeneration(workspace,quote.total,'2 hours');
     if (!reservation) throw new Error('You need '+quote.total+' credits.');

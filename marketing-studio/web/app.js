@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=kling-story-render';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=kling-story-screenshots';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4194,6 +4194,7 @@ function renderAnimatedStoryAd() {
   panel.append(production);
   const timings = [];
   const recordingPickers = [];
+  const mediaTypes = new Map();
   for (const shot of plan.shots) {
     const section = document.createElement('fieldset');
     section.className = 'creation-fieldset form-stack';
@@ -4215,16 +4216,16 @@ function renderAnimatedStoryAd() {
       createField('Required real footage', shot.footage, value => shot.footage = value, 2));
     if (shot.source === 'recording') {
       const mediaLabel = document.createElement('label');
-      mediaLabel.textContent = 'Media Library recording';
+      mediaLabel.textContent = 'Real screenshot or recording';
       const select = document.createElement('select');
-      select.append(new Option('Loading recordings…', ''));
+      select.append(new Option('Loading media…', ''));
       select.disabled = true;
       mediaLabel.append(select);
       const fileLabel = document.createElement('label');
-      fileLabel.textContent = 'Or choose a local MP4 for this scene';
+      fileLabel.textContent = 'Or choose a JPEG, PNG, or MP4 for this scene';
       const file = document.createElement('input');
       file.type = 'file';
-      file.accept = 'video/mp4,.mp4';
+      file.accept = 'image/jpeg,image/png,video/mp4,.jpg,.jpeg,.png,.mp4';
       fileLabel.append(file);
       const preview = document.createElement('video');
       preview.controls = true;
@@ -4232,11 +4233,15 @@ function renderAnimatedStoryAd() {
       preview.preload = 'metadata';
       preview.hidden = true;
       preview.style.maxWidth = '100%';
+      const screenshot = document.createElement('img');
+      screenshot.hidden = true;
+      screenshot.alt = 'Selected real workflow screenshot';
+      screenshot.style.maxWidth = '100%';
       const confirmLabel = document.createElement('label');
       const confirm = document.createElement('input');
       confirm.type = 'checkbox';
       confirm.disabled = true;
-      confirmLabel.append(confirm, ' I reviewed this recording and it shows the required real workflow.');
+      confirmLabel.append(confirm, ' I reviewed this attachment and it shows the required real workflow.');
       const updateAttachment = () => {
         if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
         delete shot.previewUrl;
@@ -4247,16 +4252,30 @@ function renderAnimatedStoryAd() {
         confirm.checked = false;
         confirm.disabled = true;
         preview.hidden = true;
+        screenshot.hidden = true;
+        delete shot.recordingIsImage;
         preview.removeAttribute('src');
+        screenshot.removeAttribute('src');
+        let source;
+        let type;
         if (file.files[0]) {
           shot.recordingFile = file.files[0];
           shot.previewUrl = URL.createObjectURL(shot.recordingFile);
-          preview.src = shot.previewUrl;
+          source = shot.previewUrl;
+          type = shot.recordingFile.type;
         } else if (select.value) {
           shot.recordingId = select.value;
-          preview.src = '/api/media/' + encodeURIComponent(select.value);
+          source = '/api/media/' + encodeURIComponent(select.value);
+          type = mediaTypes.get(select.value);
         }
-        if (preview.getAttribute('src')) preview.hidden = false;
+        if (source && type?.startsWith('image/')) {
+          shot.recordingIsImage = true;
+          screenshot.src = source;
+          screenshot.hidden = false;
+        } else if (source) {
+          preview.src = source;
+          preview.hidden = false;
+        }
         refreshChecks();
       };
       select.addEventListener('change', () => { file.value = ''; updateAttachment(); });
@@ -4266,16 +4285,20 @@ function renderAnimatedStoryAd() {
         confirm.disabled = shot.recordingDuration === null;
         refreshChecks();
       });
-      preview.addEventListener('error', () => {
+      screenshot.addEventListener('load', () => { confirm.disabled = false; refreshChecks(); });
+      const attachmentError = () => {
         shot.recordingDuration = null;
         shot.recordingReviewed = false;
         confirm.checked = false;
         confirm.disabled = true;
+        delete shot.recordingIsImage;
         refreshChecks();
-      });
+      };
+      preview.addEventListener('error', attachmentError);
+      screenshot.addEventListener('error', attachmentError);
       confirm.addEventListener('change', () => { shot.recordingReviewed = confirm.checked; refreshChecks(); });
       recordingPickers.push(select);
-      section.append(mediaLabel, fileLabel, preview, confirmLabel);
+      section.append(mediaLabel, fileLabel, preview, screenshot, confirmLabel);
     }
     panel.append(section);
   }
@@ -4321,7 +4344,7 @@ function renderAnimatedStoryAd() {
         for (const shot of plan.shots) {
           const { recordingFile, previewUrl, ...payload } = shot;
           if (recordingFile && !payload.recordingId) {
-            const {item} = await uploadLibraryFile(recordingFile);
+            const {item} = await uploadLibraryFile(recordingFile.type === 'image/png' ? await pngReferenceAsJpeg(recordingFile) : recordingFile);
             payload.recordingId = shot.recordingId = item.id;
           }
           shots.push(payload);
@@ -4383,9 +4406,9 @@ function renderAnimatedStoryAd() {
     }));
     const required = plan.shots.filter(shot => shot.source === 'recording');
     const ready = required.filter(shot => (shot.recordingId || shot.recordingFile) &&
-      shot.recordingReviewed && shot.recordingDuration >= shot.duration).length;
-    footageStatus.textContent = 'Recording readiness: ' + ready + ' of ' + required.length +
-      ' required recordings reviewed and long enough. Storyboard planning is free.';
+      shot.recordingReviewed && (shot.recordingIsImage || shot.recordingDuration >= shot.duration)).length;
+    footageStatus.textContent = 'Attachment readiness: ' + ready + ' of ' + required.length +
+      ' required real screenshots or recordings reviewed. Storyboard planning is free.';
     const estimate = animatedStoryEstimate(plan, generationUsage?.costs?.appDemo ?? 30);
     const enoughCredits = (generationUsage?.creditsRemaining ?? 0) >= estimate.total;
     generate.textContent = requestId ? 'Check rendering progress' : 'Render 3D comedy · ' + estimate.total + ' credits';
@@ -4393,20 +4416,21 @@ function renderAnimatedStoryAd() {
     cost.textContent = result.passed
       ? 'Estimated full reel: ' + estimate.total + ' credits · ' + estimate.animationSeconds +
         ' animated seconds × ' + estimate.creditsPerSecond + ' = ' + estimate.animationCredits +
-        ' credits · ' + estimate.recordingSeconds + ' real recording seconds, 0 animation credits · ' +
+        ' credits · ' + estimate.recordingSeconds + ' real product footage seconds, 0 animation credits · ' +
         estimate.assemblyCredits + ' credits for narration, end card and assembly. Kling through Runway + OpenAI narration.'
       : 'Fix storyboard checks to calculate a valid production estimate.';
   }
   refreshChecks();
   void mediaRequest('/api/media').then(({ items }) => {
     if (creation !== session || session.storyAdPlan !== plan) return;
+    for (const item of items) mediaTypes.set(item.id,item.type);
     for (const select of recordingPickers) {
-      select.replaceChildren(new Option('Choose a Media Library video', ''), ...items
-        .filter(item => item.type === 'video/mp4').map(item => new Option(item.name, item.id)));
+      select.replaceChildren(new Option('Choose a Media Library attachment', ''), ...items
+        .filter(item => ['video/mp4','image/jpeg'].includes(item.type)).map(item => new Option(item.name, item.id)));
       select.disabled = false;
     }
   }).catch(() => {
-    for (const select of recordingPickers) select.replaceChildren(new Option('Library unavailable. Choose a local MP4.', ''));
+    for (const select of recordingPickers) select.replaceChildren(new Option('Library unavailable. Choose a local JPEG, PNG, or MP4.', ''));
   });
 }
 
