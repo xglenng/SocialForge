@@ -49,12 +49,14 @@ async function generateClip(key, shot, character, frame, correction = '') {
     await delay(5000);
     const result = await runway(key, '/tasks/' + task.id);
     if (result.status === 'SUCCEEDED') return downloadRunwayAsset(result.output[0]);
-    if (['FAILED','CANCELED','CANCELLED'].includes(result.status)) throw new Error('Kling could not generate a scene.');
+    if (['FAILED','CANCELED','CANCELLED'].includes(result.status)) throw new StorySceneGenerationError('Kling could not generate a scene.');
   }
   throw new Error('Kling generation timed out.');
 }
 
 // Inspect sampled full-resolution frames before a generated scene can be reused or saved.
+export class StorySceneGenerationError extends Error {}
+
 export class StoryTextQualityError extends Error {
   constructor(reason) {
     super('Video text quality check failed: '+reason);
@@ -65,12 +67,12 @@ export class StoryTextQualityError extends Error {
 export async function retryStoryScene(generate, inspect, onRetry, maxAttempts = 4) {
   let correction = '';
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const bytes = await generate(correction, attempt);
     try {
+      const bytes = await generate(correction, attempt);
       await inspect(bytes);
       return bytes;
     } catch (error) {
-      if (!(error instanceof StoryTextQualityError) || attempt === maxAttempts) throw error;
+      if (!(error instanceof StoryTextQualityError || error instanceof StorySceneGenerationError) || attempt === maxAttempts) throw error;
       correction = 'Prior visual defect: '+error.message.slice(0,180)+'. Remove offending objects completely. Use plain unmarked props and expressive reactions.';
       onRetry(attempt+1, maxAttempts, error.message);
     }
