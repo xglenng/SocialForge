@@ -64,7 +64,7 @@ const videoStyles = {
 };
 let creating = false;
 
-async function openAI(path, apiKey, payload) {
+export async function openAI(path, apiKey, payload) {
   const response = await fetch('https://api.openai.com/v1/' + path, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },

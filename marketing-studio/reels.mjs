@@ -341,7 +341,7 @@ export async function assembleStoryClips(clips, audio, overlay, seconds = 15, du
       ...(overlay?.productCallouts ?? []).map(callout => ({ ...callout, fontSize:24, width:23, plateWidth:320 })),
       {text:overlay?.cta,top:upperDashboard ? 190 : 950,fontSize:48,width:20,timing:overlay?.storyEndCard ? `gte(t,${seconds-overlay.endDuration})` : presenterDemo ? 'gte(t,7)' :`gte(t,${seconds - Math.min(upperDashboard ? 2 : 3,seconds / 2)})`},
       ...(overlay?.captions ?? []).map(({text,start,end}) =>
-        ({text,top:overlay?.storyEndCard ? 1160 : 760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
+        ({text,top:overlay?.storyEndCard ? 1030 : 760,fontSize:34,width:29,timing:`gte(t,${start})*lt(t,${end})`}))
     ]) {
       if (!text && !demo) continue;
       const path = join(directory,'overlay-' + overlayInputs.length + '.png');

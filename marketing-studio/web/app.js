@@ -1,5 +1,5 @@
 import { instagramCaption } from './caption-hashtags.js?v=1';
-import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=barber-comedy';
+import { animatedStoryPlan, checkAnimatedStoryPlan, animatedStoryEstimate, requiresVideoScreenCapture, animatedReelOptions, animatedReelStoryboard, brandedVideoDirection, reelCreditCost, campaignTimingGroup, instagramStoryParent, isImmediatePost, campaignPeriods, canBundle, compatibleChannels, creatorScheduleKey, destinationsFor, draftSlot, maxCampaignDrafts, preserveApprovedPosts, removeCampaignDrafts } from './campaign-refresh.js?v=reel-text-quality';
 
 const icons = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -4314,7 +4314,10 @@ function renderAnimatedStoryAd() {
   footageStatus.className = 'date';
   const cost = document.createElement('p');
   cost.className = 'creation-output';
-  quality.append(summary, checks, footageStatus, cost);
+  const textReview = document.createElement('p');
+  textReview.className = 'date';
+  textReview.textContent = 'Text protection: animated phones stay face-down or show blank glass. Product screens must come from reviewed real footage. Captions are added in editing. Generated scenes and final captions are visually checked before saving; failed checks release reserved credits.';
+  quality.append(summary, checks, textReview, footageStatus, cost);
   panel.append(quality);
   const reset = document.createElement('button');
   reset.type = 'button';
