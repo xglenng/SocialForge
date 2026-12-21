@@ -4016,7 +4016,7 @@ creationSocials.addEventListener('submit', async event => {
     return;
   }
   el('creation-media-title').textContent = 'Add a brand reference (optional)';
-  el('creation-media-help').textContent = 'Use a logo, product photo, screenshot, or clip to guide the look.';
+  el('creation-media-help').textContent = 'Use a logo, product photo, screenshot, or clip to guide the look. Your active business name replaces other brand identities; generated images are checked before saving.';
   upload.disabled = true;
   try {
     const { items } = await mediaRequest('/api/media');
