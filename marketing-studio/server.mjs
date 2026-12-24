@@ -66,6 +66,11 @@ const tiktokPrivateTest = createTikTokPrivateTest(campaignStore, {
   clientSecret: process.env.TIKTOK_SANDBOX_CLIENT_SECRET
 });
 
+const tiktokVerificationFiles = new Set([
+  'tiktokQnNdyFvr9I8bAM0ZXtLGNv811OeAmJye.txt',
+  'tiktokHYqKbyTyYwZHhYhIQLYaetB6KxQUydj8.txt'
+]);
+
 const accountActions = new Map([
   ['/api/account/signup', 'signup'],
   ['/api/account/password-reset', 'reset'],
@@ -143,8 +148,8 @@ createServer(async (request, response) => {
       return;
     }
 
-    const tiktokVerificationFile = 'tiktokQnNdyFvr9I8bAM0ZXtLGNv811OeAmJye.txt';
-    if (url.pathname === '/tiktok-media/' + tiktokVerificationFile && ['GET', 'HEAD'].includes(request.method)) {
+    const tiktokVerificationFile = url.pathname.startsWith(tiktokMediaPath) && url.pathname.slice(tiktokMediaPath.length);
+    if (tiktokVerificationFiles.has(tiktokVerificationFile) && ['GET', 'HEAD'].includes(request.method)) {
       const body = await readFile(new URL('./web/tiktok-media/' + tiktokVerificationFile, import.meta.url));
       response.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
       return response.end(request.method === 'HEAD' ? undefined : body);
