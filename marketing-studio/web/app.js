@@ -3881,14 +3881,27 @@ async function chooseCreationSocials(refresh = false) {
       avatar.className = 'connection-avatar';
       avatar.setAttribute('aria-hidden', 'true');
       const accountName = handle.trim().toLowerCase();
-      const avatarPath = ['@get.maia', 'maia front desk'].includes(accountName) ? '/maia-account-avatar.png'
+      const avatarPath = provider === 'tiktok' ? account.avatarUrl
+        : ['@get.maia', 'maia front desk'].includes(accountName) ? '/maia-account-avatar.png'
         : accountName === '@get.socialforge' || (provider === 'facebook' && accountName === 'socialforge' && business().toLowerCase() === 'socialforge')
           ? '/socialforge-icon.svg' : '';
+      const platformAvatar = () => {
+        const fallback = platform.cloneNode(true);
+        fallback.style.width = '100%';
+        fallback.style.height = '100%';
+        return fallback;
+      };
       if (avatarPath) {
         const image = document.createElement('img');
-        image.src = avatarPath;
         image.alt = '';
+        if (provider === 'tiktok') {
+          image.referrerPolicy = 'no-referrer';
+          image.addEventListener('error', () => image.replaceWith(platformAvatar()), { once: true });
+        }
+        image.src = avatarPath;
         avatar.append(image);
+      } else if (provider === 'tiktok') {
+        avatar.append(platformAvatar());
       } else {
         avatar.textContent = handle.replace(/^@/, '').split(/\s+/).slice(0, 2)
           .map(word => Array.from(word)[0] ?? '').join('').toUpperCase();
