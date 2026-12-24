@@ -11,6 +11,8 @@ import { campaignPeriod, campaignReel, campaignReelCount, compatibleChannels } f
 import { createCampaignStore, creditCosts, readJson, respond } from './campaign-store.mjs';
 import { createSignupBilling } from './signup-billing.mjs';
 import { createAccounts, ownerWorkspace } from './accounts.mjs';
+import { createTikTokPrivateTest, privateTestPage, privateTestApi } from './tiktok-private-test.mjs';
+import { tiktokMediaPath } from './tiktok-publishing.mjs';
 import { createTikTok } from './tiktok.mjs';
 import { createFacebook } from './facebook.mjs';
 import { createInstagram } from './instagram.mjs';
@@ -56,6 +58,12 @@ const metaAdConnection = createMetaAdConnection(campaignStore, {
 const tiktok = createTikTok(campaignStore, {
   clientKey: TIKTOK_CLIENT_KEY, clientSecret: TIKTOK_CLIENT_SECRET, additionalOrigin: TIKTOK_ADDITIONAL_ORIGIN,
   publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL
+});
+
+const tiktokPrivateTest = createTikTokPrivateTest(campaignStore, {
+  publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL,
+  clientKey: process.env.TIKTOK_SANDBOX_CLIENT_KEY,
+  clientSecret: process.env.TIKTOK_SANDBOX_CLIENT_SECRET
 });
 
 const accountActions = new Map([
@@ -155,6 +163,7 @@ createServer(async (request, response) => {
 
     if (url.pathname === '/api/billing/credits/webhook') return await signupBilling.creditWebhook(request, response);
     if (url.pathname.startsWith(instagramMediaPath)) return await instagram(request, response, url);
+    if (url.pathname.startsWith(tiktokMediaPath)) return await tiktokPrivateTest.media(request, response, url);
     const workspace = await accounts.identify(request);
     if (url.pathname === '/api/billing/credits') return await signupBilling.credits(request, response, origin.origin, workspace);
     if (url.pathname === '/api/billing/manage') return await signupBilling.manage(request, response, origin.origin, workspace);
@@ -255,6 +264,9 @@ createServer(async (request, response) => {
       const setup = await campaignStore.readAutoPosting(workspace);
       const channels = await campaignStore.connectedChannels(workspace);
       return respond(response, 200, { ...setup, channels, upcoming: setup.settings ? upcomingAutoWeeks(setup.settings) : [] });
+    }
+    if ([privateTestPage, privateTestPage + '.js'].includes(url.pathname) || url.pathname.startsWith(privateTestApi + '/')) {
+      return await tiktokPrivateTest.handle(request, response, url, workspace);
     }
     if (['/api/tiktok', '/api/tiktok/start', '/api/tiktok/callback', '/api/tiktok/confirm'].includes(url.pathname)) {
       await tiktok(request, response, url, workspace);

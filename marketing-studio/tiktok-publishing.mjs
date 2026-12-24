@@ -32,6 +32,7 @@ async function post(token, path, body, fetcher) {
   if (!response.ok || result.error?.code !== 'ok') {
     const error = new Error('TikTok did not accept the publishing request.');
     error.code = result.error?.code;
+    error.rejected = response.status >= 400 && response.status < 500 && Boolean(error.code);
     throw error;
   }
   return result.data;

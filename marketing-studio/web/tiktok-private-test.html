@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maia Front Desk · TikTok private test</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/tiktok-private-test.js" defer></script>
+</head>
+<body>
+<main class="account-shell">
+  <p><a href="/connections">Back to Connections</a></p>
+  <section class="account-card">
+    <h1>TikTok private photo test</h1>
+    <p>Maia Front Desk · Sandbox</p>
+    <p id="status" role="status"></p>
+    <button type="button" class="secondary" id="connect" hidden>Connect sandbox TikTok</button>
+    <section id="confirm" hidden>
+      <p id="candidate"></p>
+      <button type="button" class="primary" id="link">Link sandbox profile</button>
+      <button type="button" class="secondary" id="cancel">Cancel</button>
+    </section>
+    <form id="publish" hidden>
+      <p id="creator"></p>
+      <label for="draft">Approved photo draft</label>
+      <select id="draft" required></select>
+      <p><img id="photo" alt="Selected photo preview" width="240" hidden></p>
+      <label for="caption">TikTok caption</label>
+      <textarea id="caption" rows="4" maxlength="4000"></textarea>
+      <label for="privacy">Who can see this post?</label>
+      <select id="privacy" required>
+        <option value="">Select visibility</option>
+        <option value="SELF_ONLY">Only me</option>
+      </select>
+      <p><label><input id="comments" type="checkbox"> Allow comments</label></p>
+      <p><label><input id="brand" type="checkbox"> Promote my own business</label></p>
+      <p><label><input id="ai" type="checkbox"> This photo was AI-generated</label></p>
+      <p><label><input id="consent" type="checkbox" required> I approve sending this photo and caption to TikTok as an Only me post and agree to the <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en">Music Usage Confirmation</a>.</label></p>
+      <button class="primary" type="submit">Publish private photo</button>
+      <button class="secondary" type="button" id="check">Check TikTok status</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

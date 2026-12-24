@@ -254,6 +254,12 @@ export async function createCampaignStore(connectionString) {
         claimed boolean NOT NULL DEFAULT false
       )
     `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS socialforge_tiktok_private_tests (
+        workspace text NOT NULL, draft_id text NOT NULL, account_id text NOT NULL, publish_id text,
+        PRIMARY KEY (workspace, draft_id)
+      )
+    `);
     await client.query(`ALTER TABLE socialforge_tiktok_states
       ADD COLUMN IF NOT EXISTS candidate_open_id text,
       ADD COLUMN IF NOT EXISTS candidate_name text,
@@ -1160,6 +1166,25 @@ export async function createCampaignStore(connectionString) {
           'UPDATE socialforge_tiktok_connections SET credential = $2 WHERE workspace = $1', [workspace, credential]);
         return { name: account.name, ...status };
       });
+    },
+    async readTikTokPrivateTest(workspace, draftId) {
+      const { rows } = await pool.query(
+        'SELECT account_id, publish_id FROM socialforge_tiktok_private_tests WHERE workspace = $1 AND draft_id = $2',
+        [workspace, draftId]);
+      return rows[0];
+    },
+    async claimTikTokPrivateTest(workspace, draftId, accountId) {
+      const result = await pool.query(`INSERT INTO socialforge_tiktok_private_tests (workspace, draft_id, account_id)
+        VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [workspace, draftId, accountId]);
+      return result.rowCount === 1;
+    },
+    async saveTikTokPrivateTest(workspace, draftId, publishId) {
+      await pool.query('UPDATE socialforge_tiktok_private_tests SET publish_id = $3 WHERE workspace = $1 AND draft_id = $2',
+        [workspace, draftId, publishId]);
+    },
+    async releaseRejectedTikTokPrivateTest(workspace, draftId) {
+      await pool.query('DELETE FROM socialforge_tiktok_private_tests WHERE workspace = $1 AND draft_id = $2 AND publish_id IS NULL',
+        [workspace, draftId]);
     },
     async startTikTokState(workspace, hash) {
       await lockedMedia(workspace, client => client.query(`
