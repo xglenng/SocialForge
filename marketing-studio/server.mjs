@@ -2,6 +2,7 @@ import { suggestWebsiteProfile } from './website-profile.mjs';
 import { createMetaAdConnection } from './meta-ad-connection.mjs';
 import { handleCompetitors } from './competitors.mjs';
 import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -132,6 +133,13 @@ createServer(async (request, response) => {
     if (url.origin !== origin.origin) {
       response.writeHead(400).end('Invalid request URL');
       return;
+    }
+
+    const tiktokVerificationFile = 'tiktokQnNdyFvr9I8bAM0ZXtLGNv811OeAmJye.txt';
+    if (url.pathname === '/tiktok-media/' + tiktokVerificationFile && ['GET', 'HEAD'].includes(request.method)) {
+      const body = await readFile(new URL('./web/tiktok-media/' + tiktokVerificationFile, import.meta.url));
+      response.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      return response.end(request.method === 'HEAD' ? undefined : body);
     }
 
     if (url.pathname === '/healthz' && ['GET', 'HEAD'].includes(request.method)) {
