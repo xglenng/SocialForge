@@ -59,13 +59,20 @@ function renderConnection(provider, label, { configured, connection }, name, det
   const isSocialForge = (provider === 'instagram' && accountName === '@get.socialforge') ||
     (provider === 'facebook' && accountName === 'socialforge' && workspaceName === 'socialforge');
   avatar.replaceChildren();
-  if (connection && (isMaia || isSocialForge)) {
+  const platformIcon = account.closest('.connection-card').querySelector('.connection-icon');
+  if (provider === 'tiktok' && connection?.avatarUrl) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => image.replaceWith(platformIcon.cloneNode(true)), { once: true });
+    image.src = connection.avatarUrl;
+    avatar.append(image);
+  } else if (connection && provider !== 'tiktok' && (isMaia || isSocialForge)) {
     const image = document.createElement('img');
     image.src = isMaia ? '/maia-account-avatar.png' : '/socialforge-icon.svg';
     image.alt = '';
     avatar.append(image);
   } else if (connection) {
-    const platformIcon = account.closest('.connection-card').querySelector('.connection-icon');
     avatar.append(platformIcon.cloneNode(true));
   }
   el((provider === 'instagram' ? 'connection' : provider) + '-description').textContent = detail;

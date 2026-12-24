@@ -16,6 +16,14 @@ async function tiktokJson(url, options) {
   return response.json();
 }
 
+function profileAvatar(value) {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+  } catch { /* Omit invalid profile photos. */ }
+}
+
 export function createTikTok(store, { clientKey, clientSecret, publicUrl, additionalOrigin }) {
   const callbacks = new Map();
   for (const value of [publicUrl, additionalOrigin]) {
@@ -37,7 +45,7 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
     return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]);
   }
 
-  async function connectionStatus(workspace, account) {
+  async function connectionStatus(workspace, account, allowRefresh = true) {
     const { name, credential, open_id: openId } = account;
     const unknown = { name, statusUnknown: true };
     if (!key) return unknown;
@@ -46,17 +54,18 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
       decipher.setAAD(Buffer.from(workspace + ':' + openId));
       decipher.setAuthTag(credential.subarray(12, 28));
       const tokens = JSON.parse(Buffer.concat([decipher.update(credential.subarray(28)), decipher.final()]));
-      const result = await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id', {
+      const result = await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url', {
         headers: { Authorization: 'Bearer ' + tokens.access_token },
         redirect: 'error', signal: AbortSignal.timeout(5000)
       });
       const profile = await result.json();
-      if (result.ok && profile.data?.user?.open_id === openId) return { name };
+      const user = profile.data?.user;
+      if (result.ok && user?.open_id === openId) return { name, avatarUrl: profileAvatar(user.avatar_url) };
       const errorCode = profile.error?.code ?? profile.code;
       if (result.status === 401 && errorCode === 'scope_not_authorized') return { name, expired: true };
-      if (![200, 401].includes(result.status) || errorCode !== 'access_token_invalid') return unknown;
+      if (!allowRefresh || ![200, 401].includes(result.status) || errorCode !== 'access_token_invalid') return unknown;
 
-      return await store.refreshTikTok(workspace, credential, async () => {
+      const status = await store.refreshTikTok(workspace, credential, async () => {
         const refreshed = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
           method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ client_key: clientKey, client_secret: clientSecret,
@@ -71,6 +80,9 @@ export function createTikTok(store, { clientKey, clientSecret, publicUrl, additi
         }
         return { credential: encryptTokens(workspace, data) };
       });
+      if (!status || status.expired || status.statusUnknown) return status;
+      const current = await store.readTikTok(workspace);
+      return current ? await connectionStatus(workspace, current, false) : null;
     } catch {
       return unknown;
     }
