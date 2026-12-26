@@ -1,4 +1,4 @@
-import { isSavedMetaAdImage } from './meta-ad-preview.js';
+import { isSavedMetaAdImage } from './reference-preview.js';
 import { searchDirectory } from './competitor-directory.js?v=zeely-mako';
 import { parseVideoCaptions } from './video-captions.js';
 
