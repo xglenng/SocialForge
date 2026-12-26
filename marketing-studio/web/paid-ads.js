@@ -80,10 +80,12 @@ Promise.all([request('/api/media'), request(endpoint)]).then(([{ items }, { draf
 }).catch(error => { status.textContent = error.message; });
 
 function showTest({ account, test }) {
-  createTest.hidden = Boolean(test) || preview.hidden;
+  const retry = test?.status === 'check-ads-manager' && test.campaignId && !test.adSetId;
+  createTest.hidden = (Boolean(test) && !retry) || preview.hidden;
+  createTest.textContent = retry ? 'Retry paused ad set' : 'Create paused campaign and ad set';
   testStatus.textContent = account.name + ' · ' + account.id + (test?.status === 'paused'
     ? ' · Meta verified the campaign and ad set are paused.'
-    : test ? ' · Check Ads Manager for the existing test before retrying.' : ' · Connected');
+    : retry ? ' · Retry the ad set under the existing campaign.' : test ? ' · Check Ads Manager for the existing test before retrying.' : ' · Connected');
 }
 
 async function loadTest() {
@@ -104,11 +106,11 @@ createTest.onclick = async () => {
   try {
     const response = await fetch(testEndpoint, { method: 'POST' });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error + (result.code ? ' (Meta ' + result.code + ')' : ''));
+    if (!response.ok) throw new Error(result.error + (result.code ? ' (Meta ' + [result.code, result.subcode].filter(Boolean).join('/') + ')' : ''));
     showTest(result);
   } catch (error) {
+    await loadTest();
     testStatus.textContent = error.message;
-    createTest.hidden = true;
   } finally { createTest.disabled = false; }
 };
 

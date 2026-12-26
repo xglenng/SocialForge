@@ -15,6 +15,7 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
     if (!response.ok || data.error) {
       const error = new Error('Meta rejected the request.');
       error.metaCode = Number.isInteger(data.error?.code) ? data.error.code : undefined;
+      error.metaSubcode = Number.isInteger(data.error?.error_subcode) ? data.error.error_subcode : undefined;
       error.rejected = response.status >= 400 && response.status < 500 && Boolean(data.error);
       throw error;
     }
@@ -51,22 +52,38 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
       }
       const draft = await store.readPaidAdDraft(workspace);
       if (!draft) return respond(res, 409, { error: 'Save a paid ad preview first.' });
-      if (!await store.claimMetaPausedTest(workspace, accountId)) {
+      const existing = await store.readMetaPausedTest(workspace);
+      const retry = existing?.status === 'check-ads-manager' && digits(existing.campaignId) && !existing.adSetId;
+      const claimed = retry
+        ? await store.claimMetaPausedAdSetRetry(workspace, accountId, existing.campaignId)
+        : await store.claimMetaPausedTest(workspace, accountId);
+      if (!claimed) {
         return respond(res, 409, { error: 'A test already exists. Check its status before creating another campaign.' });
       }
 
-      let campaignId;
+      let campaignId = retry ? existing.campaignId : undefined;
       let adSetId;
       try {
-        const campaign = await request(token, 'act_' + accountId + '/campaigns', {
-          name: '[SocialForge paused test] ' + draft.name, objective: 'OUTCOME_TRAFFIC',
-          status: 'PAUSED', special_ad_categories: [], is_adset_budget_sharing_enabled: false
-        });
-        if (!digits(campaign.id)) throw new Error('Meta did not return a campaign ID.');
-        campaignId = campaign.id;
-        await store.updateMetaPausedTest(workspace, { campaignId, status: 'checking' });
+        if (!campaignId) {
+          const campaign = await request(token, 'act_' + accountId + '/campaigns', {
+            name: '[SocialForge paused test] ' + draft.name, objective: 'OUTCOME_TRAFFIC',
+            status: 'PAUSED', special_ad_categories: [], is_adset_budget_sharing_enabled: false
+          });
+          if (!digits(campaign.id)) throw new Error('Meta did not return a campaign ID.');
+          campaignId = campaign.id;
+          await store.updateMetaPausedTest(workspace, { campaignId, status: 'checking' });
+        }
         await verifyPaused(token, campaignId);
-        const targeting = { geo_locations: { countries: [draft.country] }, age_min: draft.ageMin, age_max: draft.ageMax, publisher_platforms: [] };
+        if (retry) {
+          const adSets = await request(token, campaignId + '/adsets?fields=id&limit=2');
+          if (adSets.data?.length === 1 && !adSets.paging?.next && digits(adSets.data[0].id)) {
+            adSetId = adSets.data[0].id;
+            await verifyPaused(token, adSetId);
+          } else if (!Array.isArray(adSets.data) || adSets.data.length || adSets.paging?.next) {
+            throw new Error('Could not confirm an empty campaign for the retry.');
+          }
+        }
+        const targeting = { geo_locations: { countries: [draft.country] }, age_min: draft.ageMin, age_max: draft.ageMax, targeting_automation: { advantage_audience: 0 }, publisher_platforms: [] };
         for (const platform of ['facebook', 'instagram']) {
           const positions = draft.placements.filter(item => item.startsWith(platform + '-'))
             .map(item => item.endsWith('-stories') ? 'story' : platform === 'instagram' ? 'stream' : 'feed');
@@ -75,7 +92,7 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
             targeting[platform + '_positions'] = positions;
           }
         }
-        const adSet = await request(token, 'act_' + accountId + '/adsets', {
+        const adSet = adSetId ? { id: adSetId } : await request(token, 'act_' + accountId + '/adsets', {
           name: draft.name + ' · Paused test', campaign_id: campaignId,
           status: 'PAUSED', daily_budget: draft.dailyBudgetCents, billing_event: 'IMPRESSIONS',
           optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE',
@@ -94,7 +111,7 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
         throw error;
       }
     } catch (error) {
-      return respond(res, 502, { error: 'Could not verify the paused Meta test. Check Ads Manager before retrying.', code: error.metaCode });
+      return respond(res, 502, { error: 'Could not verify the paused Meta test. Check Ads Manager before retrying.', code: error.metaCode, subcode: error.metaSubcode });
     }
   };
 }

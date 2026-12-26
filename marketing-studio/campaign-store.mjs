@@ -1172,6 +1172,14 @@ export async function createCampaignStore(connectionString) {
         VALUES ($1, $2, '{"status":"checking"}') ON CONFLICT DO NOTHING`, [workspace, accountId]);
       return result.rowCount === 1;
     },
+    async claimMetaPausedAdSetRetry(workspace, accountId, campaignId) {
+      const result = await pool.query(`UPDATE socialforge_meta_paused_tests
+        SET test = jsonb_set(test, '{status}', '"checking"')
+        WHERE workspace = $1 AND account_id = $2 AND test->>'campaignId' = $3
+          AND test->>'status' = 'check-ads-manager' AND test->>'adSetId' IS NULL`,
+      [workspace, accountId, campaignId]);
+      return result.rowCount === 1;
+    },
     async updateMetaPausedTest(workspace, test) {
       await pool.query('UPDATE socialforge_meta_paused_tests SET test = $2 WHERE workspace = $1', [workspace, JSON.stringify(test)]);
     },
