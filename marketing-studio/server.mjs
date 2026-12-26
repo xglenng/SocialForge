@@ -74,9 +74,11 @@ const tiktokVerificationFiles = new Set([
   'tiktokHYqKbyTyYwZHhYhIQLYaetB6KxQUydj8.txt'
 ]);
 
+const marketingAppId = process.env.META_MARKETING_APP_ID;
 const metaAdAccount = createMetaAdAccount(campaignStore, {
-  appId: process.env.META_MARKETING_APP_ID,
-  appSecret: process.env.META_MARKETING_APP_SECRET,
+  appId: marketingAppId,
+  appSecret: process.env.META_MARKETING_APP_SECRET ||
+    (marketingAppId && marketingAppId === META_APP_ID ? META_APP_SECRET : undefined),
   configId: process.env.META_MARKETING_CONFIG_ID,
   publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL
 });
