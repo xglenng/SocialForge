@@ -150,6 +150,9 @@ export async function createCampaignStore(connectionString) {
       id boolean PRIMARY KEY CHECK (id), state_hash text NOT NULL,
       expires_at timestamptz NOT NULL, claimed boolean NOT NULL DEFAULT false
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_paused_tests (
+      workspace text PRIMARY KEY, account_id text NOT NULL, test jsonb NOT NULL
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_paid_ad_drafts (
       workspace text PRIMARY KEY, draft jsonb NOT NULL
     )`);
@@ -1114,6 +1117,21 @@ export async function createCampaignStore(connectionString) {
     async saveCompetitorAds(workspace, domain, ads) {
       await pool.query(`INSERT INTO socialforge_competitor_ads (workspace, domain, ads) VALUES ($1, $2, $3)
         ON CONFLICT (workspace, domain) DO UPDATE SET ads = EXCLUDED.ads`, [workspace, domain, JSON.stringify(ads)]);
+    },
+    async readMetaPausedTest(workspace) {
+      const { rows: [row] } = await pool.query('SELECT test FROM socialforge_meta_paused_tests WHERE workspace = $1', [workspace]);
+      return row?.test;
+    },
+    async claimMetaPausedTest(workspace, accountId) {
+      const result = await pool.query(`INSERT INTO socialforge_meta_paused_tests (workspace, account_id, test)
+        VALUES ($1, $2, '{"status":"checking"}') ON CONFLICT DO NOTHING`, [workspace, accountId]);
+      return result.rowCount === 1;
+    },
+    async updateMetaPausedTest(workspace, test) {
+      await pool.query('UPDATE socialforge_meta_paused_tests SET test = $2 WHERE workspace = $1', [workspace, JSON.stringify(test)]);
+    },
+    async clearRejectedMetaPausedTest(workspace) {
+      await pool.query('DELETE FROM socialforge_meta_paused_tests WHERE workspace = $1', [workspace]);
     },
     async readPaidAdDraft(workspace) {
       const { rows: [row] } = await pool.query('SELECT draft FROM socialforge_paid_ad_drafts WHERE workspace = $1', [workspace]);

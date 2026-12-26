@@ -1,5 +1,6 @@
 import { suggestWebsiteProfile } from './website-profile.mjs';
 import { createMetaAdConnection } from './meta-ad-connection.mjs';
+import { createMetaPausedCampaign } from './meta-paused-campaign.mjs';
 import { handlePaidAdDraft, paidAdPath } from './paid-ad-draft.mjs';
 import { handleCompetitors } from './competitors.mjs';
 import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
@@ -71,6 +72,11 @@ const tiktokVerificationFiles = new Set([
   'tiktokQnNdyFvr9I8bAM0ZXtLGNv811OeAmJye.txt',
   'tiktokHYqKbyTyYwZHhYhIQLYaetB6KxQUydj8.txt'
 ]);
+
+const metaPausedCampaign = createMetaPausedCampaign(campaignStore, {
+  accountId: process.env.META_MAIA_AD_ACCOUNT_ID,
+  token: process.env.META_MAIA_MARKETING_ACCESS_TOKEN
+});
 
 const accountActions = new Map([
   ['/api/account/signup', 'signup'],
@@ -251,6 +257,9 @@ createServer(async (request, response) => {
     }
     if (['/api/meta-ad-library', '/api/meta-ad-library/start', '/api/meta-ad-library/callback'].includes(url.pathname)) {
       return await metaAdConnection.handle(request, response, url, workspace);
+    }
+    if (url.pathname === '/api/paid-ad-draft/paused-test') {
+      return await metaPausedCampaign(request, response, url, workspace);
     }
     if (url.pathname === paidAdPath) return await handlePaidAdDraft(request, response, url, workspace, campaignStore);
     if (url.pathname === '/api/competitors') {

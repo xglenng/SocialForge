@@ -4,6 +4,9 @@ const preview = document.getElementById('paid-ad-preview');
 const button = form.querySelector('button');
 const fields = form.elements;
 const endpoint = '/api/paid-ad-draft';
+const testEndpoint = endpoint + '/paused-test';
+const testStatus = document.getElementById('meta-test-status');
+const createTest = document.getElementById('meta-test-create');
 const assets = new Map();
 
 async function request(url, data) {
@@ -52,6 +55,7 @@ form.addEventListener('submit', async event => {
       ageMax: Number(data.get('ageMax')), dailyBudgetCents: Math.round(Number(data.get('budget')) * 100)
     });
     showDraft(draft);
+    void loadTest();
     status.textContent = 'Preview saved to this workspace. No ad was sent to Meta and no money was spent.';
   } catch (error) {
     status.textContent = error.message;
@@ -67,4 +71,33 @@ Promise.all([request('/api/media'), request(endpoint)]).then(([{ items }, { draf
     fields.mediaId.append(new Option(item.name, item.id));
   }
   showDraft(draft);
+  void loadTest();
 }).catch(error => { status.textContent = error.message; });
+
+function showTest({ account, test }) {
+  createTest.hidden = Boolean(test) || preview.hidden;
+  testStatus.textContent = account.name + ' · ' + account.id + (test?.status === 'paused'
+    ? ' · Meta verified the campaign and ad set are paused.'
+    : test ? ' · Check Ads Manager for the existing test before retrying.' : ' · Connected');
+}
+
+async function loadTest() {
+  try { showTest(await request(testEndpoint)); }
+  catch (error) {
+    createTest.hidden = true;
+    testStatus.textContent = error.message;
+  }
+}
+
+createTest.onclick = async () => {
+  createTest.disabled = true;
+  try {
+    const response = await fetch(testEndpoint, { method: 'POST' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error + (result.code ? ' (Meta ' + result.code + ')' : ''));
+    showTest(result);
+  } catch (error) {
+    testStatus.textContent = error.message;
+    createTest.hidden = true;
+  } finally { createTest.disabled = false; }
+};
