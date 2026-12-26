@@ -960,6 +960,9 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 
 .competitor-card.research-creative {padding:0;overflow:hidden}
 .research-creative .research-preview {margin:0;border-radius:0;aspect-ratio:4/5}
+@media (max-width: 640px) {
+  .research-creative .research-preview:not(:has(img, video)) {display:none}
+}
 .research-creative-content {padding:14px}
 .research-creative-content .research-identity {margin-bottom:8px}
 .research-creative-content .research-avatar {width:32px;height:32px;border-radius:8px}
