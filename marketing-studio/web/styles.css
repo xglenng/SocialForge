@@ -1746,3 +1746,7 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 
 .research-meta-player {margin-block:12px}
 .research-meta-player iframe {display:block;width:100%;aspect-ratio:16/9;border:0}
+
+.research-related-reel {margin-block-start:12px}
+.research-related-reel form {margin-block-start:10px}
+.research-instagram-player iframe {aspect-ratio:9/16;min-height:420px}

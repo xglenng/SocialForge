@@ -40,3 +40,15 @@ export function isMetaAdLibraryLink(value) {
     return false;
   }
 }
+
+export function instagramReelUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        !['instagram.com', 'www.instagram.com'].includes(url.hostname)) return '';
+    const shortcode = url.pathname.match(/^\/(?:[\w.]+\/)?reel\/([\w-]{5,32})\/?$/)?.[1];
+    return shortcode ? 'https://www.instagram.com/reel/' + shortcode + '/' : '';
+  } catch {
+    return '';
+  }
+}
