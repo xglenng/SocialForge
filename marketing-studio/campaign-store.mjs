@@ -150,6 +150,13 @@ export async function createCampaignStore(connectionString) {
       id boolean PRIMARY KEY CHECK (id), state_hash text NOT NULL,
       expires_at timestamptz NOT NULL, claimed boolean NOT NULL DEFAULT false
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_marketing_accounts (
+      workspace text PRIMARY KEY, account_id text NOT NULL, account_name text NOT NULL, credential bytea NOT NULL
+    )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_marketing_states (
+      workspace text PRIMARY KEY, state_hash text NOT NULL, expires_at timestamptz NOT NULL,
+      claimed boolean NOT NULL DEFAULT false, credential bytea, accounts jsonb
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_paused_tests (
       workspace text PRIMARY KEY, account_id text NOT NULL, test jsonb NOT NULL
     )`);
@@ -1117,6 +1124,44 @@ export async function createCampaignStore(connectionString) {
     async saveCompetitorAds(workspace, domain, ads) {
       await pool.query(`INSERT INTO socialforge_competitor_ads (workspace, domain, ads) VALUES ($1, $2, $3)
         ON CONFLICT (workspace, domain) DO UPDATE SET ads = EXCLUDED.ads`, [workspace, domain, JSON.stringify(ads)]);
+    },
+    async readMetaMarketingAccount(workspace) {
+      const { rows: [account] } = await pool.query(
+        'SELECT account_id, account_name, credential FROM socialforge_meta_marketing_accounts WHERE workspace = $1', [workspace]);
+      return account;
+    },
+    async startMetaMarketingState(workspace, hash) {
+      await pool.query(`INSERT INTO socialforge_meta_marketing_states (workspace, state_hash, expires_at)
+        VALUES ($1, $2, now() + interval '10 minutes') ON CONFLICT (workspace) DO UPDATE
+        SET state_hash = EXCLUDED.state_hash, expires_at = EXCLUDED.expires_at, claimed = false, credential = NULL, accounts = NULL`,
+      [workspace, hash]);
+    },
+    async claimMetaMarketingState(workspace, hash) {
+      const result = await pool.query(`UPDATE socialforge_meta_marketing_states SET claimed = true
+        WHERE workspace = $1 AND state_hash = $2 AND expires_at > now() AND NOT claimed`, [workspace, hash]);
+      return result.rowCount === 1;
+    },
+    async stageMetaMarketingAccounts(workspace, hash, credential, accounts) {
+      const result = await pool.query(`UPDATE socialforge_meta_marketing_states SET credential = $3, accounts = $4,
+        expires_at = now() + interval '10 minutes' WHERE workspace = $1 AND state_hash = $2 AND claimed AND expires_at > now()`,
+      [workspace, hash, credential, JSON.stringify(accounts)]);
+      return result.rowCount === 1;
+    },
+    async readMetaMarketingCandidates(workspace) {
+      const { rows: [row] } = await pool.query(`SELECT accounts FROM socialforge_meta_marketing_states
+        WHERE workspace = $1 AND expires_at > now() AND accounts IS NOT NULL`, [workspace]);
+      return row;
+    },
+    async chooseMetaMarketingAccount(workspace, accountId) {
+      const result = await pool.query(`WITH selection AS (
+        DELETE FROM socialforge_meta_marketing_states WHERE workspace = $1 AND expires_at > now()
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(accounts) item WHERE item->>'id' = $2)
+        RETURNING credential, accounts
+      ) INSERT INTO socialforge_meta_marketing_accounts (workspace, account_id, account_name, credential)
+        SELECT $1, $2, item->>'name', credential FROM selection, jsonb_array_elements(accounts) item WHERE item->>'id' = $2
+        ON CONFLICT (workspace) DO UPDATE SET account_id = EXCLUDED.account_id,
+          account_name = EXCLUDED.account_name, credential = EXCLUDED.credential`, [workspace, accountId]);
+      return result.rowCount === 1;
     },
     async readMetaPausedTest(workspace) {
       const { rows: [row] } = await pool.query('SELECT test FROM socialforge_meta_paused_tests WHERE workspace = $1', [workspace]);

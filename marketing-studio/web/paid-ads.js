@@ -7,13 +7,18 @@ const endpoint = '/api/paid-ad-draft';
 const testEndpoint = endpoint + '/paused-test';
 const testStatus = document.getElementById('meta-test-status');
 const createTest = document.getElementById('meta-test-create');
+const connectionEndpoint = '/api/paid-ads/meta';
+const connectionStatus = document.getElementById('meta-connection-status');
+const connect = document.getElementById('meta-connect');
+const picker = document.getElementById('meta-picker');
+const testSection = document.getElementById('meta-test-section');
 const assets = new Map();
 
 async function request(url, data) {
   const options = data ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : undefined;
   const response = await fetch(url, options);
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Could not open the ad preview.');
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Could not open the ad preview.'), { status: response.status });
   return result;
 }
 
@@ -71,7 +76,7 @@ Promise.all([request('/api/media'), request(endpoint)]).then(([{ items }, { draf
     fields.mediaId.append(new Option(item.name, item.id));
   }
   showDraft(draft);
-  void loadTest();
+  void loadConnection();
 }).catch(error => { status.textContent = error.message; });
 
 function showTest({ account, test }) {
@@ -82,9 +87,14 @@ function showTest({ account, test }) {
 }
 
 async function loadTest() {
-  try { showTest(await request(testEndpoint)); }
+  try {
+    const result = await request(testEndpoint);
+    testSection.hidden = false;
+    showTest(result);
+  }
   catch (error) {
     createTest.hidden = true;
+    testSection.hidden = error.status === 404;
     testStatus.textContent = error.message;
   }
 }
@@ -100,4 +110,51 @@ createTest.onclick = async () => {
     testStatus.textContent = error.message;
     createTest.hidden = true;
   } finally { createTest.disabled = false; }
+};
+
+async function metaPost(path, data = {}) {
+  const response = await fetch(connectionEndpoint + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+async function loadConnection() {
+  try {
+    const { configured, connected, choices } = await request(connectionEndpoint);
+    const outcome = new URLSearchParams(location.search).get('meta');
+    const errors = {
+      expired: 'The sign-in expired. Connect Meta again.',
+      cancelled: 'Meta sign-in was cancelled.',
+      permission: 'Meta did not grant ad account management. Check the app permissions.',
+      'no-accounts': 'Meta returned no active ad accounts.',
+      failed: 'Meta sign-in could not be verified.'
+    };
+    connectionStatus.textContent = errors[outcome] || (connected ? 'Connected to ' + connected.name + ' · ' + connected.id :
+      configured ? 'Connect an ad account for this workspace.' : 'Meta sign-in is not configured for SocialForge yet.');
+    connect.hidden = !configured;
+    connect.textContent = connected ? 'Change Meta account' : 'Connect Meta';
+    picker.hidden = choices.length === 0;
+    picker.elements.id.replaceChildren(new Option('Choose an ad account', ''), ...choices.map(
+      account => new Option(account.name + ' · ' + account.id + ' · ' + account.currency, account.id)));
+    if (outcome) history.replaceState(null, '', '/paid-ads');
+    if (connected) void loadTest();
+  } catch (error) { connectionStatus.textContent = error.message; }
+}
+
+connect.onclick = async () => {
+  connect.disabled = true;
+  try { location.assign((await metaPost('/start')).authorize); }
+  catch (error) { connectionStatus.textContent = error.message; }
+  finally { connect.disabled = false; }
+};
+
+picker.onsubmit = async event => {
+  event.preventDefault();
+  event.submitter.disabled = true;
+  try { await metaPost('/select', { id: picker.elements.id.value }); await loadConnection(); }
+  catch (error) { connectionStatus.textContent = error.message; }
+  finally { event.submitter.disabled = false; }
 };

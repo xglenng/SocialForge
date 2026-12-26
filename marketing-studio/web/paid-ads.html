@@ -5,7 +5,7 @@
 <title>Paid ads · SocialForge</title>
 <link rel="stylesheet" href="/styles.css">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads.js?v=paused-test" defer></script>
+<script src="/paid-ads-account.js" defer></script>
 </head>
 <body>
 <main class="account-shell">
@@ -45,6 +45,15 @@
     </section>
   </section>
   <section class="account-card">
+    <h2>Meta ad account</h2>
+    <p id="meta-connection-status" role="status"></p>
+    <button id="meta-connect" type="button" class="secondary" hidden>Connect Meta</button>
+    <form id="meta-picker" class="form-stack" hidden>
+      <label>Ad account<select name="id" required></select></label>
+      <button type="submit" class="primary">Connect selected account</button>
+    </form>
+  </section>
+  <section class="account-card" id="meta-test-section" hidden>
     <h2>Paused Meta test</h2>
     <p>Create a paused campaign and ad set from the saved plan. The test does not create a delivery ad.</p>
     <p id="meta-test-status" role="status"></p>

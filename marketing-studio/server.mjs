@@ -1,5 +1,6 @@
 import { suggestWebsiteProfile } from './website-profile.mjs';
 import { createMetaAdConnection } from './meta-ad-connection.mjs';
+import { createMetaAdAccount, metaAdAccountPath } from './meta-ad-account.mjs';
 import { createMetaPausedCampaign } from './meta-paused-campaign.mjs';
 import { handlePaidAdDraft, paidAdPath } from './paid-ad-draft.mjs';
 import { handleCompetitors } from './competitors.mjs';
@@ -73,10 +74,13 @@ const tiktokVerificationFiles = new Set([
   'tiktokHYqKbyTyYwZHhYhIQLYaetB6KxQUydj8.txt'
 ]);
 
-const metaPausedCampaign = createMetaPausedCampaign(campaignStore, {
-  accountId: process.env.META_MAIA_AD_ACCOUNT_ID,
-  token: process.env.META_MAIA_MARKETING_ACCESS_TOKEN
+const metaAdAccount = createMetaAdAccount(campaignStore, {
+  appId: process.env.META_MARKETING_APP_ID,
+  appSecret: process.env.META_MARKETING_APP_SECRET,
+  configId: process.env.META_MARKETING_CONFIG_ID,
+  publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL
 });
+const metaPausedCampaign = createMetaPausedCampaign(campaignStore, { connection: metaAdAccount.connection });
 
 const accountActions = new Map([
   ['/api/account/signup', 'signup'],
@@ -257,6 +261,9 @@ createServer(async (request, response) => {
     }
     if (['/api/meta-ad-library', '/api/meta-ad-library/start', '/api/meta-ad-library/callback'].includes(url.pathname)) {
       return await metaAdConnection.handle(request, response, url, workspace);
+    }
+    if (url.pathname === metaAdAccountPath || url.pathname.startsWith(metaAdAccountPath + '/')) {
+      return await metaAdAccount.handle(request, response, url, workspace);
     }
     if (url.pathname === '/api/paid-ad-draft/paused-test') {
       return await metaPausedCampaign(request, response, url, workspace);
