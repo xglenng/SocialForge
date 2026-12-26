@@ -145,7 +145,7 @@ function referenceMedia(item) {
   const source = new URL(item.url);
   return {
     videoUrl: item.videoMediaId ? '/api/media/' + encodeURIComponent(item.videoMediaId) : item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : ''),
-    thumbnailUrl: item.previewMediaId ? '/api/media/' + encodeURIComponent(item.previewMediaId) : item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
+    thumbnailUrl: item.previewMediaId ? '/api/media/' + encodeURIComponent(item.previewMediaId) : item.thumbnailUrl || (item.videoMediaId ? '/api/media/' + encodeURIComponent(item.videoMediaId) + '?poster=1' : '') || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
   };
 }
 
@@ -180,7 +180,8 @@ function referencePreview(item, { allowSound = false } = {}) {
   const { videoUrl, thumbnailUrl } = referenceMedia(item);
   const preview = element('div', '', 'research-preview');
   const fallback = element('span', 'Preview unavailable', 'research-preview-fallback');
-  fallback.hidden = Boolean(thumbnailUrl || videoUrl);
+  fallback.hidden = Boolean(thumbnailUrl);
+  if (videoUrl && !thumbnailUrl) fallback.textContent = 'Video preview';
   preview.append(fallback);
 
   if (thumbnailUrl) {
@@ -198,9 +199,9 @@ function referencePreview(item, { allowSound = false } = {}) {
     video.muted = !allowSound;
     video.playsInline = true;
     video.loop = true;
-    video.preload = thumbnailUrl ? 'none' : 'metadata';
+    video.preload = 'none';
+    video.hidden = true;
     if (thumbnailUrl) video.poster = thumbnailUrl;
-    video.src = videoUrl;
     const toggle = element('button', 'Play preview', 'research-play');
     toggle.type = 'button';
     toggle.addEventListener('click', () => {
@@ -211,23 +212,23 @@ function referencePreview(item, { allowSound = false } = {}) {
       document.querySelectorAll('.research-preview video').forEach(other => {
         if (other !== video) other.pause();
       });
+      if (!video.hasAttribute('src')) video.src = videoUrl;
       video.play().catch(() => {});
     };
-    video.addEventListener('play', () => { toggle.textContent = 'Pause preview'; });
-    video.addEventListener('pause', () => { toggle.textContent = 'Play preview'; });
+    video.addEventListener('play', () => {
+      video.hidden = false;
+      toggle.textContent = 'Pause preview';
+    });
+    video.addEventListener('pause', () => {
+      video.hidden = !allowSound;
+      toggle.textContent = 'Play preview';
+    });
     const sound = allowSound ? element('button', 'Mute', 'research-play research-sound') : null;
     if (sound) {
       sound.type = 'button';
       sound.addEventListener('click', () => { video.muted = !video.muted; });
       video.addEventListener('volumechange', () => {
         sound.textContent = video.muted ? 'Unmute' : 'Mute';
-      });
-    } else {
-      preview.addEventListener('pointerenter', event => {
-        if (event.pointerType === 'mouse' && !matchMedia('(prefers-reduced-motion: reduce)').matches) play();
-      });
-      preview.addEventListener('pointerleave', event => {
-        if (event.pointerType === 'mouse') video.pause();
       });
     }
     video.addEventListener('error', () => {
