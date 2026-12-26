@@ -9,6 +9,9 @@ const verifiedBrands = new Map([
   ['vibe.co', 'INTPYMZKr0Iqn463Ow6N']
 ]);
 const advertiserPages = new Map([
+  ['tinkera.ai', [{ id:'878795501974650', name:'Tinkera' }]],
+  ['tinker.ai', [{ id:'878795501974650', name:'Tinkera' }]],
+  ['vagaro.com', [{ id:'162377876093', name:'Vagaro' }]],
   ['trymako.ai', [{ id:'1761256374184502', name:'TryMako' }]],
   ['zeely.ai', [
     { id:'1151257098081475', name:'Zeely: AI Marketing Agent' },
@@ -45,7 +48,7 @@ async function foreplayData(path, params, apiKey, includeMetadata = false) {
     headers: { Authorization: apiKey }, redirect: 'error', signal: AbortSignal.timeout(params.collect === 'true' ? 36000 : 10000)
   });
   if (response.status === 404 && path.endsWith('getBrandsByDomain')) return [];
-  if (!response.ok) throw new Error('HTTP ' + response.status);
+  if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { status: response.status });
   const result = await response.json();
   if (!Array.isArray(result.data)) throw new Error('Unexpected Foreplay response');
   return includeMetadata ? result : result.data;
@@ -123,8 +126,9 @@ function normalizeAds(ads) {
   const seen = new Set();
   return ads.flatMap(ad => {
     const original = https(ad.foreplay_url);
-    const thumbnailUrl = https(ad.thumbnail) || https(ad.image);
-    const videoUrl = https(ad.video);
+    const cards = Array.isArray(ad.cards) ? ad.cards : [];
+    const thumbnailUrl = https(ad.thumbnail) || https(ad.image) || cards.map(card => https(card?.image)).find(Boolean) || '';
+    const videoUrl = https(ad.video) || cards.map(card => https(card?.video)).find(Boolean) || '';
     if (!original || seen.has(original) || (!thumbnailUrl && !videoUrl)) return [];
     const started = new Date(ad.started_running ?? NaN);
     seen.add(original);
@@ -177,7 +181,7 @@ function cachedAds(advertiser, apiKey, options) {
   for (const [key, cached] of cache) if (cached.expires <= now) cache.delete(key);
   const pending = fetchAds(domain,advertiser.id,advertiser.name,apiKey,options)
     .catch(error => {
-      if (!pagesFor(domain).length || options?.cursor) throw error;
+      if (error.status === 402 || !pagesFor(domain).length || options?.cursor) throw error;
       return fetchPageAds(domain,{media:options?.media,cursor:''},apiKey,'error');
     }).then(value => {
     cache.set(cacheKey, { expires: Date.now() + (value.status === 'ready' ? day : 300_000), value });
@@ -201,19 +205,23 @@ export async function readForeplayAds(workspace, apiKey, watchlist = {}, competi
   const advertisers = [...selected.map(item => ({
     ...item, id: maiaAdvertisers.find(advertiser => domainOf(advertiser.website) === domainOf(item.website))?.id
   })), ...legacy];
+  const savedAds = options?.savedAds;
   const results = await Promise.all(advertisers.filter(advertiser => !competitorName || advertiser.name === competitorName).map(async ({ name, website, id }) => {
     const requiresImage = /^(?:tinkera?\.ai)$/.test(domainOf(website));
     const brandId = id ?? verifiedBrands.get(domainOf(website));
+    const saved = savedAds?.get(domainOf(website)) ?? [];
     const [meta, provider] = await Promise.all([
       readMetaAds(website, metaToken),
-      apiKey ? cachedAds({ name, website, id: brandId }, apiKey, options) : null
+      !savedAds && apiKey ? cachedAds({ name, website, id: brandId }, apiKey, options) : null
     ]);
-    const result = meta?.ads.some(ad => ad.thumbnailUrl) ? meta
+    const result = savedAds
+      ? { ads: [...saved, ...(meta?.ads ?? []).filter(ad => !saved.some(item => item.metaAdId === ad.metaAdId))],
+          status: saved.length ? 'ready' : meta?.status ?? 'empty' }
       : provider ?? meta ?? { ads: [], status: 'unconfigured' };
     const publicAdLibraries = pagesFor(domainOf(website)).map(({id,name}) => ({
       name, url:'https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&view_all_page_id=' + id
     }));
-    return { name, website, publicAdLibraries, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, nextCursor: result.nextCursor, ads: result.ads.filter(ad => !requiresImage || ad.thumbnailUrl).map(ad => ({
+    return { name, website, publicAdLibraries, defaultAdvertiser: workspace === 'maia' && Boolean(id), status: result.status, nextCursor: result.nextCursor, ads: result.ads.map(ad => ({
       ...ad, requiresImage, visualReference: Boolean(ad.thumbnailUrl && new URL(ad.thumbnailUrl).hostname === 'r2.foreplay.co'), competitor: name, title: ad.title || name + ' ad'
     })) };
   }));

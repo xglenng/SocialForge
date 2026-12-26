@@ -116,6 +116,10 @@ export async function handleCompetitors(request, response, url, workspace, profi
   if (!store || !profile) return respond(response, 503, { error: 'Competitor research requires a saved business profile and shared storage.' });
   async function inspirationFeed() {
     const token = await getMetaToken();
+    if (url.searchParams.get('library') === '1') {
+      const { ads } = await competitorFeed('');
+      return readMetaInspiration(profile, token, ads);
+    }
     const { ads } = await readForeplayAds(workspace, process.env.FOREPLAY_API_KEY,
       (await store.readCompetitors(workspace))?.data, '', token);
     return readMetaInspiration(profile, token, ads, topic => discoverMetaCreatives(process.env.FOREPLAY_API_KEY, topic));
@@ -132,14 +136,26 @@ export async function handleCompetitors(request, response, url, workspace, profi
     const ads = await discoverMetaCreatives(key, topics[industry], { video: true, limit: 4 });
     return respond(response, 200, { ads: ads.map(({ title, videoUrl, thumbnailUrl, url }) => ({ title, videoUrl, thumbnailUrl, url })) });
   }
-  async function competitorFeed(name, media, cursor) {
-    const options = name ? { media: media === 'video' ? 'video' : '', cursor: text(cursor, 2048) } : {};
-    return readForeplayAds(workspace, process.env.FOREPLAY_API_KEY,
-      (await store.readCompetitors(workspace))?.data, name, await getMetaToken(), options);
+  async function competitorFeed(name) {
+    return readForeplayAds(workspace, null, (await store.readCompetitors(workspace))?.data, name,
+      await getMetaToken() ?? null, { savedAds: await store.readCompetitorAds(workspace) });
+  }
+  if (request.method === 'POST' && url.searchParams.get('feed') === 'foreplay') {
+    if (request.headers.origin !== url.origin) return respond(response, 403, { error: 'Open SocialForge to import ads.' });
+    const name = text(url.searchParams.get('competitor'), 80);
+    if (!name) return respond(response, 400, { error: 'Choose one competitor to import.' });
+    const key = process.env.FOREPLAY_API_KEY;
+    if (!key) return respond(response, 503, { error: 'Foreplay imports are unavailable.' });
+    const imported = await readForeplayAds(workspace, key, (await store.readCompetitors(workspace))?.data, name, null);
+    const advertiser = imported.advertisers[0];
+    const previews = imported.ads.filter(ad => ad.thumbnailUrl || ad.videoUrl);
+    if (imported.unavailable) return respond(response, 502, { error: 'Foreplay could not supply previews. Check its API credits and try again.' });
+    if (!advertiser || !previews.length) return respond(response, 422, { error: 'Foreplay returned no previews for this advertiser.' });
+    await store.saveCompetitorAds(workspace, new URL(advertiser.website).hostname.replace(/^www\./, ''), previews);
+    return respond(response, 200, await competitorFeed(name));
   }
   if (request.method === 'GET' && url.searchParams.get('feed') === 'foreplay') {
-    return respond(response, 200, await competitorFeed(text(url.searchParams.get('competitor'), 80),
-      url.searchParams.get('media'), url.searchParams.get('cursor')));
+    return respond(response, 200, await competitorFeed(text(url.searchParams.get('competitor'), 80)));
   }
   if (request.method === 'GET') {
     const saved = await store.readCompetitors(workspace);
@@ -230,7 +246,7 @@ export async function handleCompetitors(request, response, url, workspace, profi
   }
   if (input?.action === 'adapt-ad') {
     const feed = input.source === 'inspiration' ? await inspirationFeed()
-      : await competitorFeed(text(input.competitor, 80), input.media, input.cursor);
+      : await competitorFeed(text(input.competitor, 80));
     const ads = feed.ads ?? [...feed.ideas, ...feed.inspiration];
     const ad = ads.find(item => item.url === input.url);
     if (!ad) return respond(response, 404, { error: 'This ad is no longer in the feed. Refresh and choose another ad.' });

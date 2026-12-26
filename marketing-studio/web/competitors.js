@@ -317,9 +317,9 @@ function render() {
     .filter(item => !selectedName || item.competitor === selectedName);
   renderFilteredReferences(visible, competitors, references);
   const advertiser = foreplay.advertisers.find(item => item.name === selectedName);
-  const more = el('load-more-ads');
-  more.hidden = !selectedName || !advertiser?.nextCursor;
-  more.disabled = foreplayLoading;
+  const importer = el('import-foreplay-ads');
+  importer.hidden = !selectedName;
+  importer.disabled = foreplayLoading || importingPreviews;
   const availability = advertiser?.status;
   el('foreplay-status').textContent = foreplayLoading ? (selectedName ? 'Searching ads for ' + selectedName + '…' : 'Loading competitor ads…')
     : availability === 'error' || availability === 'unconfigured' || (!selectedName && foreplay.unavailable)
@@ -374,10 +374,7 @@ function renderFilteredReferences(items, competitors, references) {
 }
 
 for (const id of ['research-sort', 'research-media-filter', 'research-source-filter']) {
-  el(id).addEventListener('change', () => {
-    if (id === 'research-media-filter' && selectedName) void refreshForeplay(selectedName);
-    else render();
-  });
+  el(id).addEventListener('change', render);
 }
 
 function isMetaLink(value) {
@@ -391,10 +388,6 @@ function isTinkera(item, competitors) {
 }
 
 function renderReferences(visible, competitors, references, filtered) {
-  visible = visible.filter(item => {
-    const requiresThumbnail = item.source === 'Meta Ad Library' || isTinkera(item, competitors);
-    return !requiresThumbnail || Boolean(referenceMedia(item).thumbnailUrl);
-  });
   el('references').replaceChildren(...visible.map(item => {
     const card = element('article', '', 'competitor-card research-creative');
     const saved = references.includes(item);
@@ -422,14 +415,15 @@ function renderReferences(visible, competitors, references, filtered) {
       if (image?.complete && image.naturalWidth) actions.append(adapt);
       else image?.addEventListener('load', () => actions.prepend(adapt), { once: true });
     }
-    if (!saved || savedMetaImage || item.notes || referenceMedia(item).videoUrl || referenceMedia(item).thumbnailUrl) {
+    const { thumbnailUrl, videoUrl } = referenceMedia(item);
+    if (savedMetaImage || thumbnailUrl || videoUrl || (saved && !requiresImage && item.notes)) {
       const concepts = element('button', 'Find ad concepts', 'secondary');
       concepts.type = 'button';
       concepts.disabled = !state.ai;
       concepts.addEventListener('click', () => openAdConcepts(item,saved));
       actions.append(concepts);
     }
-    if (!isMetaLink(item.url)) {
+    if (item.url) {
       const original = link('Open original', item.url);
       original.className = 'research-original';
       const externalIcon = element('span', '↗');
@@ -437,12 +431,6 @@ function renderReferences(visible, competitors, references, filtered) {
       original.append(externalIcon);
       actions.append(original);
     }
-    if (requiresImage) preview.querySelector('img')?.addEventListener('error', () => {
-      card.remove();
-      if (!el('references').querySelector('.research-creative')) {
-        el('references').append(element('p', 'No ads with usable previews yet.', 'empty-state'));
-      }
-    });
     content.append(actions);
     card.append(preview, content);
     if (!saved) return card;
@@ -451,7 +439,7 @@ function renderReferences(visible, competitors, references, filtered) {
   }));
   if (!visible.length && !foreplayLoading) {
     const message = filtered ? 'No ads or saved posts match these filters.' : selectedName
-      ? 'No ads with usable previews for ' + selectedName + ' yet.'
+      ? 'No imported ads for ' + selectedName + ' yet.'
       : 'Save a post or ad to see it here.';
     el('references').append(element('p', message, 'date'));
   }
@@ -627,7 +615,7 @@ el('ad-brief-use').addEventListener('click', () => {
 function adReferenceRequest(item,saved,source) {
   return saved && isSavedMetaAdImage(item) ? {action:'adapt-saved-meta-image',url:item.url}
     : saved ? {action:'adapt',reference:item}
-    : {action:'adapt-ad',url:item.url,source,...item.feedPage};
+    : {action:'adapt-ad',url:item.url,source,competitor:item.competitor};
 }
 
 function openAdConcepts(item,saved) {
@@ -854,6 +842,8 @@ adForm.addEventListener('submit', async event => {
 
 let foreplayRequest = 0;
 let foreplayLoading = false;
+let importingPreviews = false;
+
 function selectCompetitor(name) {
   if (selectedName !== name) {
     el('research-media-filter').value = '';
@@ -861,36 +851,36 @@ function selectCompetitor(name) {
   }
   setStatus('');
   selectedName = name;
-  void refreshForeplay(name);
+  render();
 }
 
-el('load-more-ads').addEventListener('click', () => {
-  const cursor = foreplay.advertisers.find(item => item.name === selectedName)?.nextCursor;
-  if (selectedName && cursor && !foreplayLoading) void refreshForeplay(selectedName, cursor);
+el('import-foreplay-ads').addEventListener('click', async () => {
+  if (!selectedName || importingPreviews) return;
+  const name = selectedName;
+  importingPreviews = true;
+  render();
+  try {
+    const query = new URLSearchParams({ feed: 'foreplay', competitor: name });
+    await request('POST', {}, '?' + query);
+    await refreshForeplay();
+    setStatus('Ad previews imported for ' + name + '.');
+  } catch (error) {
+    setStatus(error.message);
+  } finally {
+    importingPreviews = false;
+    render();
+  }
 });
 
-async function refreshForeplay(name = '', cursor = '') {
+async function refreshForeplay() {
   const current = ++foreplayRequest;
   foreplayLoading = true;
   render();
   try {
-    const media = name ? el('research-media-filter').value : '';
-    const query = new URLSearchParams({ feed: 'foreplay', competitor: name, media, cursor });
-    const feed = await request('GET', undefined, '?' + query);
-    if (current !== foreplayRequest) return;
-    if (name && cursor && feed.unavailable) throw new Error('Could not load more ads. Try again.');
-    const incoming = feed.ads.map(item => name ? { ...item, feedPage: { competitor: name, media, cursor } } : item);
-    const previous = foreplay.ads.filter(item => cursor || item.competitor !== name);
-    foreplay = name ? {
-      advertisers: [...foreplay.advertisers.filter(item => item.name !== name), ...feed.advertisers],
-      ads: [...new Map([...previous, ...incoming].map(item => [item.competitor + '\n' + item.url, item])).values()],
-      unavailable: feed.unavailable
-    } : { ...feed, ads: incoming };
+    const feed = await request('GET', undefined, '?feed=foreplay');
+    if (current === foreplayRequest) foreplay = feed;
   } catch {
-    if (current === foreplayRequest) {
-      foreplay.unavailable = true;
-      if (cursor) setStatus('Could not load more ads. Try again.');
-    }
+    if (current === foreplayRequest) foreplay.unavailable = true;
   } finally {
     if (current === foreplayRequest) {
       foreplayLoading = false;
@@ -904,7 +894,7 @@ request().then(async data => {
   void refreshForeplay();
   const referenceUrl = new URLSearchParams(location.search).get('reference');
   if (!referenceUrl || !state.ai) return;
-  const { ideas, inspiration } = await request('GET', undefined, '?feed=inspiration');
+  const { ideas, inspiration } = await request('GET', undefined, '?feed=inspiration&library=1');
   const reference = [...ideas, ...inspiration].find(ad => ad.url === referenceUrl);
   if (reference) openAdCreator(reference, false, 'inspiration');
   else setStatus('This Meta ad is no longer in the inspiration feed.');
