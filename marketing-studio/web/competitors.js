@@ -440,7 +440,9 @@ function renderReferences(visible, competitors, references, filtered) {
     if (embedId) {
       const player = element('div', '', 'research-meta-player');
       player.hidden = true;
-      const play = button('Play Meta video', () => {
+      const play = element('button', 'Play Meta video', 'secondary');
+      play.type = 'button';
+      play.addEventListener('click', () => {
         if (!player.hidden) {
           player.replaceChildren();
           player.hidden = true;
