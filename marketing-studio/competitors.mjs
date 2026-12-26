@@ -1,6 +1,7 @@
 import { productReferenceRenderCost, similarVideoRenderCost } from './runway-recipes.mjs';
 import { referenceFrame } from './reels.mjs';
-import { isForeplayImageUrl, readSavedMetaAdImage, signForeplayImageReference } from './ad-reference.mjs';
+import { isSavedMetaAdImage } from './web/ad-reference.js';
+import { fetchMetaAdThumbnail, isForeplayImageUrl, readSavedMetaAdImage, signForeplayImageReference } from './ad-reference.mjs';
 import { readMetaInspiration } from './meta-ad-library.mjs';
 import { discoverMetaCreatives, readForeplayAds } from './foreplay.mjs';
 import { searchDirectory } from './web/competitor-directory.js';
@@ -185,16 +186,28 @@ export async function handleCompetitors(request, response, url, workspace, profi
       }
     }
     const current = await store.readCompetitors(workspace);
+    const newThumbnails = [];
     for (const item of references) {
       const previous = current?.data?.references.find(ad => ad.url === item.url && ad.thumbnailUrl === item.thumbnailUrl);
       if (previous?.previewMediaId) item.previewMediaId = previous.previewMediaId;
+      if (!previous && isSavedMetaAdImage(item)) newThumbnails.push(item);
     }
     const hiddenAdvertisers = Array.isArray(input.hiddenAdvertisers)
       ? [...new Set(input.hiddenAdvertisers.map(name => text(name, 80)).filter(Boolean))].slice(0, 10)
       : current?.data?.hiddenAdvertisers ?? [];
-    const saved = await store.saveCompetitors(workspace, input.version, { competitors, references, hiddenAdvertisers });
-    return saved ? respond(response, 200, saved)
-      : respond(response, 409, { error: 'Research changed in another tab. Reload before editing.' });
+    let saved = await store.saveCompetitors(workspace, input.version, { competitors, references, hiddenAdvertisers });
+    if (!saved) return respond(response, 409, { error: 'Research changed in another tab. Reload before editing.' });
+    // Each form submission saves one new reference. Leave other references available for individual imports.
+    if (newThumbnails.length === 1) {
+      const [ad] = newThumbnails;
+      try {
+        const result = await store.importCompetitorPreview(workspace, ad, await fetchMetaAdThumbnail(ad));
+        if (result.saved) saved = result.saved;
+      } catch {
+        // Keep the saved reference and let the user retry its thumbnail import.
+      }
+    }
+    return respond(response, 200, saved);
   }
 
   if (request.method === 'POST' && input?.action === 'import-meta-preview') {

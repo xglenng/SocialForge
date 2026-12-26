@@ -7,11 +7,17 @@ export async function readSavedMetaAdImage(store, workspace, adUrl) {
   if (!ad) throw new Error('This saved Meta ad has no supported source image.');
 
   const stored = ad.previewMediaId && await store.readMedia(workspace, ad.previewMediaId);
-  const bytes = stored?.type === 'image/jpeg' ? stored.bytes : await fetchImage(ad.thumbnailUrl, ['image/jpeg']);
+  const bytes = stored?.type === 'image/jpeg' ? stored.bytes : await fetchMetaAdThumbnail(ad);
+  return { ad, bytes };
+}
+
+export async function fetchMetaAdThumbnail(ad) {
+  if (!isSavedMetaAdImage(ad)) throw new Error('This Meta ad has no supported source image.');
+  const bytes = await fetchImage(ad.thumbnailUrl, ['image/jpeg']);
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
     throw new Error('The Meta ad image is not a JPEG.');
   }
-  return { ad, bytes };
+  return bytes;
 }
 
 export function isForeplayImageUrl(value) {
