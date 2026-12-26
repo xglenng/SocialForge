@@ -773,7 +773,7 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .competitor-page>section {margin-top:30px}
 .research-gallery {
   display:grid;
-  grid-template-columns:repeat(4, minmax(0, 1fr));
+  grid-template-columns:repeat(3, minmax(0, 1fr));
   align-items:start;
   gap:16px;
   margin:12px 0;
@@ -781,10 +781,10 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .research-gallery > p {grid-column:1/-1}
 .competitor-card.research-creative {min-width:0}
 @media (max-width: 900px) {
-  .research-gallery {grid-template-columns:repeat(3, minmax(0, 1fr))}
-}
-@media (max-width: 680px) {
   .research-gallery {grid-template-columns:repeat(2, minmax(0, 1fr))}
+}
+@media (max-width: 600px) {
+  .research-gallery {grid-template-columns:minmax(0, 1fr)}
 }
 @media (max-width: 680px) {
   .research-gallery {gap:10px}

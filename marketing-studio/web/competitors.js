@@ -186,8 +186,9 @@ function referencePreview(item, { allowSound = false } = {}) {
 
   if (thumbnailUrl) {
     const image = element('img');
-    image.alt = item.title;
-    image.loading = 'lazy';
+    image.alt = / · Meta (?:video thumbnail|Ad Library image)(?: · \d+)?$/i.test(item.title)
+      ? (item.competitor || 'Competitor') + ' ad' : item.title;
+    image.loading = item.previewMediaId || item.videoMediaId ? 'eager' : 'lazy';
     image.referrerPolicy = 'no-referrer';
     image.addEventListener('error', () => { image.remove(); fallback.hidden = false; });
     image.src = thumbnailUrl;
@@ -398,7 +399,9 @@ function renderReferences(visible, competitors, references, filtered) {
     const advertiser = [...competitors, ...foreplay.advertisers].find(source => source.name === item.competitor);
     identity.append(brandIcon(advertiser?.website), element('strong', item.competitor || item.kind));
     content.append(identity, element('p', referenceSources(item).join(' · '), 'date'));
-    if (item.title.trim().toLowerCase() !== item.competitor?.trim().toLowerCase()) {
+    const generatedThumbnailTitle = saved && isSavedMetaAdImage(item) &&
+      / · Meta (?:video thumbnail|Ad Library image)(?: · \d+)?$/i.test(item.title);
+    if (!generatedThumbnailTitle && item.title.trim().toLowerCase() !== item.competitor?.trim().toLowerCase()) {
       content.append(element('h3', item.title));
     }
     if (item.notes) content.append(element('p', item.notes));
@@ -406,7 +409,6 @@ function renderReferences(visible, competitors, references, filtered) {
     const adapt = element('button', 'Create a similar ad', 'research-adapt');
     adapt.type = 'button';
     const savedMetaImage = saved && isSavedMetaAdImage(item);
-    if (savedMetaImage && item.previewMediaId) content.append(element('p', 'Meta preview saved', 'date'));
     if (savedMetaImage && !item.previewMediaId) {
       content.append(button('Import from Meta', async () => {
         try {

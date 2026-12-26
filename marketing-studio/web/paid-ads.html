@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paid ads · SocialForge</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/theme.js" defer></script>
+<script src="/paid-ads.js" defer></script>
+</head>
+<body>
+<main class="account-shell">
+  <p><a href="/">Back to workspace</a></p>
+  <section class="account-card">
+    <h1>Paid ads</h1>
+    <p>Set up a Facebook or Instagram website traffic ad. This preview saves to your workspace and does not run on Meta.</p>
+    <form id="paid-ad-form" class="form-stack">
+      <label>Campaign name<input name="name" maxlength="100" required></label>
+      <label>Creative<select name="mediaId" required><option value="">Choose media from the library</option></select></label>
+      <label>Ad caption<textarea name="caption" maxlength="2200" rows="3" required></textarea></label>
+      <label>Destination URL<input name="destination" type="url" placeholder="https://" required></label>
+      <fieldset>
+        <legend>Audience</legend>
+        <label>Country<select name="country"><option value="US">United States</option><option value="CA">Canada</option><option value="GB">United Kingdom</option><option value="AU">Australia</option><option value="NZ">New Zealand</option></select></label>
+        <div class="form-grid">
+          <label>Minimum age<input type="number" name="ageMin" min="18" max="65" value="18" required></label>
+          <label>Maximum age<input type="number" name="ageMax" min="18" max="65" value="65" required></label>
+        </div>
+      </fieldset>
+      <label>Daily budget (USD)<input name="budget" type="number" min="1" max="10000" step=".01" required></label>
+      <fieldset>
+        <legend>Placements</legend>
+        <label><input type="checkbox" name="placements" value="facebook-feed"> Facebook Feed</label>
+        <label><input type="checkbox" name="placements" value="facebook-stories"> Facebook Stories</label>
+        <label><input type="checkbox" name="placements" value="instagram-feed"> Instagram Feed</label>
+        <label><input type="checkbox" name="placements" value="instagram-stories"> Instagram Stories</label>
+      </fieldset>
+      <button type="submit" class="primary">Save ad preview</button>
+    </form>
+    <p id="paid-ad-status" role="status"></p>
+    <section id="paid-ad-preview" hidden>
+      <h2>Saved ad preview</h2>
+      <p id="paid-ad-summary"></p>
+      <div id="paid-ad-media"></div>
+      <p id="paid-ad-caption"></p>
+    </section>
+  </section>
+</main>
+</body>
+</html>

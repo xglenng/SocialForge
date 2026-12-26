@@ -1,5 +1,6 @@
 import { suggestWebsiteProfile } from './website-profile.mjs';
 import { createMetaAdConnection } from './meta-ad-connection.mjs';
+import { handlePaidAdDraft, paidAdPath } from './paid-ad-draft.mjs';
 import { handleCompetitors } from './competitors.mjs';
 import { upcomingAutoWeeks, validateAutoPosting } from './auto-posting.mjs';
 import { readFile } from 'node:fs/promises';
@@ -176,7 +177,7 @@ createServer(async (request, response) => {
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
         !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png', '/ember-tiger.png'].includes(url.pathname) &&
         !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
-      if (['/', '/connections', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
+      if (['/', '/connections', '/paid-ads', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
       }
       return respond(response, 402, { error: 'Complete billing setup to open your workspace.' });
@@ -203,7 +204,7 @@ createServer(async (request, response) => {
 
     const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png', '/ember-tiger.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
-      if (['/', '/connections', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
+      if (['/', '/connections', '/paid-ads', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
       } else {
         response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');
@@ -251,6 +252,7 @@ createServer(async (request, response) => {
     if (['/api/meta-ad-library', '/api/meta-ad-library/start', '/api/meta-ad-library/callback'].includes(url.pathname)) {
       return await metaAdConnection.handle(request, response, url, workspace);
     }
+    if (url.pathname === paidAdPath) return await handlePaidAdDraft(request, response, url, workspace, campaignStore);
     if (url.pathname === '/api/competitors') {
       return await handleCompetitors(request, response, url, workspace, profile, campaignStore, OPENAI_API_KEY, metaAdConnection.token);
     }

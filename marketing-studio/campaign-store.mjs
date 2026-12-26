@@ -150,6 +150,9 @@ export async function createCampaignStore(connectionString) {
       id boolean PRIMARY KEY CHECK (id), state_hash text NOT NULL,
       expires_at timestamptz NOT NULL, claimed boolean NOT NULL DEFAULT false
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_paid_ad_drafts (
+      workspace text PRIMARY KEY, draft jsonb NOT NULL
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_competitor_ads (
       workspace text NOT NULL, domain text NOT NULL, ads jsonb NOT NULL,
       PRIMARY KEY (workspace, domain)
@@ -1111,6 +1114,14 @@ export async function createCampaignStore(connectionString) {
     async saveCompetitorAds(workspace, domain, ads) {
       await pool.query(`INSERT INTO socialforge_competitor_ads (workspace, domain, ads) VALUES ($1, $2, $3)
         ON CONFLICT (workspace, domain) DO UPDATE SET ads = EXCLUDED.ads`, [workspace, domain, JSON.stringify(ads)]);
+    },
+    async readPaidAdDraft(workspace) {
+      const { rows: [row] } = await pool.query('SELECT draft FROM socialforge_paid_ad_drafts WHERE workspace = $1', [workspace]);
+      return row?.draft;
+    },
+    async savePaidAdDraft(workspace, draft) {
+      await pool.query(`INSERT INTO socialforge_paid_ad_drafts (workspace, draft) VALUES ($1, $2)
+        ON CONFLICT (workspace) DO UPDATE SET draft = EXCLUDED.draft`, [workspace, JSON.stringify(draft)]);
     },
     async readCompetitors(workspace) {
       const { rows: [result] } = await pool.query('SELECT version, data FROM socialforge_competitor_research WHERE workspace = $1', [workspace]);
