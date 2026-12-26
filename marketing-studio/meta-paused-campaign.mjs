@@ -30,11 +30,20 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
     return { id: accountId, name: result.name, currency: result.currency };
   }
 
-  async function verifyPaused(token, id) {
-    const result = await request(token, id + '?fields=id,status,effective_status');
-    if (result.id !== id || result.status !== 'PAUSED' || !['PAUSED', 'CAMPAIGN_PAUSED'].includes(result.effective_status)) {
-      throw new Error('Meta did not confirm paused status.');
+  async function verifyPaused(token, id, accountId, campaignId) {
+    const fields = 'id,account_id,configured_status' + (campaignId ? ',campaign_id' : '');
+    const result = await request(token, id + '?fields=' + fields);
+    if (result.id !== id || result.account_id !== accountId || result.configured_status !== 'PAUSED' ||
+        (campaignId && result.campaign_id !== campaignId)) {
+      throw new Error('Meta did not confirm paused status for this test.');
     }
+  }
+
+  async function verifyTest(token, accountId, campaignId, adSetId) {
+    await Promise.all([
+      verifyPaused(token, campaignId, accountId),
+      verifyPaused(token, adSetId, accountId, campaignId)
+    ]);
   }
 
   return async function handle(req, res, url, workspace) {
@@ -48,7 +57,16 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
       const { accountId, token } = linked;
       const connected = await account(token, accountId);
       if (req.method === 'GET') {
-        return respond(res, 200, { account: connected, test: await store.readMetaPausedTest(workspace) ?? null });
+        const test = await store.readMetaPausedTest(workspace) ?? null;
+        if (!digits(test?.campaignId) || !digits(test?.adSetId)) return respond(res, 200, { account: connected, test });
+
+        // Recheck saved objects without sending any writes to Meta.
+        let status = 'check-ads-manager';
+        try {
+          await verifyTest(token, accountId, test.campaignId, test.adSetId);
+          status = 'paused';
+        } catch { /* Keep the warning when Meta cannot confirm the saved test. */ }
+        return respond(res, 200, { account: connected, test: { ...test, status } });
       }
       const draft = await store.readPaidAdDraft(workspace);
       if (!draft) return respond(res, 409, { error: 'Save a paid ad preview first.' });
@@ -73,12 +91,11 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
           campaignId = campaign.id;
           await store.updateMetaPausedTest(workspace, { campaignId, status: 'checking' });
         }
-        await verifyPaused(token, campaignId);
+        await verifyPaused(token, campaignId, accountId);
         if (retry) {
           const adSets = await request(token, campaignId + '/adsets?fields=id&limit=2');
           if (adSets.data?.length === 1 && !adSets.paging?.next && digits(adSets.data[0].id)) {
             adSetId = adSets.data[0].id;
-            await verifyPaused(token, adSetId);
           } else if (!Array.isArray(adSets.data) || adSets.data.length || adSets.paging?.next) {
             throw new Error('Could not confirm an empty campaign for the retry.');
           }
@@ -100,8 +117,7 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
         });
         if (!digits(adSet.id)) throw new Error('Meta did not return an ad set ID.');
         adSetId = adSet.id;
-        await verifyPaused(token, adSetId);
-        await verifyPaused(token, campaignId);
+        await verifyTest(token, accountId, campaignId, adSetId);
         const test = { campaignId, adSetId, status: 'paused' };
         await store.updateMetaPausedTest(workspace, test);
         return respond(res, 201, { account: connected, test });
