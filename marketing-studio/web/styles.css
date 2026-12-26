@@ -1743,3 +1743,6 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 #first-week-posts :is(small,strong) { display: block; }
 #first-week-posts small { color: var(--muted); }
 #first-week-posts p { margin: 3px 0 0; }
+
+.research-meta-player {margin-block:12px}
+.research-meta-player iframe {display:block;width:100%;aspect-ratio:16/9;border:0}

@@ -1,4 +1,4 @@
-import { isSavedMetaAdImage } from './reference-preview.js';
+import { isSavedMetaAdImage, isMetaAdLibraryLink, metaVideoId } from './reference-preview.js';
 import { searchDirectory } from './competitor-directory.js?v=zeely-mako';
 import { parseVideoCaptions } from './video-captions.js';
 
@@ -436,8 +436,38 @@ function renderReferences(visible, competitors, references, filtered) {
       concepts.addEventListener('click', () => openAdConcepts(item,saved));
       actions.append(concepts);
     }
+    const embedId = metaVideoId(item.metaVideoUrl) || metaVideoId(item.url);
+    if (embedId) {
+      const player = element('div', '', 'research-meta-player');
+      player.hidden = true;
+      const play = button('Play Meta video', () => {
+        if (!player.hidden) {
+          player.replaceChildren();
+          player.hidden = true;
+          play.textContent = 'Play Meta video';
+          play.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        const iframe = element('iframe');
+        const embed = new URL('https://www.facebook.com/plugins/video.php');
+        embed.searchParams.set('href', 'https://www.facebook.com/watch/?v=' + embedId);
+        embed.searchParams.set('show_text', 'false');
+        iframe.src = embed.href;
+        iframe.title = 'Meta video preview for ' + item.title;
+        iframe.allow = 'fullscreen; encrypted-media; picture-in-picture';
+        iframe.referrerPolicy = 'no-referrer';
+        iframe.allowFullscreen = true;
+        player.append(iframe);
+        player.hidden = false;
+        play.textContent = 'Close Meta video';
+        play.setAttribute('aria-expanded', 'true');
+      });
+      play.setAttribute('aria-expanded', 'false');
+      actions.append(play);
+      content.append(player);
+    }
     if (item.url) {
-      const original = link('Open original', item.url);
+      const original = link(isMetaAdLibraryLink(item.url) || metaVideoId(item.url) ? 'Watch on Meta' : 'Open original', item.url);
       original.className = 'research-original';
       const externalIcon = element('span', '↗');
       externalIcon.setAttribute('aria-hidden', 'true');

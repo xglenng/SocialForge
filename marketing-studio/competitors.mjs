@@ -1,6 +1,6 @@
 import { productReferenceRenderCost, similarVideoRenderCost } from './runway-recipes.mjs';
 import { referenceFrame } from './reels.mjs';
-import { isSavedMetaAdImage } from './web/ad-reference.js';
+import { isSavedMetaAdImage, metaVideoId } from './web/ad-reference.js';
 import { fetchMetaAdThumbnail, isForeplayImageUrl, readSavedMetaAdImage, signForeplayImageReference } from './ad-reference.mjs';
 import { readMetaInspiration } from './meta-ad-library.mjs';
 import { discoverMetaCreatives, readForeplayAds } from './foreplay.mjs';
@@ -45,9 +45,11 @@ function competitor(value) {
 function reference(value) {
   const title = text(value?.title, 100);
   const url = publicLink(value?.url);
+  const publicMetaVideoId = metaVideoId(value?.metaVideoUrl);
   return title && url && ['Post', 'Ad'].includes(value.kind)
     ? { title, url, kind: value.kind, thumbnailUrl: publicLink(value.thumbnailUrl), videoUrl: publicLink(value.videoUrl), notes: text(value.notes, 1200),
  competitor: text(value.competitor, 80),
+      ...(publicMetaVideoId ? { metaVideoUrl: `https://www.facebook.com/watch/?v=${publicMetaVideoId}` } : {}),
       ...(typeof value.videoMediaId === 'string' && /^[a-f0-9-]{36}$/.test(value.videoMediaId) ? { videoMediaId: value.videoMediaId } : {}) } : null;
 }
 

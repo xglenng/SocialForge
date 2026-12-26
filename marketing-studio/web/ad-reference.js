@@ -14,3 +14,29 @@ export function isSavedMetaAdImage(ad) {
     return false;
   }
 }
+
+export function metaVideoId(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        !['facebook.com', 'www.facebook.com'].includes(url.hostname)) return '';
+    const pathId = url.pathname.match(/^\/(?:[\w.-]+\/)?(?:videos|reel)\/(\d{1,32})\/?$/)?.[1];
+    const watchId = /^\/watch\/?$/.test(url.pathname) ? url.searchParams.get('v') : '';
+    const id = pathId || watchId;
+    return /^\d{1,32}$/.test(id || '') ? id : '';
+  } catch {
+    return '';
+  }
+}
+
+export function isMetaAdLibraryLink(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      ['facebook.com', 'www.facebook.com'].includes(url.hostname) &&
+      url.pathname === '/ads/library/' && /^\d+$/.test(url.searchParams.get('id') || '') &&
+      !url.searchParams.has('access_token');
+  } catch {
+    return false;
+  }
+}
