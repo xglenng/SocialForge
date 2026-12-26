@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const base = new URL('../', import.meta.url);
 const entry = await readFile(new URL('worker/index.js', base), 'utf8');
-const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/caption-hashtags.js': 'caption-hashtags.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/ember-tiger.png': 'ember-tiger.png', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/auto-posting': 'auto-posting.html', '/auto-posting.js': 'auto-posting.js', '/billing': 'billing.html', '/billing.js': 'billing.js', '/admin': 'admin.html', '/admin.js': 'admin.js', '/connections': 'connections.html', '/connections.js': 'connections.js', '/competitor-directory.js': 'competitor-directory.js', '/competitors.js': 'competitors.js', '/competitor-library.js': 'competitors.js', '/ad-reference.js': 'ad-reference.js', '/video-captions.js': 'video-captions.js' };
+const paths = { '/': 'index.html', '/app.js': 'app.js', '/campaign-refresh.js': 'campaign-refresh.js', '/caption-hashtags.js': 'caption-hashtags.js', '/styles.css': 'styles.css', '/theme.js': 'theme.js', '/socialforge-icon.svg': 'socialforge-icon.svg', '/ember-tiger.png': 'ember-tiger.png', '/apple-touch-icon.png': 'apple-touch-icon.png', '/account': 'account.html', '/account.js': 'account.js', '/maia-account-avatar.png': 'maia-account-avatar.png', '/auto-posting': 'auto-posting.html', '/auto-posting.js': 'auto-posting.js', '/billing': 'billing.html', '/billing.js': 'billing.js', '/admin': 'admin.html', '/admin.js': 'admin.js', '/connections': 'connections.html', '/connections.js': 'connections.js', '/competitor-directory.js': 'competitor-directory.js', '/competitors.js': 'competitors.js', '/competitor-library.js': 'competitors.js', '/competitor-meta-import.js': 'competitors.js', '/ad-reference.js': 'ad-reference.js', '/meta-ad-preview.js': 'ad-reference.js', '/video-captions.js': 'video-captions.js' };
 for (const file of await readdir(new URL('web/idea-previews/', base))) {
   if (/^[a-z-]+\.jpg$/.test(file)) paths['/idea-previews/' + file] = 'idea-previews/' + file;
 }
@@ -14,6 +14,6 @@ pages['/recipes'] = pages['/'].replace('<title>SocialForge · Marketing Studio</
 pages['/competitors'] = pages['/']
   .replace('<title>SocialForge · Marketing Studio</title>', '<title>Competitors · SocialForge</title>')
   .replace('<!-- competitors-view -->', () => competitorView)
-  .replace('</head>', '<script type="module" src="/competitor-library.js"></script>\n</head>');
+  .replace('</head>', '<script type="module" src="/competitor-meta-import.js"></script>\n</head>');
 await mkdir(new URL('dist/server/', base), { recursive: true });
 await writeFile(new URL('dist/server/index.js', base), 'const pages = ' + JSON.stringify(pages) + ';\n' + entry);

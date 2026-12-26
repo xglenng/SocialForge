@@ -6,7 +6,8 @@ export async function readSavedMetaAdImage(store, workspace, adUrl) {
   const ad = saved?.data?.references?.find(reference => reference.url === adUrl && isSavedMetaAdImage(reference));
   if (!ad) throw new Error('This saved Meta ad has no supported source image.');
 
-  const bytes = await fetchImage(ad.thumbnailUrl, ['image/jpeg']);
+  const stored = ad.previewMediaId && await store.readMedia(workspace, ad.previewMediaId);
+  const bytes = stored?.type === 'image/jpeg' ? stored.bytes : await fetchImage(ad.thumbnailUrl, ['image/jpeg']);
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
     throw new Error('The Meta ad image is not a JPEG.');
   }

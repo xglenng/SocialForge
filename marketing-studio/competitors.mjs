@@ -177,12 +177,27 @@ export async function handleCompetitors(request, response, url, workspace, profi
         new Set(competitors.map(item => item.name.toLowerCase())).size !== competitors.length) {
       return respond(response, 400, { error: 'Use distinct competitor names and valid HTTPS links.' });
     }
+    const current = await store.readCompetitors(workspace);
+    for (const item of references) {
+      const previous = current?.data?.references.find(ad => ad.url === item.url && ad.thumbnailUrl === item.thumbnailUrl);
+      if (previous?.previewMediaId) item.previewMediaId = previous.previewMediaId;
+    }
     const hiddenAdvertisers = Array.isArray(input.hiddenAdvertisers)
       ? [...new Set(input.hiddenAdvertisers.map(name => text(name, 80)).filter(Boolean))].slice(0, 10)
-      : (await store.readCompetitors(workspace))?.data?.hiddenAdvertisers ?? [];
+      : current?.data?.hiddenAdvertisers ?? [];
     const saved = await store.saveCompetitors(workspace, input.version, { competitors, references, hiddenAdvertisers });
     return saved ? respond(response, 200, saved)
       : respond(response, 409, { error: 'Research changed in another tab. Reload before editing.' });
+  }
+
+  if (request.method === 'POST' && input?.action === 'import-meta-preview') {
+    let source;
+    try { source = await readSavedMetaAdImage(store, workspace, publicLink(input.url)); }
+    catch { return respond(response, 422, { error: 'Could not import this image. Save a current Meta Ad Library link and its JPEG thumbnail URL first.' }); }
+    const result = await store.importCompetitorPreview(workspace, source.ad, source.bytes);
+    if (result.missing) return respond(response, 409, { error: 'This saved reference changed. Reload before importing.' });
+    if (result.full) return respond(response, 409, { error: 'Make room in the Media Library before importing.' });
+    return respond(response, 200, result.saved);
   }
 
   if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });

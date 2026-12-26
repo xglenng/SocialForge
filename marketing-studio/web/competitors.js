@@ -1,4 +1,4 @@
-import { isSavedMetaAdImage } from './ad-reference.js?v=1';
+import { isSavedMetaAdImage } from './meta-ad-preview.js';
 import { searchDirectory } from './competitor-directory.js?v=zeely-mako';
 import { parseVideoCaptions } from './video-captions.js';
 
@@ -145,7 +145,7 @@ function referenceMedia(item) {
   const source = new URL(item.url);
   return {
     videoUrl: item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : ''),
-    thumbnailUrl: item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
+    thumbnailUrl: item.previewMediaId ? '/api/media/' + encodeURIComponent(item.previewMediaId) : item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
   };
 }
 
@@ -405,6 +405,16 @@ function renderReferences(visible, competitors, references, filtered) {
     const adapt = element('button', 'Create a similar ad', 'research-adapt');
     adapt.type = 'button';
     const savedMetaImage = saved && isSavedMetaAdImage(item);
+    if (savedMetaImage && item.previewMediaId) content.append(element('p', 'Meta preview saved', 'date'));
+    if (savedMetaImage && !item.previewMediaId) {
+      content.append(button('Import from Meta', async () => {
+        try {
+          Object.assign(state, await request('POST', { action: 'import-meta-preview', url: item.url }));
+          setStatus('Meta preview saved to this workspace.');
+          render();
+        } catch (error) { setStatus(error.message); }
+      }, busy));
+    }
     adapt.disabled = adapting || !state.ai || (saved && !item.notes && !savedMetaImage);
     adapt.addEventListener('click', () => openAdCreator(item, saved));
     const actions = element('div', '', 'research-creative-actions');

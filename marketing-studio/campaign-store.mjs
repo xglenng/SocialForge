@@ -1116,6 +1116,28 @@ export async function createCampaignStore(connectionString) {
       const { rows: [result] } = await pool.query('SELECT version, data FROM socialforge_competitor_research WHERE workspace = $1', [workspace]);
       return result;
     },
+    async importCompetitorPreview(workspace, ad, bytes) {
+      return lockedMedia(workspace, async client => {
+        const { rows: [current] } = await client.query(
+          'SELECT version, data FROM socialforge_competitor_research WHERE workspace = $1 FOR UPDATE', [workspace]);
+        const reference = current?.data?.references.find(item => item.url === ad.url && item.thumbnailUrl === ad.thumbnailUrl);
+        if (!reference) return { missing: true };
+        if (reference.previewMediaId) {
+          const { rowCount } = await client.query(
+            'SELECT 1 FROM socialforge_media WHERE workspace = $1 AND id::text = $2', [workspace, reference.previewMediaId]);
+          if (rowCount) return { saved: current };
+        }
+        const id = randomUUID();
+        if (!await insertMedia(client, workspace, id, { name: 'Meta reference · ' + reference.title, type: 'image/jpeg', bytes })) {
+          return { full: true };
+        }
+        reference.previewMediaId = id;
+        const { rows: [saved] } = await client.query(`UPDATE socialforge_competitor_research
+          SET data = $2, version = version + 1 WHERE workspace = $1 RETURNING version, data`,
+        [workspace, JSON.stringify(current.data)]);
+        return { saved };
+      });
+    },
     async saveCompetitors(workspace, version, data) {
       const payload = JSON.stringify(data);
       const { rows: [result] } = version === 0
