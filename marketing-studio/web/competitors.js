@@ -144,7 +144,7 @@ async function run(action) {
 function referenceMedia(item) {
   const source = new URL(item.url);
   return {
-    videoUrl: item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : ''),
+    videoUrl: item.videoMediaId ? '/api/media/' + encodeURIComponent(item.videoMediaId) : item.videoUrl || (/\.(mp4|webm)$/i.test(source.pathname) ? source.href : ''),
     thumbnailUrl: item.previewMediaId ? '/api/media/' + encodeURIComponent(item.previewMediaId) : item.thumbnailUrl || (/\.(avif|gif|jpe?g|png|webp)$/i.test(source.pathname) ? source.href : '')
   };
 }
@@ -419,14 +419,14 @@ function renderReferences(visible, competitors, references, filtered) {
     adapt.addEventListener('click', () => openAdCreator(item, saved));
     const actions = element('div', '', 'research-creative-actions');
     const requiresImage = item.source === 'Meta Ad Library' || isTinkera(item, competitors);
-    if (!requiresImage && !savedMetaImage) actions.append(adapt);
+    if (!requiresImage && !savedMetaImage && !item.videoMediaId) actions.append(adapt);
     else if (savedMetaImage || (!saved && item.visualReference)) {
       const image = preview.querySelector('img');
       if (image?.complete && image.naturalWidth) actions.append(adapt);
       else image?.addEventListener('load', () => actions.prepend(adapt), { once: true });
     }
     const { thumbnailUrl, videoUrl } = referenceMedia(item);
-    if (savedMetaImage || thumbnailUrl || videoUrl || (saved && !requiresImage && item.notes)) {
+    if (!item.videoMediaId && (savedMetaImage || thumbnailUrl || videoUrl || (saved && !requiresImage && item.notes))) {
       const concepts = element('button', 'Find ad concepts', 'secondary');
       concepts.type = 'button';
       concepts.disabled = !state.ai;
@@ -564,6 +564,17 @@ function bind(form, key) {
   });
 }
 bind(addReference, 'references');
+addReference.closest('details').addEventListener('toggle', async event => {
+  if (!event.currentTarget.open) return;
+  const select = addReference.elements.videoMediaId;
+  const selection = select.value;
+  try {
+    const { items } = await request('GET', undefined, '', '/api/media');
+    select.replaceChildren(new Option('Choose a saved video', ''),
+      ...items.filter(item => item.type === 'video/mp4').map(item => new Option(item.name, item.id)));
+    select.value = selection;
+  } catch { setStatus('Could not load videos from the Media Library.'); }
+});
 const conceptsDialog = el('ad-concepts-dialog');
 const conceptsForm = el('ad-concepts-form');
 const conceptsButton = el('ad-concepts-generate');

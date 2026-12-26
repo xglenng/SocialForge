@@ -46,7 +46,8 @@ function reference(value) {
   const url = publicLink(value?.url);
   return title && url && ['Post', 'Ad'].includes(value.kind)
     ? { title, url, kind: value.kind, thumbnailUrl: publicLink(value.thumbnailUrl), videoUrl: publicLink(value.videoUrl), notes: text(value.notes, 1200),
- competitor: text(value.competitor, 80) } : null;
+ competitor: text(value.competitor, 80),
+      ...(typeof value.videoMediaId === 'string' && /^[a-f0-9-]{36}$/.test(value.videoMediaId) ? { videoMediaId: value.videoMediaId } : {}) } : null;
 }
 
 async function videoReferenceFrames(value) {
@@ -176,6 +177,12 @@ export async function handleCompetitors(request, response, url, workspace, profi
     if (competitors.includes(null) || references.includes(null) ||
         new Set(competitors.map(item => item.name.toLowerCase())).size !== competitors.length) {
       return respond(response, 400, { error: 'Use distinct competitor names and valid HTTPS links.' });
+    }
+    if (references.some(item => item.videoMediaId)) {
+      const videos = new Set((await store.listMedia(workspace)).filter(item => item.type === 'video/mp4').map(item => item.id));
+      if (references.some(item => item.videoMediaId && !videos.has(item.videoMediaId))) {
+        return respond(response, 422, { error: 'Choose a saved MP4 from this workspace’s Media Library.' });
+      }
     }
     const current = await store.readCompetitors(workspace);
     for (const item of references) {
