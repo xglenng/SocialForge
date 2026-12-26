@@ -265,7 +265,7 @@ function render() {
   el('discover').textContent = discovering ? 'Searching…' : 'Find current competitors';
   updateSearchButton();
   el('watchlist-count').textContent = competitors.length + ' of 5';
-  addReference.querySelector('button').disabled = busy || references.length >= 30;
+  addReference.querySelector('button').disabled = busy || references.length >= 60;
   const renderOptions = (select, first, names) => {
     const selected = select.value;
     select.replaceChildren(new Option(first, ''), ...names.map(name => new Option(name, name)));

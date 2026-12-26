@@ -170,8 +170,8 @@ export async function handleCompetitors(request, response, url, workspace, profi
 
   if (request.method === 'PUT' || (request.method === 'POST' && input?.action === 'save')) {
     if (!Number.isSafeInteger(input?.version) || input.version < 0 || !Array.isArray(input.competitors) ||
-        input.competitors.length > 5 || !Array.isArray(input.references) || input.references.length > 30) {
-      return respond(response, 400, { error: 'Save up to five competitors and 30 references.' });
+        input.competitors.length > 5 || !Array.isArray(input.references) || input.references.length > 60) {
+      return respond(response, 400, { error: 'Save up to five competitors and 60 references.' });
     }
     const competitors = input.competitors.map(competitor);
     const references = input.references.map(reference);
