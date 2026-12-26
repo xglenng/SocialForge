@@ -1,4 +1,4 @@
-import { isSavedMetaAdImage, isMetaAdLibraryLink, metaVideoId, instagramReelUrl } from './reference-preview.js';
+import { isSavedMetaAdImage, isMetaAdLibraryLink, metaVideoId, relatedVideo } from './reference-preview.js?v=related-youtube';
 import { searchDirectory } from './competitor-directory.js?v=zeely-mako';
 import { parseVideoCaptions } from './video-captions.js';
 
@@ -389,18 +389,18 @@ function isTinkera(item, competitors) {
     Boolean(advertiser && /^(?:www\.)?tinkera?\.ai$/.test(new URL(advertiser.website).hostname));
 }
 
-function relatedReelControls(item) {
+function relatedVideoControls(item) {
   const details = element('details', '', 'research-related-reel');
-  const reel = instagramReelUrl(item.relatedReel);
-  details.append(element('summary', reel ? 'Related video · Different cut' : 'Add related Instagram reel'));
-  if (reel) {
+  const video = relatedVideo(item.relatedVideoUrl ?? item.relatedReel);
+  details.append(element('summary', video ? 'Related video · Different cut' : 'Add related video'));
+  if (video) {
     const player = element('div', '', 'research-meta-player research-instagram-player');
-    const play = element('button', 'Load Instagram player', 'secondary');
+    const play = element('button', 'Load ' + video.platform + ' player', 'secondary');
     play.type = 'button';
     play.addEventListener('click', () => {
       const iframe = element('iframe');
-      iframe.src = reel + 'embed/';
-      iframe.title = 'Related Instagram video for ' + item.title;
+      iframe.src = video.embedUrl;
+      iframe.title = 'Related ' + video.platform + ' video for ' + item.title;
       iframe.allow = 'fullscreen; encrypted-media; picture-in-picture';
       iframe.allowFullscreen = true;
       player.replaceChildren(iframe);
@@ -409,25 +409,25 @@ function relatedReelControls(item) {
     details.addEventListener('toggle', () => {
       if (!details.open) player.replaceChildren(play);
     });
-    details.append(player, link('Watch on Instagram', reel));
+    details.append(player, link('Watch on ' + video.platform, video.url));
   }
 
   const form = element('form', '', 'form-stack');
-  const label = element('label', 'Related Instagram reel URL');
+  const label = element('label', 'Related video URL');
   const input = element('input');
   input.type = 'url';
   input.maxLength = 700;
-  input.value = reel;
+  input.value = video?.url || '';
   label.append(input);
-  const submit = element('button', 'Save related reel', 'secondary');
+  const submit = element('button', 'Save related video', 'secondary');
   submit.type = 'submit';
   submit.disabled = busy;
   form.append(label, submit);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const url = instagramReelUrl(input.value.trim());
+    const url = relatedVideo(input.value.trim())?.url;
     if (input.value.trim() && !url) {
-      input.setCustomValidity('Enter a public Instagram reel URL.');
+      input.setCustomValidity('Enter a public Instagram reel or YouTube video URL.');
       input.reportValidity();
       return;
     }
@@ -436,7 +436,7 @@ function relatedReelControls(item) {
         throw new Error('This reference is no longer saved.');
       }
       return { references: data.references.map(reference => reference.url === item.url
-        ? { ...reference, relatedReel: url } : reference) };
+        ? { ...reference, relatedVideoUrl: url || '' } : reference) };
     }));
   });
   input.addEventListener('input', () => input.setCustomValidity(''));
@@ -532,7 +532,7 @@ function renderReferences(visible, competitors, references, filtered) {
       actions.append(original);
     }
     content.append(actions);
-    if (saved && isMetaAdLibraryLink(item.url)) content.append(relatedReelControls(item));
+    if (saved && isMetaAdLibraryLink(item.url)) content.append(relatedVideoControls(item));
     card.append(preview, content);
     if (!saved) return card;
     card.append(button('Remove reference', () => save({ competitors, references: references.filter(other => other !== item) }), busy));

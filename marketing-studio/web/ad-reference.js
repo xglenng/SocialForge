@@ -52,3 +52,29 @@ export function instagramReelUrl(value) {
     return '';
   }
 }
+
+export function relatedVideo(value) {
+  const reel = instagramReelUrl(value);
+  if (reel) return { url: reel, embedUrl: reel + 'embed/', platform: 'Instagram' };
+
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+
+    let id;
+    if (url.hostname === 'youtu.be') id = url.pathname.slice(1).replace(/\/$/, '');
+    else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)) {
+      id = url.pathname === '/watch'
+        ? url.searchParams.get('v')
+        : url.pathname.match(/^\/shorts\/([\w-]{11})\/?$/)?.[1];
+    }
+    if (!id || !/^[\w-]{11}$/.test(id)) return null;
+    return {
+      url: 'https://www.youtube.com/watch?v=' + id,
+      embedUrl: 'https://www.youtube.com/embed/' + id + '?playsinline=1',
+      platform: 'YouTube'
+    };
+  } catch {
+    return null;
+  }
+}
