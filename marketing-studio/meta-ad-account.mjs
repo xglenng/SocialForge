@@ -178,6 +178,42 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
   const adSetSettingsFields = 'id,account_id,campaign_id,optimization_goal,configured_status,daily_budget,targeting';
   const countryCode = value => typeof value === 'string' && /^[A-Z]{2}$/.test(value);
 
+  const manualPlacements = {
+    facebook: { feed: 'facebook-feed', story: 'facebook-stories' },
+    instagram: { stream: 'instagram-feed', story: 'instagram-stories' }
+  };
+  const placementOptions = new Set(Object.values(manualPlacements).flatMap(group => Object.values(group)));
+  const samePlacements = (first, second) => Array.isArray(first) && Array.isArray(second) &&
+    JSON.stringify(first.slice().sort()) === JSON.stringify(second.slice().sort());
+
+  function readPlacements(targeting) {
+    const platforms = targeting?.publisher_platforms;
+    if (!Array.isArray(platforms) || !platforms.length) return null;
+    const placements = [];
+    for (const platform of platforms) {
+      if (!Object.hasOwn(manualPlacements, platform)) return null;
+      const positions = targeting[platform + '_positions'];
+      const group = manualPlacements[platform];
+      if (!Array.isArray(positions) || !positions.length || positions.some(position => !Object.hasOwn(group, position))) {
+        return null;
+      }
+      placements.push(...positions.map(position => group[position]));
+    }
+    return placements;
+  }
+
+  function updatePlacements(targeting, placements) {
+    targeting.publisher_platforms = [];
+    for (const [platform, options] of Object.entries(manualPlacements)) {
+      const field = platform + '_positions';
+      const selected = Object.keys(options).filter(position => placements.includes(options[position]));
+      delete targeting[field];
+      if (!selected.length) continue;
+      targeting.publisher_platforms.push(platform);
+      targeting[field] = selected;
+    }
+  }
+
   function adSetSettings(adSet) {
     const targeting = adSet.targeting;
     const countries = targeting?.geo_locations?.countries;
@@ -191,7 +227,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     return {
       dailyBudget: Number.isSafeInteger(dailyBudget) && dailyBudget > 0 ? dailyBudget : null,
       ageMin: canEditAge ? targeting.age_min : null, ageMax: canEditAge ? targeting.age_max : null,
-      countries: canEditCountries ? countries : null
+      countries: canEditCountries ? countries : null, placements: readPlacements(targeting)
     };
   }
 
@@ -211,7 +247,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       return respond(res, 409, { error: 'This ad set cannot be edited from the dashboard.' });
     }
 
-    const { dailyBudget, ageMin, ageMax, countries } = input;
+    const { dailyBudget, ageMin, ageMax, countries, placements } = input;
     const patch = {};
     if (dailyBudget !== undefined && dailyBudget !== current.dailyBudget) {
       if (current.dailyBudget === null || !Number.isSafeInteger(dailyBudget) || dailyBudget < 1 || dailyBudget > 1000000000000) {
@@ -223,7 +259,12 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       (ageMin !== current.ageMin || ageMax !== current.ageMax);
     const countryChanged = countries !== undefined &&
       JSON.stringify(countries) !== JSON.stringify(current.countries);
-    if (ageChanged || countryChanged) {
+    const placementsChanged = placements !== undefined && !samePlacements(placements, current.placements);
+    if (placementsChanged && (!current.placements || !Array.isArray(placements) || !placements.length ||
+        placements.some(value => !placementOptions.has(value)) || new Set(placements).size !== placements.length)) {
+      return respond(res, 422, { error: 'Select at least one Facebook or Instagram placement. Manage other or automatic placements in Meta Ads Manager.' });
+    }
+    if (ageChanged || countryChanged || placementsChanged) {
       if (ageChanged && (current.ageMin === null || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
           ageMin < 18 || ageMax > 65 || ageMin > ageMax)) {
         return respond(res, 422, { error: 'Choose a valid manual audience age range from 18 to 65.' });
@@ -235,6 +276,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       const { targeting_optimization_types, adgroup_id, ...targeting } = adSet.targeting;
       if (ageChanged) Object.assign(targeting, { age_min: ageMin, age_max: ageMax });
       if (countryChanged) targeting.geo_locations = { ...targeting.geo_locations, countries };
+      if (placementsChanged) updatePlacements(targeting, placements);
       patch.targeting = JSON.stringify(targeting);
     }
 
@@ -254,7 +296,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     if (refreshed.id !== id || refreshed.account_id !== accountId ||
         (patch.daily_budget && dailyBudget !== result.dailyBudget) ||
         (ageChanged && (ageMin !== result.ageMin || ageMax !== result.ageMax)) ||
-        (countryChanged && JSON.stringify([...countries].sort()) !== JSON.stringify(result.countries?.slice().sort()))) {
+        (countryChanged && JSON.stringify([...countries].sort()) !== JSON.stringify(result.countries?.slice().sort())) ||
+        (placementsChanged && !samePlacements(placements, result.placements))) {
       return respond(res, 502, { error: 'Meta did not confirm all settings. Reopen the editor to check what was saved.' });
     }
     return respond(res, 200, result);

@@ -89,6 +89,7 @@ const settingsDialog = document.getElementById('ad-set-settings-dialog');
 const settingsForm = document.getElementById('ad-set-settings-form');
 const settingsStatus = document.getElementById('ad-set-settings-status');
 const settingsSave = settingsForm.querySelector('[type="submit"]');
+const placementSettings = document.getElementById('ad-set-placement-settings');
 let settingsSelection;
 
 async function openAdSetSettings(adSet, account) {
@@ -102,6 +103,7 @@ async function openAdSetSettings(adSet, account) {
   document.getElementById('ad-set-budget-label').textContent = 'Daily budget (' + account.currency + ')';
   dailyBudget.min = dailyBudget.step = String(1 / scale);
   settingsForm.reset();
+  placementSettings.disabled = true;
   settingsSave.disabled = true;
   for (const input of [dailyBudget, ageMin, ageMax, countries]) input.disabled = true;
   settingsStatus.textContent = 'Reading settings from Meta…';
@@ -118,7 +120,12 @@ async function openAdSetSettings(adSet, account) {
     countries.value = data.countries?.join(', ') ?? '';
     document.getElementById('ad-set-budget-note').hidden = !dailyBudget.disabled;
     document.getElementById('ad-set-age-note').hidden = !ageMin.disabled;
-    settingsSave.disabled = [dailyBudget, ageMin, countries].every(input => input.disabled);
+    placementSettings.disabled = data.placements === null;
+    document.getElementById('ad-set-placement-note').hidden = !placementSettings.disabled;
+    for (const checkbox of settingsForm.elements.placements) {
+      checkbox.checked = data.placements?.includes(checkbox.value) ?? false;
+    }
+    settingsSave.disabled = [dailyBudget, ageMin, countries, placementSettings].every(input => input.disabled);
     for (const input of [dailyBudget, ageMin, ageMax, countries]) input.required = !input.disabled;
     settingsStatus.textContent = '';
   } catch (error) {
@@ -131,6 +138,11 @@ settingsForm.onsubmit = async event => {
   event.preventDefault();
   const { account, scale, endpoint } = settingsSelection;
   const { dailyBudget, ageMin, ageMax, countries } = settingsForm.elements;
+  const placements = [...settingsForm.elements.placements].filter(checkbox => checkbox.checked).map(checkbox => checkbox.value);
+  if (!placementSettings.disabled && !placements.length) {
+    settingsStatus.textContent = 'Choose at least one placement.';
+    return;
+  }
   settingsSave.disabled = true;
   settingsStatus.textContent = 'Saving changes in Meta…';
   try {
@@ -138,7 +150,8 @@ settingsForm.onsubmit = async event => {
       accountId: account.id,
       ...(!dailyBudget.disabled ? { dailyBudget: Math.round(dailyBudget.valueAsNumber * scale) } : {}),
       ...(!ageMin.disabled ? { ageMin: ageMin.valueAsNumber, ageMax: ageMax.valueAsNumber } : {}),
-      ...(!countries.disabled ? { countries: countries.value.toUpperCase().split(',').map(code => code.trim()) } : {})
+      ...(!countries.disabled ? { countries: countries.value.toUpperCase().split(',').map(code => code.trim()) } : {}),
+      ...(!placementSettings.disabled ? { placements } : {})
     });
     settingsStatus.textContent = 'Meta confirmed the ad set settings were saved.';
   } catch (error) {

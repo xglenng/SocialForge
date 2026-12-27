@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paid ads · SocialForge</title>
-<link rel="stylesheet" href="/styles.css?v=paid-ads-layout">
+<link rel="stylesheet" href="/styles.css?v=ad-set-placements">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js?v=paid-ads-layout" defer></script>
+<script src="/paid-ads-account.js?v=ad-set-placements" defer></script>
 </head>
 <body class="paid-ads-page">
 <main class="account-shell paid-ads-shell">
@@ -113,6 +113,16 @@
           <label>Maximum age <input name="ageMax" type="number" min="18" max="65"></label>
         </div>
         <p id="ad-set-age-note" hidden>Manage this age targeting in Meta Ads Manager.</p>
+      </fieldset>
+      <fieldset id="ad-set-placement-settings" disabled>
+        <legend>Placements</legend>
+        <div class="paid-ads-placements">
+          <label><input type="checkbox" name="placements" value="facebook-feed"> Facebook Feed</label>
+          <label><input type="checkbox" name="placements" value="facebook-stories"> Facebook Stories</label>
+          <label><input type="checkbox" name="placements" value="instagram-feed"> Instagram Feed</label>
+          <label><input type="checkbox" name="placements" value="instagram-stories"> Instagram Stories</label>
+        </div>
+        <p id="ad-set-placement-note" hidden>Manage automatic or other placements in Meta Ads Manager.</p>
       </fieldset>
       <p id="ad-set-settings-status" role="status"></p>
       <div class="workspace-links">
