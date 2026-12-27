@@ -269,5 +269,13 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
     return result.id === page.page_id ? result.instagram_business_account : null;
   }
 
-  return Object.assign(facebook, { configured, publishScheduled, linkedInstagram });
+  async function pageProfile(workspace, page) {
+    if (!key || !page) return null;
+    const url = new URL(page.page_id, graph);
+    url.searchParams.set('fields', 'id,name,picture.width(96).height(96)');
+    const result = await metaJson(url, pageToken(workspace, page));
+    return result.id === page.page_id ? result : null;
+  }
+
+  return Object.assign(facebook, { configured, publishScheduled, linkedInstagram, pageProfile });
 }

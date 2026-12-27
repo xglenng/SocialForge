@@ -33,7 +33,7 @@ function metaRateLimit(headers) {
   };
 }
 
-export function createMetaAdAccount(store, { appId, appSecret, configId, publicUrl, linkedInstagram }, fetcher = fetch) {
+export function createMetaAdAccount(store, { appId, appSecret, configId, publicUrl, linkedInstagram, pageProfile }, fetcher = fetch) {
   let callback;
   try {
     const origin = new URL(publicUrl);
@@ -470,8 +470,17 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
           let advertiser = '';
           let avatar = '';
           if (platform === 'facebook') {
-            const page = await store.readFacebook(workspace);
-            if (page?.page_id === story.page_id) advertiser = page.name || '';
+            const connectedPage = await store.readFacebook(workspace);
+            const page = connectedPage?.page_id === story.page_id ? connectedPage : null;
+            const fields = 'id,name,picture.width(96).height(96)';
+            let profile = page && await pageProfile?.(workspace, page).catch(() => null);
+            if (!profile?.picture?.data?.url && numeric(story.page_id)) {
+              const candidate = await get(story.page_id, token, { fields }).catch(() => null);
+              if (candidate?.id === story.page_id) profile = candidate;
+            }
+            advertiser = profile?.name || page?.name || '';
+            const picture = profile?.picture?.data;
+            if (picture?.is_silhouette === false && previewImage(picture.url, token)) avatar = picture.url;
           } else {
             const instagram = await previewInstagram(workspace, story, ad.creative, token);
             if (instagram?.username) advertiser = '@' + instagram.username.replace(/^@/, '');
