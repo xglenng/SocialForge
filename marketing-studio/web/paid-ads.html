@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paid ads · SocialForge</title>
-<link rel="stylesheet" href="/styles.css?v=create-ad-reels">
+<link rel="stylesheet" href="/styles.css?v=copy-video-ad">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js?v=create-ad-reels" defer></script>
+<script src="/paid-ads-account.js?v=copy-video-ad" defer></script>
 </head>
 <body class="paid-ads-page">
 <main class="account-shell paid-ads-shell">
@@ -152,6 +152,26 @@
       <a id="ad-preview-original" target="_blank" rel="noopener noreferrer">Open in Meta Ads Manager</a>
       <button id="ad-preview-close" type="button" class="secondary" autofocus>Close</button>
     </div>
+  </dialog>
+  <dialog id="copy-ad-dialog" class="account-card paid-ads-dialog" aria-labelledby="copy-ad-title">
+    <h2 id="copy-ad-title">Copy video to a new ad set</h2>
+    <p id="copy-ad-name"></p>
+    <form id="copy-ad-form" class="form-stack">
+      <label>New ad set name <input name="name" maxlength="100" required></label>
+      <label>Placements
+        <select name="placements">
+          <option value="reels">Facebook and Instagram Reels</option>
+          <option value="feed">Facebook and Instagram Feed</option>
+          <option value="stories">Facebook and Instagram Stories</option>
+        </select>
+      </label>
+      <p>The new ad set uses the source audience and daily budget. The ad set and video copy start paused.</p>
+      <p id="copy-ad-status" role="status"></p>
+      <div class="workspace-links">
+        <button type="submit" class="primary">Create paused copy</button>
+        <button id="copy-ad-close" type="button" class="secondary">Close</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="ad-creative-dialog" class="account-card paid-ads-dialog" aria-labelledby="ad-creative-title">
     <h2 id="ad-creative-title">Edit ad creative</h2>

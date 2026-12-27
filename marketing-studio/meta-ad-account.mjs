@@ -75,6 +75,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       error.metaCode = data.error?.code;
       error.metaSubcode = data.error?.error_subcode;
       error.metaOperation = body ? 'write' : 'read';
+      error.metaRejected = response.status >= 400 && response.status < 500 && Boolean(data.error);
       if (response.status === 429 || [4, 17, 32, 613, 80000, 80004].includes(error.metaCode)) {
         error.metaRate = metaRateLimit(response.headers);
       }
@@ -311,6 +312,104 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     return respond(res, 200, result);
   }
 
+  async function copyVideoAd(res, workspace, sourceId, input) {
+    const linked = await connection(workspace);
+    if (!linked || linked.accountId !== input.accountId) {
+      return respond(res, 409, { error: 'Connect the intended Meta ad account, then refresh the dashboard.' });
+    }
+    const { accountId, token } = linked;
+    const ad = await get(sourceId, token, {
+      fields: 'id,account_id,name,configured_status,campaign_id,adset_id,creative{id,object_story_spec}'
+    });
+    if (ad.id !== sourceId || ad.account_id !== accountId || !numeric(ad.campaign_id) || !numeric(ad.adset_id)) {
+      return respond(res, 404, { error: 'This ad is not on the connected Meta ad account.' });
+    }
+    if (!numeric(ad.creative?.id) || !numeric(ad.creative.object_story_spec?.video_data?.video_id)) {
+      return respond(res, 422, { error: 'Choose a published single-video ad to copy.' });
+    }
+    const parentFields = 'id,account_id,configured_status';
+    const setFields = parentFields + ',campaign_id,daily_budget,billing_event,optimization_goal,destination_type,bid_strategy,targeting';
+    const [campaign, sourceSet] = await Promise.all([
+      get(ad.campaign_id, token, { fields: parentFields + ',objective' }),
+      get(ad.adset_id, token, { fields: setFields })
+    ]);
+    if (ad.configured_status !== 'PAUSED' || campaign.id !== ad.campaign_id ||
+        sourceSet.id !== ad.adset_id || sourceSet.campaign_id !== campaign.id ||
+        [campaign, sourceSet].some(item => item.account_id !== accountId || item.configured_status !== 'PAUSED')) {
+      return respond(res, 409, { error: 'Pause the source video ad, its ad set, and its campaign before making a copy.' });
+    }
+    const budget = Number(sourceSet.daily_budget);
+    if (campaign.objective !== 'OUTCOME_TRAFFIC' || sourceSet.destination_type !== 'WEBSITE' ||
+        sourceSet.optimization_goal !== 'LINK_CLICKS' || sourceSet.billing_event !== 'IMPRESSIONS' ||
+        sourceSet.bid_strategy !== 'LOWEST_COST_WITHOUT_CAP' ||
+        !Number.isSafeInteger(budget) || budget < 1 || !sourceSet.targeting?.geo_locations) {
+      return respond(res, 422, { error: 'Copying is available for website traffic video ads with link-click optimization and an ad set daily budget.' });
+    }
+
+    const name = input.name;
+    const placements = input.placements;
+    const record = await store.readMetaVideoCopy(workspace, accountId, sourceId, name) ?? {
+      creativeId: ad.creative.id, campaignId: campaign.id, placements
+    };
+    if (record.creativeId !== ad.creative.id || record.campaignId !== campaign.id || !samePlacements(record.placements, placements)) {
+      return respond(res, 409, { error: 'This copy name already belongs to a different creative or placement selection.' });
+    }
+    if (record.pending) return respond(res, 409, { error: 'Check Meta Ads Manager for the result of the previous copy before retrying.' });
+
+    const save = () => store.saveMetaVideoCopy(workspace, accountId, sourceId, name, record);
+    const accountPath = 'act_' + accountId;
+    async function create(field, edge, body) {
+      if (record[field]) return;
+      record.pending = field;
+      await save();
+      try {
+        const created = await graphRequest(accountPath + '/' + edge, token, {}, body);
+        if (!numeric(created.id)) throw new Error('Meta returned no ID for the new ' + edge + ' object.');
+        record[field] = created.id;
+        delete record.pending;
+        await save();
+      } catch (error) {
+        if (error.metaRejected) {
+          delete record.pending;
+          await save();
+        }
+        throw error;
+      }
+    }
+
+    const { targeting_optimization_types, adgroup_id, ...targeting } = sourceSet.targeting;
+    updatePlacements(targeting, placements);
+    await create('adSetId', 'adsets', {
+      name, campaign_id: campaign.id, status: 'PAUSED', daily_budget: budget,
+      billing_event: sourceSet.billing_event, optimization_goal: sourceSet.optimization_goal,
+      destination_type: sourceSet.destination_type, bid_strategy: sourceSet.bid_strategy,
+      targeting: JSON.stringify(targeting)
+    });
+
+    const copiedSet = await get(record.adSetId, token, {
+      fields: parentFields + ',campaign_id,targeting,campaign{id,account_id,configured_status}'
+    });
+    if (copiedSet.id !== record.adSetId || copiedSet.account_id !== accountId ||
+        copiedSet.campaign_id !== campaign.id || copiedSet.configured_status !== 'PAUSED' ||
+        copiedSet.campaign?.id !== campaign.id || copiedSet.campaign.account_id !== accountId ||
+        copiedSet.campaign.configured_status !== 'PAUSED' || !samePlacements(readPlacements(copiedSet.targeting), placements)) {
+      return respond(res, 409, { error: 'Meta did not confirm the new ad set, placements, and parent campaign are paused. Check Ads Manager.' });
+    }
+
+    await create('adId', 'ads', {
+      name: (ad.name || 'Video ad').slice(0, 120) + ' · SocialForge copy', adset_id: record.adSetId,
+      status: 'PAUSED', creative: JSON.stringify({ creative_id: record.creativeId })
+    });
+    const copy = await get(record.adId, token, {
+      fields: parentFields + ',adset_id,creative{id}'
+    });
+    if (copy.id !== record.adId || copy.account_id !== accountId || copy.configured_status !== 'PAUSED' ||
+        copy.adset_id !== record.adSetId || copy.creative?.id !== record.creativeId) {
+      return respond(res, 502, { error: 'Meta created the copy but did not confirm its paused status and creative. Check Ads Manager.' });
+    }
+    return respond(res, 200, { adId: record.adId, adSetId: record.adSetId });
+  }
+
   const editCreative = createMetaAdCreativeEditor({ store, connection, get, graphRequest, allTestAdsOff });
 
   const redirect = (res, result) => res.writeHead(303, {
@@ -509,6 +608,28 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       } catch (error) {
         return respond(res, error.metaRate ? 429 : 502, {
           error: error.metaMessage || 'Could not load this placement preview from Meta.'
+        });
+      }
+    }
+    const videoCopy = path.match(/^\/ads\/(\d{1,32})\/copy$/);
+    if (videoCopy && req.method === 'PUT') {
+      if (req.headers.origin !== url.origin) return respond(res, 403, { error: 'Open SocialForge to copy an ad.' });
+      let input;
+      try { input = await readJson(req); } catch { /* Rejected below. */ }
+      const name = typeof input?.name === 'string' ? input.name.trim() : '';
+      if (!numeric(input?.accountId) || !name || name.length > 100 ||
+          !Array.isArray(input.placements) || !input.placements.length ||
+          input.placements.some(value => !placementOptions.has(value)) ||
+          new Set(input.placements).size !== input.placements.length) {
+        return respond(res, 400, { error: 'Enter an ad set name and choose its placements.' });
+      }
+      try {
+        const result = await store.withMetaDeliveryLock(input.accountId, () =>
+          copyVideoAd(res, workspace, videoCopy[1], { ...input, name }));
+        return result === null ? respond(res, 409, { error: 'Another change is in progress. Retry shortly.' }) : result;
+      } catch (error) {
+        return respond(res, error.metaRate ? 429 : 502, {
+          error: error.metaMessage || 'Meta did not confirm the paused copy. Check Ads Manager before retrying.'
         });
       }
     }

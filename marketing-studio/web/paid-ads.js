@@ -284,6 +284,61 @@ creativeDialog.addEventListener('cancel', event => {
   if (creativeClose.disabled) event.preventDefault();
 });
 
+const copyDialog = document.getElementById('copy-ad-dialog');
+const copyForm = document.getElementById('copy-ad-form');
+const copyStatus = document.getElementById('copy-ad-status');
+const copySubmit = copyForm?.querySelector('[type="submit"]');
+const copyClose = document.getElementById('copy-ad-close');
+let copySelection;
+let copyBusy = false;
+
+function openVideoCopy(ad, account) {
+  copySelection = { ad, account };
+  copyForm.reset();
+  copyForm.elements.name.value = ad.name.slice(0, 83) + ' · Reels copy';
+  document.getElementById('copy-ad-name').textContent = ad.name;
+  copyStatus.textContent = '';
+  copySubmit.disabled = false;
+  copyDialog.showModal();
+}
+
+copyClose?.addEventListener('click', () => copyDialog.close());
+copyDialog?.addEventListener('cancel', event => {
+  if (copyBusy) event.preventDefault();
+});
+copyForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (copyBusy) return;
+  const { ad, account } = copySelection;
+  const { name, placements } = copyForm.elements;
+  const selected = ['facebook-' + placements.value, 'instagram-' + placements.value];
+  copyBusy = copySubmit.disabled = copyClose.disabled = name.disabled = placements.disabled = true;
+  let completed = false;
+  copyStatus.textContent = 'Creating a paused ad set and video copy in Meta…';
+  try {
+    const result = await request(connectionEndpoint + '/ads/' + ad.id + '/copy', {
+      accountId: account.id, name: name.value, placements: selected
+    });
+    completed = true;
+    const link = document.createElement('a');
+    link.href = 'https://www.facebook.com/adsmanager/manage/ads?' +
+      new URLSearchParams({ act: account.id, selected_ad_ids: result.adId });
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Open the paused copy in Meta';
+    copyStatus.replaceChildren('Meta confirmed the ad set and video copy are paused. ', link);
+    void loadDashboard();
+  } catch (error) {
+    copyStatus.textContent = error.message;
+  } finally {
+    copyBusy = copyClose.disabled = false;
+    copySubmit.disabled = name.disabled = placements.disabled = completed;
+  }
+});
+copyDialog?.addEventListener('close', () => {
+  copyForm.elements.name.disabled = copyForm.elements.placements.disabled = false;
+});
+
 const settingsDialog = document.getElementById('ad-set-settings-dialog');
 const settingsForm = document.getElementById('ad-set-settings-form');
 const settingsStatus = document.getElementById('ad-set-settings-status');
@@ -427,6 +482,15 @@ async function loadDashboard(after) {
         edit.setAttribute('aria-label', edit.textContent + ' for ' + ad.name);
         edit.onclick = () => kind === 'ads' ? void openAdCreative(ad, account) : void openAdSetSettings(ad, account);
         actions.append(edit);
+      }
+      if (kind === 'ads' && ad.configuredStatus === 'PAUSED' && copyDialog) {
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'secondary';
+        copy.textContent = 'Copy video';
+        copy.setAttribute('aria-label', 'Copy video ad ' + ad.name);
+        copy.onclick = () => openVideoCopy(ad, account);
+        actions.append(copy);
       }
       dashboardRows.append(row);
     }
