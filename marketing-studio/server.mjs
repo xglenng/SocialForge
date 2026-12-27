@@ -76,6 +76,7 @@ const tiktokVerificationFiles = new Set([
 
 const marketingAppId = process.env.META_MARKETING_APP_ID;
 const metaAdAccount = createMetaAdAccount(campaignStore, {
+  linkedInstagram: facebook.linkedInstagram,
   appId: marketingAppId,
   appSecret: process.env.META_MARKETING_APP_SECRET ||
     (marketingAppId && marketingAppId === META_APP_ID ? META_APP_SECRET : undefined),

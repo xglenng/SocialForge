@@ -108,6 +108,13 @@ function renderFeedPreview(creative, platform) {
   avatar.className = 'paid-ads-feed-avatar';
   avatar.setAttribute('aria-hidden', 'true');
   avatar.textContent = creative.advertiser?.replace(/^@/, '').trim().charAt(0).toUpperCase() || (facebook ? 'f' : 'ig');
+  if (creative.avatar) {
+    const photo = document.createElement('img');
+    photo.alt = '';
+    photo.referrerPolicy = 'no-referrer';
+    photo.addEventListener('load', () => avatar.replaceChildren(photo), { once: true });
+    photo.src = creative.avatar;
+  }
   const identity = document.createElement('div');
   addText(identity, 'strong', creative.advertiser || (facebook ? 'Facebook Feed' : 'Instagram Feed'));
   addText(identity, 'small', 'Sponsored');

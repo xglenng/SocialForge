@@ -33,7 +33,7 @@ function metaRateLimit(headers) {
   };
 }
 
-export function createMetaAdAccount(store, { appId, appSecret, configId, publicUrl }, fetcher = fetch) {
+export function createMetaAdAccount(store, { appId, appSecret, configId, publicUrl, linkedInstagram }, fetcher = fetch) {
   let callback;
   try {
     const origin = new URL(publicUrl);
@@ -87,6 +87,29 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
   }
 
   const get = (path, token, query) => graphRequest(path, token, query);
+  function previewImage(value, token) {
+    if (typeof value !== 'string' || value.includes(token)) return false;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'https:' && !parsed.username && !parsed.password &&
+        /(^|\.)(fbcdn\.net|cdninstagram\.com)$/i.test(parsed.hostname) &&
+        ![...parsed.searchParams.keys()].some(key => /token|secret/i.test(key));
+    } catch { return false; }
+  }
+
+  async function previewInstagram(workspace, story, creative, token) {
+    const actor = story.instagram_user_id || creative.instagram_user_id;
+    if (!numeric(actor)) return null;
+    const profile = await get(actor, token, { fields: 'id,username,profile_picture_url' }).catch(() => null);
+    if (profile?.id === actor && profile.username && previewImage(profile.profile_picture_url, token)) return profile;
+    const page = await store.readFacebook(workspace);
+    if (page?.page_id === story.page_id) {
+      const linked = await linkedInstagram?.(workspace, page, { includePhoto: true }).catch(() => null);
+      if (linked?.id === actor && linked.username) return linked;
+    }
+    return profile?.id === actor ? profile : null;
+  }
+
   const deliveryFields = {
     ads: 'adset_id,campaign_id',
     adsets: 'campaign_id,optimization_goal',
@@ -410,7 +433,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         const linked = await connection(workspace);
         if (!linked) return respond(res, 409, { error: 'Connect a Meta ad account first.' });
         const { accountId, token } = linked;
-        const ad = await get(preview[1], token, { fields: 'id,account_id,creative{id,image_url,thumbnail_url,object_story_spec}' });
+        const ad = await get(preview[1], token, { fields: 'id,account_id,creative{id,image_url,thumbnail_url,instagram_user_id,object_story_spec}' });
         if (ad.id !== preview[1] || ad.account_id !== accountId) {
           return respond(res, 404, { error: 'This ad is not on the connected Meta ad account.' });
         }
@@ -430,16 +453,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         }
         const story = ad.creative?.object_story_spec;
         const link = story?.link_data;
-        let image = [ad.creative?.image_url, link?.picture, ad.creative?.thumbnail_url].find(value => {
-          if (typeof value !== 'string' || value.includes(token)) return false;
-          try {
-            const parsed = new URL(value);
-            return parsed.protocol === 'https:' && !parsed.username && !parsed.password &&
-              /(^|\.)fbcdn\.net$/i.test(parsed.hostname) &&
-              ![...parsed.searchParams.keys()].some(key => /token|secret/i.test(key));
-          } catch { return false; }
-        });
-        let matchesPublishedDraft = false;
+        let image = [ad.creative?.image_url, link?.picture, ad.creative?.thumbnail_url]
+          .find(value => previewImage(value, token));
         if (link && !image) {
           const draft = await store.readPaidAdDraft(workspace);
           const key = draft && hash(JSON.stringify(draft));
@@ -448,21 +463,22 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
           if (published?.id === ad.id && published.creativeId === ad.creative.id &&
               draft.caption === link.message && new URL(draft.destination).href === new URL(link.link).href &&
               /^[a-f0-9-]{36}$/i.test(draft.mediaId)) {
-            matchesPublishedDraft = true;
             image = '/api/media/' + encodeURIComponent(draft.mediaId);
           }
         }
         if (link && image && !link.child_attachments?.length) {
           let advertiser = '';
+          let avatar = '';
           if (platform === 'facebook') {
             const page = await store.readFacebook(workspace);
             if (page?.page_id === story.page_id) advertiser = page.name || '';
-          } else if (matchesPublishedDraft) {
-            const instagram = await store.readInstagram(workspace);
+          } else {
+            const instagram = await previewInstagram(workspace, story, ad.creative, token);
             if (instagram?.username) advertiser = '@' + instagram.username.replace(/^@/, '');
+            if (previewImage(instagram?.profile_picture_url, token)) avatar = instagram.profile_picture_url;
           }
           return respond(res, 200, { creative: {
-            advertiser, image, caption: link.message || '', destination: link.link || '', headline: link.name || '',
+            advertiser, avatar, image, caption: link.message || '', destination: link.link || '', headline: link.name || '',
             callToAction: link.call_to_action?.type || ''
           } });
         }

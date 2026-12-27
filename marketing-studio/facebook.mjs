@@ -261,10 +261,10 @@ export function createFacebook(store, { appId, appSecret, configId, publicUrl })
     });
     return respond(response, 200, { authorize: authorize.href });
   }
-  async function linkedInstagram(workspace, page) {
+  async function linkedInstagram(workspace, page, { includePhoto = false } = {}) {
     if (!key || !page) return null;
     const url = new URL(page.page_id, graph);
-    url.searchParams.set('fields', 'id,instagram_business_account{id,username}');
+    url.searchParams.set('fields', includePhoto ? 'id,instagram_business_account{id,username,profile_picture_url}' : 'id,instagram_business_account{id,username}');
     const result = await metaJson(url, pageToken(workspace, page));
     return result.id === page.page_id ? result.instagram_business_account : null;
   }
