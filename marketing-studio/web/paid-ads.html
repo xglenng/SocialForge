@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paid ads · SocialForge</title>
-<link rel="stylesheet" href="/styles.css?v=mobile-ad-actions">
+<link rel="stylesheet" href="/styles.css?v=meta-feed-previews">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js?v=mobile-ad-actions" defer></script>
+<script src="/paid-ads-account.js?v=meta-feed-previews" defer></script>
 </head>
 <body class="paid-ads-page">
 <main class="account-shell paid-ads-shell">
@@ -130,6 +130,20 @@
         <button id="ad-set-settings-close" type="button" class="secondary">Close</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="ad-preview-dialog" class="account-card" aria-labelledby="ad-preview-title">
+    <h2 id="ad-preview-title">Ad preview</h2>
+    <p id="ad-preview-name"></p>
+    <div class="paid-ads-preview-controls" role="group" aria-label="Preview placement">
+      <button type="button" class="secondary" data-platform="facebook" aria-pressed="true">Facebook Feed</button>
+      <button type="button" class="secondary" data-platform="instagram" aria-pressed="false">Instagram Feed</button>
+    </div>
+    <p id="ad-preview-status" role="status"></p>
+    <div id="ad-preview-media"></div>
+    <div class="paid-ads-preview-controls">
+      <a id="ad-preview-original" target="_blank" rel="noopener noreferrer">Open in Meta Ads Manager</a>
+      <button id="ad-preview-close" type="button" class="secondary" autofocus>Close</button>
+    </div>
   </dialog>
   <dialog id="ad-creative-dialog" class="account-card paid-ads-dialog" aria-labelledby="ad-creative-title">
     <h2 id="ad-creative-title">Edit ad creative</h2>

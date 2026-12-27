@@ -1759,7 +1759,7 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .ads-dashboard-table td:first-child {width:46%}
 .ads-dashboard-table td:last-child button {width:auto;min-height:34px;padding:5px 8px;font-size:inherit}
 
-#ad-set-settings-dialog, #ad-creative-dialog {width:min(560px, calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color:var(--ink)}
+#ad-set-settings-dialog, #ad-creative-dialog, #ad-preview-dialog {width:min(560px, calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color:var(--ink)}
 .ads-dashboard-table td:last-child button + button {margin-top:4px}
 
 
@@ -1803,7 +1803,13 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .paid-ads-shell .paid-ads-placements input {flex:none;width:16px;height:16px;accent-color:var(--accent)}
 .paid-ads-shell #paid-ad-media :is(img,video) {display:block;width:100%;max-height:360px;object-fit:contain;background:var(--soft);border-radius:12px}
 .paid-ads-shell #paid-ad-caption {margin-bottom:0}
-.paid-ads-shell #ad-set-settings-dialog::backdrop, #ad-creative-dialog::backdrop {background:rgb(0 0 0 / .48)}
+.paid-ads-shell #ad-set-settings-dialog::backdrop, #ad-creative-dialog::backdrop, #ad-preview-dialog::backdrop {background:rgb(0 0 0 / .48)}
+#ad-preview-dialog {width:min(480px,calc(100% - 16px));padding:12px}
+.paid-ads-preview-controls {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.paid-ads-preview-controls button {min-height:44px}
+.paid-ads-preview-controls [aria-pressed="true"] {border-color:var(--accent);color:var(--accent);background:var(--soft)}
+#ad-preview-media iframe {display:block;width:100%;height:min(600px,62dvh);border:0;background:white;margin-block:8px}
+#ad-preview-status:empty {display:none}
 @media(max-width:780px) {
   .paid-ads-workspace {grid-template-columns:minmax(0,1fr)}
   .paid-ads-shell .ads-dashboard-table {display:block;min-width:0}
@@ -1834,7 +1840,8 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
     flex:0 1 auto;
     min-height:44px;
     margin:0;
-    padding-inline:10px;
+    padding-inline:6px;
+    font-size:.8rem;
     white-space:nowrap;
   }
 }

@@ -85,6 +85,57 @@ function renderAdControl(cell, statusCell, ad, accountId, kind) {
   cell.append(control);
 }
 
+const adPreviewDialog = document.getElementById('ad-preview-dialog');
+const adPreviewStatus = document.getElementById('ad-preview-status');
+const adPreviewMedia = document.getElementById('ad-preview-media');
+const adPreviewButtons = [...adPreviewDialog.querySelectorAll('[data-platform]')];
+let adPreviewSession;
+
+async function showAdPreview(platform) {
+  const session = adPreviewSession;
+  session.platform = platform;
+  for (const button of adPreviewButtons) button.setAttribute('aria-pressed', String(button.dataset.platform === platform));
+  adPreviewMedia.replaceChildren();
+  adPreviewStatus.textContent = 'Loading preview from Meta…';
+  try {
+    if (!session.requests.has(platform)) {
+      const pending = request(session.endpoint + '?platform=' + platform).catch(error => {
+        session.requests.delete(platform);
+        throw error;
+      });
+      session.requests.set(platform, pending);
+    }
+    const data = await session.requests.get(platform);
+    if (adPreviewSession !== session || session.platform !== platform || !adPreviewDialog.open) return;
+    const frame = document.createElement('iframe');
+    frame.title = platform === 'facebook' ? 'Facebook Feed ad preview' : 'Instagram Feed ad preview';
+    frame.referrerPolicy = 'no-referrer';
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.src = data.src;
+    adPreviewMedia.replaceChildren(frame);
+    adPreviewStatus.textContent = '';
+  } catch (error) {
+    if (adPreviewSession === session && session.platform === platform && adPreviewDialog.open) {
+      adPreviewStatus.textContent = error.message;
+    }
+  }
+}
+
+function openDashboardPreview(ad, url) {
+  adPreviewSession = { endpoint: connectionEndpoint + '/ads/' + ad.id + '/preview', requests: new Map() };
+  document.getElementById('ad-preview-name').textContent = ad.name;
+  document.getElementById('ad-preview-original').href = url.href;
+  adPreviewDialog.showModal();
+  void showAdPreview('facebook');
+}
+
+for (const button of adPreviewButtons) button.onclick = () => void showAdPreview(button.dataset.platform);
+document.getElementById('ad-preview-close').onclick = () => adPreviewDialog.close();
+adPreviewDialog.addEventListener('close', () => {
+  adPreviewSession = null;
+  adPreviewMedia.replaceChildren();
+});
+
 const creativeDialog = document.getElementById('ad-creative-dialog');
 const creativeForm = document.getElementById('ad-creative-form');
 const creativeFields = creativeForm.querySelector('fieldset');
@@ -282,6 +333,15 @@ async function loadDashboard(after) {
       const actions = row.insertCell();
       actions.setAttribute('role', 'cell');
       renderAdControl(actions, delivery, ad, account.id, kind);
+      if (kind === 'ads') {
+        const previewButton = document.createElement('button');
+        previewButton.type = 'button';
+        previewButton.className = 'secondary';
+        previewButton.textContent = 'Preview';
+        previewButton.setAttribute('aria-label', 'Preview ' + ad.name);
+        previewButton.onclick = () => openDashboardPreview(ad, url);
+        actions.append(previewButton);
+      }
       if (kind === 'adsets' || kind === 'ads') {
         const edit = document.createElement('button');
         edit.type = 'button';

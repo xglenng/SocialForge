@@ -400,6 +400,38 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         });
       }
     }
+    const preview = path.match(/^\/ads\/(\d{1,32})\/preview$/);
+    if (preview && req.method === 'GET') {
+      const platform = url.searchParams.get('platform');
+      const format = platform === 'facebook' ? 'MOBILE_FEED_STANDARD'
+        : platform === 'instagram' ? 'INSTAGRAM_STANDARD' : null;
+      if (!format) return respond(res, 400, { error: 'Choose Facebook or Instagram.' });
+      try {
+        const linked = await connection(workspace);
+        if (!linked) return respond(res, 409, { error: 'Connect a Meta ad account first.' });
+        const { accountId, token } = linked;
+        const ad = await get(preview[1], token, { fields: 'id,account_id' });
+        if (ad.id !== preview[1] || ad.account_id !== accountId) {
+          return respond(res, 404, { error: 'This ad is not on the connected Meta ad account.' });
+        }
+        const result = await get(ad.id + '/previews', token, { ad_format: format });
+        const source = result.data?.[0]?.body?.match(/<iframe\b[^>]*?\ssrc=["']([^"']+)["']/i)?.[1];
+        if (source) {
+          const frame = new URL(source.replaceAll('&amp;', '&'));
+          if (frame.origin === 'https://www.facebook.com' && frame.pathname === '/ads/api/preview_iframe.php' &&
+              !frame.username && !frame.password && !frame.hash &&
+              ![...frame.searchParams.keys()].some(key => /token|secret/i.test(key)) &&
+              ![...frame.searchParams.values()].some(value => value.includes(token))) {
+            return respond(res, 200, { src: frame.href });
+          }
+        }
+        return respond(res, 502, { error: 'Meta did not return an embeddable preview for this placement.' });
+      } catch (error) {
+        return respond(res, error.metaRate ? 429 : 502, {
+          error: error.metaMessage || 'Could not load this placement preview from Meta.'
+        });
+      }
+    }
     const creative = path.match(/^\/ads\/(\d{1,32})\/creative$/);
     if (creative && ['GET', 'PUT'].includes(req.method)) {
       if (req.method === 'PUT' && req.headers.origin !== url.origin) {
