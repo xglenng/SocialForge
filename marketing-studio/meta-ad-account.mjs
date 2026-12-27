@@ -410,20 +410,40 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         const linked = await connection(workspace);
         if (!linked) return respond(res, 409, { error: 'Connect a Meta ad account first.' });
         const { accountId, token } = linked;
-        const ad = await get(preview[1], token, { fields: 'id,account_id' });
+        const ad = await get(preview[1], token, { fields: 'id,account_id,creative{id,image_url,thumbnail_url,object_story_spec}' });
         if (ad.id !== preview[1] || ad.account_id !== accountId) {
           return respond(res, 404, { error: 'This ad is not on the connected Meta ad account.' });
         }
-        const result = await get(ad.id + '/previews', token, { ad_format: format });
+        const result = await get(ad.id + '/previews', token, { ad_format: format }).catch(error => {
+          if (!ad.creative?.object_story_spec?.link_data) throw error;
+          return {};
+        });
         const source = result.data?.[0]?.body?.match(/<iframe\b[^>]*?\ssrc=["']([^"']+)["']/i)?.[1];
         if (source) {
-          const frame = new URL(source.replaceAll('&amp;', '&'));
+          const frame = new URL(source.replaceAll('&amp;', '&'), 'https://www.facebook.com');
           if (frame.origin === 'https://www.facebook.com' && frame.pathname === '/ads/api/preview_iframe.php' &&
               !frame.username && !frame.password && !frame.hash &&
               ![...frame.searchParams.keys()].some(key => /token|secret/i.test(key)) &&
               ![...frame.searchParams.values()].some(value => value.includes(token))) {
             return respond(res, 200, { src: frame.href });
           }
+        }
+        const story = ad.creative?.object_story_spec;
+        const link = story?.link_data;
+        const image = [ad.creative?.image_url, link?.picture, ad.creative?.thumbnail_url].find(value => {
+          if (typeof value !== 'string' || value.includes(token)) return false;
+          try {
+            const parsed = new URL(value);
+            return parsed.protocol === 'https:' && !parsed.username && !parsed.password &&
+              /(^|\.)fbcdn\.net$/i.test(parsed.hostname) &&
+              ![...parsed.searchParams.keys()].some(key => /token|secret/i.test(key));
+          } catch { return false; }
+        });
+        if (link && image && !link.child_attachments?.length) {
+          return respond(res, 200, { creative: {
+            image, caption: link.message || '', destination: link.link || '', headline: link.name || '',
+            callToAction: link.call_to_action?.type || ''
+          } });
         }
         return respond(res, 502, { error: 'Meta did not return an embeddable preview for this placement.' });
       } catch (error) {

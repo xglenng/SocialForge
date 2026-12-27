@@ -88,8 +88,33 @@ function renderAdControl(cell, statusCell, ad, accountId, kind) {
 const adPreviewDialog = document.getElementById('ad-preview-dialog');
 const adPreviewStatus = document.getElementById('ad-preview-status');
 const adPreviewMedia = document.getElementById('ad-preview-media');
-const adPreviewButtons = [...adPreviewDialog.querySelectorAll('[data-platform]')];
+const adPreviewButtons = [...(adPreviewDialog?.querySelectorAll('[data-platform]') ?? [])];
 let adPreviewSession;
+
+function renderFeedPreview(creative, platform) {
+  const card = document.createElement('article');
+  card.className = 'paid-ads-feed-preview';
+  card.dataset.platform = platform;
+  const addText = (tag, value) => {
+    if (!value) return;
+    const element = document.createElement(tag);
+    element.textContent = value;
+    card.append(element);
+  };
+  addText('strong', platform === 'facebook' ? 'Facebook Feed' : 'Instagram Feed');
+  if (platform === 'facebook') addText('p', creative.caption);
+  const image = document.createElement('img');
+  image.alt = 'Published ad image';
+  image.referrerPolicy = 'no-referrer';
+  image.src = creative.image;
+  card.append(image);
+  addText('strong', creative.headline);
+  addText('span', creative.callToAction.replaceAll('_', ' ').toLowerCase());
+  if (platform === 'instagram') addText('p', creative.caption);
+  addText('small', creative.destination);
+  adPreviewMedia.replaceChildren(card);
+  adPreviewStatus.textContent = 'SocialForge preview of the published creative';
+}
 
 async function showAdPreview(platform) {
   const session = adPreviewSession;
@@ -107,6 +132,7 @@ async function showAdPreview(platform) {
     }
     const data = await session.requests.get(platform);
     if (adPreviewSession !== session || session.platform !== platform || !adPreviewDialog.open) return;
+    if (data.creative) return renderFeedPreview(data.creative, platform);
     const frame = document.createElement('iframe');
     frame.title = platform === 'facebook' ? 'Facebook Feed ad preview' : 'Instagram Feed ad preview';
     frame.referrerPolicy = 'no-referrer';
@@ -130,8 +156,8 @@ function openDashboardPreview(ad, url) {
 }
 
 for (const button of adPreviewButtons) button.onclick = () => void showAdPreview(button.dataset.platform);
-document.getElementById('ad-preview-close').onclick = () => adPreviewDialog.close();
-adPreviewDialog.addEventListener('close', () => {
+document.getElementById('ad-preview-close')?.addEventListener('click', () => adPreviewDialog.close());
+adPreviewDialog?.addEventListener('close', () => {
   adPreviewSession = null;
   adPreviewMedia.replaceChildren();
 });
@@ -333,7 +359,7 @@ async function loadDashboard(after) {
       const actions = row.insertCell();
       actions.setAttribute('role', 'cell');
       renderAdControl(actions, delivery, ad, account.id, kind);
-      if (kind === 'ads') {
+      if (kind === 'ads' && adPreviewDialog) {
         const previewButton = document.createElement('button');
         previewButton.type = 'button';
         previewButton.className = 'secondary';

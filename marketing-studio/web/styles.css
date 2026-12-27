@@ -1809,6 +1809,10 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .paid-ads-preview-controls button {min-height:44px}
 .paid-ads-preview-controls [aria-pressed="true"] {border-color:var(--accent);color:var(--accent);background:var(--soft)}
 #ad-preview-media iframe {display:block;width:100%;height:min(600px,62dvh);border:0;background:white;margin-block:8px}
+.paid-ads-feed-preview {display:grid;gap:8px;margin-block:10px;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.paid-ads-feed-preview img {display:block;width:100%;max-height:420px;object-fit:contain;background:var(--soft);border-radius:6px}
+.paid-ads-feed-preview p {margin:0;white-space:pre-wrap}
+.paid-ads-feed-preview span {text-transform:capitalize}
 #ad-preview-status:empty {display:none}
 @media(max-width:780px) {
   .paid-ads-workspace {grid-template-columns:minmax(0,1fr)}
