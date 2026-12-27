@@ -312,6 +312,37 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     return respond(res, 200, result);
   }
 
+  async function listCopyTargets(res, workspace, sourceId) {
+    const linked = await connection(workspace);
+    if (!linked) return respond(res, 409, { error: 'Connect a Meta ad account first.' });
+    const { accountId, token } = linked;
+    const source = await get(sourceId, token, { fields: 'id,account_id,campaign_id,configured_status' });
+    if (source.id !== sourceId || source.account_id !== accountId || !numeric(source.campaign_id) ||
+        source.configured_status !== 'PAUSED') {
+      return respond(res, 409, { error: 'Select a paused ad on the connected Meta account.' });
+    }
+    const targets = [];
+    let after;
+    for (let i = 0; i < 20; i++) {
+      const page = await get(source.campaign_id + '/adsets', token, {
+        fields: 'id,name,account_id,campaign_id,configured_status,targeting',
+        limit: '50', ...(after ? { after } : {})
+      });
+      if (!Array.isArray(page.data)) throw new Error('Invalid Meta ad set list.');
+      for (const set of page.data) {
+        if (numeric(set.id) && set.account_id === accountId && set.campaign_id === source.campaign_id &&
+            set.configured_status === 'PAUSED') {
+          targets.push({ id: set.id, name: set.name || set.id, placements: readPlacements(set.targeting) });
+        }
+      }
+      if (!page.paging?.next) return respond(res, 200, { targets });
+      const cursor = page.paging.cursors?.after;
+      if (!cursor || cursor === after) break;
+      after = cursor;
+    }
+    return respond(res, 502, { error: 'Meta did not return the complete ad set list.' });
+  }
+
   async function copyPublishedAd(res, workspace, sourceId, input) {
     const linked = await connection(workspace);
     if (!linked || linked.accountId !== input.accountId) {
@@ -351,17 +382,18 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       return respond(res, 422, { error: 'Copying is available for website traffic ads with link-click optimization and an ad set daily budget.' });
     }
 
-    const name = input.name;
-    const placements = input.placements;
-    const record = await store.readMetaAdCopy(workspace, accountId, sourceId, name) ?? {
-      creativeId: ad.creative.id, campaignId: campaign.id, placements
+    const { name, placements, targetId } = input;
+    const key = targetId ? '#existing:' + targetId : name;
+    const record = await store.readMetaAdCopy(workspace, accountId, sourceId, key) ?? {
+      creativeId: ad.creative.id, campaignId: campaign.id, ...(targetId ? { adSetId: targetId } : { placements })
     };
-    if (record.creativeId !== ad.creative.id || record.campaignId !== campaign.id || !samePlacements(record.placements, placements)) {
-      return respond(res, 409, { error: 'This copy name already belongs to a different creative or placement selection.' });
+    if (record.creativeId !== ad.creative.id || record.campaignId !== campaign.id ||
+        (targetId ? record.adSetId !== targetId : !samePlacements(record.placements, placements))) {
+      return respond(res, 409, { error: 'A previous copy for this destination used a different creative or placement selection.' });
     }
     if (record.pending) return respond(res, 409, { error: 'Check Meta Ads Manager for the result of the previous copy before retrying.' });
 
-    const save = () => store.saveMetaAdCopy(workspace, accountId, sourceId, name, record);
+    const save = () => store.saveMetaAdCopy(workspace, accountId, sourceId, key, record);
     const accountPath = 'act_' + accountId;
     async function create(field, edge, body) {
       if (record[field]) return;
@@ -382,14 +414,16 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       }
     }
 
-    const { targeting_optimization_types, adgroup_id, ...targeting } = sourceSet.targeting;
-    updatePlacements(targeting, placements);
-    await create('adSetId', 'adsets', {
-      name, campaign_id: campaign.id, status: 'PAUSED', daily_budget: budget,
-      billing_event: sourceSet.billing_event, optimization_goal: sourceSet.optimization_goal,
-      destination_type: sourceSet.destination_type, bid_strategy: sourceSet.bid_strategy,
-      targeting: JSON.stringify(targeting)
-    });
+    if (!targetId) {
+      const { targeting_optimization_types, adgroup_id, ...targeting } = sourceSet.targeting;
+      updatePlacements(targeting, placements);
+      await create('adSetId', 'adsets', {
+        name, campaign_id: campaign.id, status: 'PAUSED', daily_budget: budget,
+        billing_event: sourceSet.billing_event, optimization_goal: sourceSet.optimization_goal,
+        destination_type: sourceSet.destination_type, bid_strategy: sourceSet.bid_strategy,
+        targeting: JSON.stringify(targeting)
+      });
+    }
 
     const copiedSet = await get(record.adSetId, token, {
       fields: parentFields + ',campaign_id,targeting,campaign{id,account_id,configured_status}'
@@ -397,12 +431,14 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     if (copiedSet.id !== record.adSetId || copiedSet.account_id !== accountId ||
         copiedSet.campaign_id !== campaign.id || copiedSet.configured_status !== 'PAUSED' ||
         copiedSet.campaign?.id !== campaign.id || copiedSet.campaign.account_id !== accountId ||
-        copiedSet.campaign.configured_status !== 'PAUSED' || !samePlacements(readPlacements(copiedSet.targeting), placements)) {
-      return respond(res, 409, { error: 'Meta did not confirm the new ad set, placements, and parent campaign are paused. Check Ads Manager.' });
+        copiedSet.campaign.configured_status !== 'PAUSED' ||
+        (!targetId && !samePlacements(readPlacements(copiedSet.targeting), placements))) {
+      return respond(res, 409, { error: 'Meta could not verify the destination settings and paused delivery. Check the ad set and campaign in Ads Manager.' });
     }
 
     await create('adId', 'ads', {
-      name: (ad.name || 'Ad').slice(0, 120) + ' · SocialForge copy', adset_id: record.adSetId,
+      name: (ad.name || 'Ad').slice(0, 120) + (targetId ? ' · Existing set copy' : ' · SocialForge copy'),
+      adset_id: record.adSetId,
       status: 'PAUSED', creative: JSON.stringify({ creative_id: record.creativeId })
     });
     const copy = await get(record.adId, token, {
@@ -617,16 +653,27 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       }
     }
     const adCopy = path.match(/^\/ads\/(\d{1,32})\/copy$/);
+    if (adCopy && req.method === 'GET') {
+      try {
+        return await listCopyTargets(res, workspace, adCopy[1]);
+      } catch (error) {
+        return respond(res, error.metaRate ? 429 : 502, { error: error.metaMessage || 'Could not load paused ad sets from Meta.' });
+      }
+    }
     if (adCopy && req.method === 'PUT') {
       if (req.headers.origin !== url.origin) return respond(res, 403, { error: 'Open SocialForge to copy an ad.' });
       let input;
       try { input = await readJson(req); } catch { /* Rejected below. */ }
       const name = typeof input?.name === 'string' ? input.name.trim() : '';
-      if (!numeric(input?.accountId) || !name || name.length > 100 ||
-          !Array.isArray(input.placements) || !input.placements.length ||
-          input.placements.some(value => !placementOptions.has(value)) ||
-          new Set(input.placements).size !== input.placements.length) {
-        return respond(res, 400, { error: 'Enter an ad set name and choose its placements.' });
+      const targetId = input?.targetId;
+      const validDestination = targetId !== undefined ? numeric(targetId) : (
+        name && name.length <= 100 && !name.startsWith('#existing:') &&
+        Array.isArray(input?.placements) && input.placements.length &&
+        input.placements.every(value => placementOptions.has(value)) &&
+        new Set(input.placements).size === input.placements.length
+      );
+      if (!numeric(input?.accountId) || !validDestination) {
+        return respond(res, 400, { error: 'Choose an existing ad set or enter a name and placements for a new one.' });
       }
       try {
         const result = await store.withMetaDeliveryLock(input.accountId, () =>

@@ -289,19 +289,49 @@ const copyForm = document.getElementById('copy-ad-form');
 const copyStatus = document.getElementById('copy-ad-status');
 const copySubmit = copyForm?.querySelector('[type="submit"]');
 const copyClose = document.getElementById('copy-ad-close');
+const copyNew = document.getElementById('copy-ad-new');
+const copyExisting = document.getElementById('copy-ad-existing');
 let copySelection;
 let copyBusy = false;
 
-function openAdCopy(ad, account) {
-  copySelection = { ad, account };
-  copyForm.reset();
-  copyForm.elements.name.value = ad.name.slice(0, 88) + ' · Copy';
-  document.getElementById('copy-ad-name').textContent = ad.name;
+async function showCopyDestination() {
+  const selection = copySelection;
+  const { mode, targetId } = copyForm.elements;
+  const existing = mode.value === 'existing';
+  copyNew.hidden = copyNew.disabled = existing;
+  copyExisting.hidden = copyExisting.disabled = !existing;
   copyStatus.textContent = '';
-  copySubmit.disabled = false;
-  copyDialog.showModal();
+  copySubmit.disabled = existing;
+  if (!existing) return;
+
+  targetId.replaceChildren(new Option('Choose a paused ad set', ''));
+  copyStatus.textContent = 'Loading paused ad sets in this campaign…';
+  try {
+    const { targets } = await request(selection.endpoint);
+    if (copySelection !== selection || !copyDialog.open || mode.value !== 'existing') return;
+    for (const target of targets) {
+      const placements = target.placements?.map(value => value.split('-')
+        .map(word => word[0].toUpperCase() + word.slice(1)).join(' ')).join(', ');
+      targetId.append(new Option(placements ? target.name + ' · ' + placements : target.name, target.id));
+    }
+    copyStatus.textContent = targets.length ? '' : 'There are no eligible paused ad sets in this campaign.';
+  } catch (error) {
+    if (copySelection === selection && copyDialog.open && mode.value === 'existing') copyStatus.textContent = error.message;
+  }
 }
 
+function openAdCopy(ad, account) {
+  copySelection = { account, endpoint: connectionEndpoint + '/ads/' + ad.id + '/copy' };
+  copyForm.reset();
+  copyForm.elements.mode.disabled = false;
+  copyForm.elements.name.value = ad.name.slice(0, 88) + ' · Copy';
+  document.getElementById('copy-ad-name').textContent = ad.name;
+  copyDialog.showModal();
+  void showCopyDestination();
+}
+
+copyForm?.elements.mode?.addEventListener('change', () => void showCopyDestination());
+copyForm?.elements.targetId?.addEventListener('change', event => { copySubmit.disabled = !event.target.value; });
 copyClose?.addEventListener('click', () => copyDialog.close());
 copyDialog?.addEventListener('cancel', event => {
   if (copyBusy) event.preventDefault();
@@ -309,16 +339,17 @@ copyDialog?.addEventListener('cancel', event => {
 copyForm?.addEventListener('submit', async event => {
   event.preventDefault();
   if (copyBusy) return;
-  const { ad, account } = copySelection;
-  const { name, placements } = copyForm.elements;
-  const selected = ['facebook-' + placements.value, 'instagram-' + placements.value];
-  copyBusy = copySubmit.disabled = copyClose.disabled = name.disabled = placements.disabled = true;
+  const { account, endpoint } = copySelection;
+  const { mode, name, placements, targetId } = copyForm.elements;
+  const existing = mode.value === 'existing';
+  const destination = existing ? { targetId: targetId.value } : {
+    name: name.value, placements: ['facebook-' + placements.value, 'instagram-' + placements.value]
+  };
+  copyBusy = copySubmit.disabled = copyClose.disabled = mode.disabled = copyNew.disabled = copyExisting.disabled = true;
   let completed = false;
-  copyStatus.textContent = 'Creating a paused ad set and ad copy in Meta…';
+  copyStatus.textContent = existing ? 'Creating a paused ad copy in Meta…' : 'Creating a paused ad set and ad copy in Meta…';
   try {
-    const result = await request(connectionEndpoint + '/ads/' + ad.id + '/copy', {
-      accountId: account.id, name: name.value, placements: selected
-    });
+    const result = await request(endpoint, { accountId: account.id, ...destination });
     completed = true;
     const link = document.createElement('a');
     link.href = 'https://www.facebook.com/adsmanager/manage/ads?' +
@@ -332,11 +363,10 @@ copyForm?.addEventListener('submit', async event => {
     copyStatus.textContent = error.message;
   } finally {
     copyBusy = copyClose.disabled = false;
-    copySubmit.disabled = name.disabled = placements.disabled = completed;
+    copySubmit.disabled = mode.disabled = completed;
+    copyNew.disabled = completed || existing;
+    copyExisting.disabled = completed || !existing;
   }
-});
-copyDialog?.addEventListener('close', () => {
-  copyForm.elements.name.disabled = copyForm.elements.placements.disabled = false;
 });
 
 const settingsDialog = document.getElementById('ad-set-settings-dialog');
@@ -483,7 +513,7 @@ async function loadDashboard(after) {
         edit.onclick = () => kind === 'ads' ? void openAdCreative(ad, account) : void openAdSetSettings(ad, account);
         actions.append(edit);
       }
-      if (kind === 'ads' && ad.configuredStatus === 'PAUSED' && copyDialog) {
+      if (kind === 'ads' && ad.configuredStatus === 'PAUSED' && copyDialog && copyNew) {
         const copy = document.createElement('button');
         copy.type = 'button';
         copy.className = 'secondary';

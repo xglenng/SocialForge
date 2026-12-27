@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paid ads · SocialForge</title>
-<link rel="stylesheet" href="/styles.css?v=copy-image-ad">
+<link rel="stylesheet" href="/styles.css?v=copy-existing-ad-set">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js?v=copy-image-ad" defer></script>
+<script src="/paid-ads-account.js?v=copy-existing-ad-set" defer></script>
 </head>
 <body class="paid-ads-page">
 <main class="account-shell paid-ads-shell">
@@ -154,18 +154,32 @@
     </div>
   </dialog>
   <dialog id="copy-ad-dialog" class="account-card paid-ads-dialog" aria-labelledby="copy-ad-title">
-    <h2 id="copy-ad-title">Copy ad to a new ad set</h2>
+    <h2 id="copy-ad-title">Copy ad to an ad set</h2>
     <p id="copy-ad-name"></p>
     <form id="copy-ad-form" class="form-stack">
-      <label>New ad set name <input name="name" maxlength="100" required></label>
-      <label>Placements
-        <select name="placements">
-          <option value="feed">Facebook and Instagram Feed</option>
-          <option value="reels">Facebook and Instagram Reels</option>
-          <option value="stories">Facebook and Instagram Stories</option>
+      <label>Destination
+        <select name="mode">
+          <option value="new">New ad set</option>
+          <option value="existing">Existing ad set</option>
         </select>
       </label>
-      <p>The new ad set uses the source audience and daily budget. The ad set and ad copy start paused.</p>
+      <fieldset id="copy-ad-new">
+        <legend>New ad set</legend>
+        <label>New ad set name <input name="name" maxlength="100" required></label>
+        <label>Placements
+          <select name="placements">
+            <option value="feed">Facebook and Instagram Feed</option>
+            <option value="reels">Facebook and Instagram Reels</option>
+            <option value="stories">Facebook and Instagram Stories</option>
+          </select>
+        </label>
+        <p>The new ad set uses the source audience and daily budget.</p>
+      </fieldset>
+      <fieldset id="copy-ad-existing" hidden disabled>
+        <legend>Existing ad set</legend>
+        <label>Paused ad set <select name="targetId" required></select></label>
+        <p>The copy uses this ad set’s existing placements, audience, and budget.</p>
+      </fieldset>
       <p id="copy-ad-status" role="status"></p>
       <div class="workspace-links">
         <button type="submit" class="primary">Create paused copy</button>
