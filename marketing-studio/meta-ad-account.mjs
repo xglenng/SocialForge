@@ -122,10 +122,11 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     return typeof item.objective === 'string';
   }
 
-  async function allTestAdsOff(token, parentId) {
+  async function allTestAdsOff(token, parentId, firstPage) {
+    let page = firstPage;
     let after;
     for (let i = 0; i < 20; i++) {
-      const page = await get(parentId + '/ads', token, {
+      page ??= await get(parentId + '/ads', token, {
         fields: 'id,configured_status', limit: '50', ...(after ? { after } : {})
       });
       if (!Array.isArray(page.data) || page.data.some(ad => !numeric(ad.id) ||
@@ -134,6 +135,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       const cursor = page.paging?.cursors?.after;
       if (!cursor || cursor === after) return false;
       after = cursor;
+      page = null;
     }
     return false;
   }
@@ -261,7 +263,20 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       return respond(res, 409, { error: 'Connect the intended Meta ad account, then refresh the dashboard.' });
     }
     const { accountId, token } = linked;
-    const adSet = await get(id, token, { fields: adSetSettingsFields });
+    const test = input ? await store.readMetaPausedTest(workspace) : null;
+    const verifyTest = id === test?.adSetId;
+    let stage = 'read the ad set';
+    const read = async fields => {
+      try {
+        return await get(id, token, { fields });
+      } catch (error) {
+        error.metaSettingsStage = stage;
+        throw error;
+      }
+    };
+    // Fetch paused parent and child state with the settings to avoid a burst of separate reads before the write.
+    const safetyFields = ',campaign{id,account_id,configured_status},ads.limit(50){id,configured_status}';
+    const adSet = await read(adSetSettingsFields + (verifyTest ? safetyFields : ''));
     if (adSet.id !== id || adSet.account_id !== accountId || !matchesKind(adSet, 'adsets')) {
       return respond(res, 404, { error: 'This ad set is not on the connected Meta ad account.' });
     }
@@ -305,17 +320,18 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     }
 
     if (!Object.keys(patch).length) return respond(res, 200, current);
-    const test = await store.readMetaPausedTest(workspace);
-    if (id === test?.adSetId && adSet.campaign_id === test.campaignId) {
-      const campaign = await get(test.campaignId, token, { fields: 'id,account_id,configured_status' });
-      if (adSet.configured_status !== 'PAUSED' || campaign.account_id !== accountId ||
-          campaign.id !== test.campaignId || campaign.configured_status !== 'PAUSED' ||
-          !await allTestAdsOff(token, id)) {
-        return respond(res, 409, { error: 'Pause the test campaign, ad set, and all its ads before editing this test.' });
+    if (verifyTest) {
+      const campaign = adSet.campaign;
+      if (adSet.configured_status !== 'PAUSED' || adSet.campaign_id !== test.campaignId ||
+          campaign?.account_id !== accountId || campaign.id !== test.campaignId ||
+          campaign.configured_status !== 'PAUSED' || !Array.isArray(adSet.ads?.data) ||
+          !await allTestAdsOff(token, id, adSet.ads)) {
+        return respond(res, 409, { error: 'Meta must confirm the test campaign, ad set, and all its ads are paused before editing.' });
       }
     }
     await graphRequest(id, token, {}, patch);
-    const refreshed = await get(id, token, { fields: adSetSettingsFields });
+    stage = 'verify the saved ad set';
+    const refreshed = await read(adSetSettingsFields);
     const result = adSetSettings(refreshed);
     if (refreshed.id !== id || refreshed.account_id !== accountId ||
         (patch.daily_budget && dailyBudget !== result.dailyBudget) ||
@@ -418,7 +434,9 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
           ? ' Meta estimates ' + Math.ceil(rate.retryAfterSeconds / 60) + ' min before retrying.'
           : ' Meta did not provide a retry time.';
         return respond(res, 429, {
-          error: message + diagnostic + ' The ' + error.metaOperation + ' was rate-limited.' + scope + utilization + retry,
+          error: message + diagnostic + (error.metaSettingsStage
+            ? ' Meta could not ' + error.metaSettingsStage + '.'
+            : ' The ' + error.metaOperation + ' was rate-limited.') + scope + utilization + retry,
           rateLimit: rate
         });
       }
