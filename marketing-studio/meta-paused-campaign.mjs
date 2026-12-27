@@ -4,7 +4,7 @@ import { respond } from './campaign-store.mjs';
 const graph = 'https://graph.facebook.com/v27.0/';
 const digits = id => typeof id === 'string' && /^\d{1,32}$/.test(id);
 
-export function createMetaPausedCampaign(store, { connection }, fetcher = fetch) {
+export function createMetaPausedCampaign(store, { connection, linkedInstagram }, fetcher = fetch) {
 
   async function request(token, path, payload) {
     const multipart = payload instanceof FormData;
@@ -97,8 +97,14 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
       const accountPath = 'act_' + accountId;
       if (!record.creativeId) {
         const username = instagram.username.replace(/^@/, '').toLowerCase();
-        const linked = await request(token, accountPath + '/instagram_accounts?fields=id,username&limit=100');
-        const actor = linked.data?.find(item => digits(item.id) && item.username?.toLowerCase() === username);
+        const matches = item => digits(item?.id) && item.username?.toLowerCase() === username;
+        const identities = await Promise.allSettled([
+          request(token, accountPath + '/instagram_accounts?fields=id,username&limit=100'),
+          request(token, accountPath + '/connected_instagram_accounts?fields=id,username&limit=100'),
+          linkedInstagram?.(workspace, page)
+        ]);
+        const actor = identities.flatMap(result => result.status === 'fulfilled' && result.value
+          ? result.value.data ?? [result.value] : []).find(matches);
         if (!actor) {
           return respond(res, 422, { error: 'Meta did not list @' + username + ' on this ad account. Check Instagram access in Meta Business Settings.' });
         }

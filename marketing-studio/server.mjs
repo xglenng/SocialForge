@@ -82,7 +82,7 @@ const metaAdAccount = createMetaAdAccount(campaignStore, {
   configId: process.env.META_MARKETING_CONFIG_ID,
   publicUrl: SOCIALFORGE_PUBLIC_URL || RENDER_EXTERNAL_URL
 });
-const metaPausedCampaign = createMetaPausedCampaign(campaignStore, { connection: metaAdAccount.connection });
+const metaPausedCampaign = createMetaPausedCampaign(campaignStore, { connection: metaAdAccount.connection, linkedInstagram: facebook.linkedInstagram });
 
 const accountActions = new Map([
   ['/api/account/signup', 'signup'],
