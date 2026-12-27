@@ -27,11 +27,47 @@ let dashboardNext;
 let dashboardRequest = 0;
 
 function deliveryLabel(ad) {
-  if (ad.configuredStatus === 'PAUSED' || ['PAUSED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED'].includes(ad.effectiveStatus)) return 'Paused';
+  if (ad.configuredStatus === 'PAUSED' || ad.effectiveStatus === 'PAUSED') return 'Paused';
+  if (ad.effectiveStatus === 'CAMPAIGN_PAUSED') return 'Campaign paused';
+  if (ad.effectiveStatus === 'ADSET_PAUSED') return 'Ad set paused';
   if (ad.effectiveStatus === 'ACTIVE') return 'Running';
   const flags = { PENDING_REVIEW: 'In review', IN_PROCESS: 'Processing', WITH_ISSUES: 'Has issues',
     DISAPPROVED: 'Rejected', PENDING_BILLING_INFO: 'Billing required' };
   return flags[ad.effectiveStatus] || ad.effectiveStatus?.toLowerCase().replaceAll('_', ' ') || 'Unavailable';
+}
+
+function renderAdControl(cell, statusCell, ad, accountId) {
+  if (!['PAUSED', 'ACTIVE'].includes(ad.configuredStatus)) return;
+  const control = document.createElement('button');
+  control.type = 'button';
+  control.className = 'secondary';
+  const updateLabel = () => {
+    const label = ad.configuredStatus === 'PAUSED' ? 'Resume' : 'Pause';
+    control.textContent = label;
+    control.setAttribute('aria-label', label + ' ' + ad.name);
+  };
+  updateLabel();
+  control.onclick = async () => {
+    control.disabled = true;
+    const desired = ad.configuredStatus === 'PAUSED' ? 'ACTIVE' : 'PAUSED';
+    dashboardStatus.textContent = 'Updating ad status in Meta…';
+    try {
+      const result = await request(connectionEndpoint + '/ads/' + ad.id + '/status', {
+        accountId, status: desired
+      });
+      Object.assign(ad, result);
+      statusCell.textContent = deliveryLabel(ad);
+      updateLabel();
+      dashboardStatus.textContent = desired === 'PAUSED' ? 'Meta confirmed the ad was paused.'
+        : 'Meta confirmed the ad was switched on. Delivery depends on its campaign and ad set.';
+      if (!testSection.hidden) void loadTest();
+    } catch (error) {
+      dashboardStatus.textContent = error.message;
+    } finally {
+      control.disabled = false;
+    }
+  };
+  cell.append(control);
 }
 
 async function loadDashboard(after) {
@@ -65,8 +101,10 @@ async function loadDashboard(after) {
       detail.target = '_blank';
       detail.rel = 'noopener noreferrer';
       title.append(detail);
-      row.insertCell().textContent = deliveryLabel(ad);
+      const delivery = row.insertCell();
+      delivery.textContent = deliveryLabel(ad);
       row.insertCell().textContent = ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend));
+      renderAdControl(row.insertCell(), delivery, ad, account.id);
       dashboardRows.append(row);
     }
     dashboardResults.hidden = dashboardAdIds.size === 0;
