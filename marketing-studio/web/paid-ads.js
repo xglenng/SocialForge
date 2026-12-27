@@ -42,6 +42,15 @@ function deliveryLabel(ad) {
   return flags[ad.effectiveStatus] || ad.effectiveStatus?.toLowerCase().replaceAll('_', ' ') || 'Unavailable';
 }
 
+function showDelivery(cell, ad) {
+  const badge = document.createElement('span');
+  badge.className = 'paid-ads-delivery';
+  const label = deliveryLabel(ad);
+  badge.dataset.state = label === 'Running' ? 'running' : label.toLowerCase().includes('paused') ? 'paused' : 'other';
+  badge.textContent = label;
+  cell.replaceChildren(badge);
+}
+
 function renderAdControl(cell, statusCell, ad, accountId, kind) {
   const { singular } = dashboardViews[kind];
   if (!['PAUSED', 'ACTIVE'].includes(ad.configuredStatus)) return;
@@ -63,7 +72,7 @@ function renderAdControl(cell, statusCell, ad, accountId, kind) {
         accountId, status: desired
       });
       Object.assign(ad, result);
-      statusCell.textContent = deliveryLabel(ad);
+      showDelivery(statusCell, ad);
       updateLabel();
       dashboardStatus.textContent = 'Meta confirmed the ' + singular + (desired === 'PAUSED' ? ' was paused.' : ' was switched on.');
       if (!testSection.hidden) void loadTest();
@@ -176,7 +185,7 @@ async function loadDashboard(after) {
       detail.rel = 'noopener noreferrer';
       title.append(detail);
       const delivery = row.insertCell();
-      delivery.textContent = deliveryLabel(ad);
+      showDelivery(delivery, ad);
       row.insertCell().textContent = ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend));
       const actions = row.insertCell();
       renderAdControl(actions, delivery, ad, account.id, kind);
