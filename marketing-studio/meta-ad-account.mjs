@@ -445,7 +445,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
           return respond(res, 404, { error: 'This ad is not on the connected Meta ad account.' });
         }
         const result = await get(ad.id + '/previews', token, { ad_format: format }).catch(error => {
-          if (!ad.creative?.object_story_spec?.link_data) throw error;
+          const story = ad.creative?.object_story_spec;
+          if (!story?.link_data && !story?.video_data) throw error;
           return {};
         });
         const source = result.data?.[0]?.body?.match(/<iframe\b[^>]*?\ssrc=["']([^"']+)["']/i)?.[1];
@@ -459,10 +460,26 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
           }
         }
         const story = ad.creative?.object_story_spec;
-        const link = story?.link_data;
-        let image = [ad.creative?.image_url, link?.picture, ad.creative?.thumbnail_url]
+        const videoData = story?.video_data;
+        const videoId = videoData?.video_id;
+        const link = videoData || story?.link_data;
+        const destination = videoData ? videoData.call_to_action?.value?.link : link?.link;
+        let video = '';
+        if (numeric(videoId)) {
+          const test = await store.readMetaPausedTest(workspace);
+          const original = Object.values(test?.ads ?? {}).find(publication =>
+            publication.id === ad.id && publication.creativeId === ad.creative.id && publication.videoId === videoId &&
+            /^[a-f0-9-]{36}$/i.test(publication.mediaId));
+          if (original) {
+            video = '/api/media/' + encodeURIComponent(original.mediaId);
+          } else {
+            const asset = await get(videoId, token, { fields: 'id,source' }).catch(() => null);
+            if (asset?.id === videoId && previewImage(asset.source, token)) video = asset.source;
+          }
+        }
+        let image = [ad.creative?.image_url, link?.picture, videoData?.image_url, ad.creative?.thumbnail_url]
           .find(value => previewImage(value, token));
-        if (link && !image) {
+        if (link && !videoData && !image) {
           const draft = await store.readPaidAdDraft(workspace);
           const key = draft && hash(JSON.stringify(draft));
           const test = key && await store.readMetaPausedTest(workspace);
@@ -473,7 +490,10 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
             image = '/api/media/' + encodeURIComponent(draft.mediaId);
           }
         }
-        if (link && image && !link.child_attachments?.length) {
+        if (videoData && !video) {
+          return respond(res, 502, { error: 'Meta did not provide playable video for this creative. Open the preview in Meta Ads Manager.' });
+        }
+        if (link && (video || image) && !link.child_attachments?.length) {
           let advertiser = '';
           let avatar = '';
           if (platform === 'facebook' || platform.startsWith('facebook-')) {
@@ -494,7 +514,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
             if (previewImage(instagram?.profile_picture_url, token)) avatar = instagram.profile_picture_url;
           }
           return respond(res, 200, { creative: {
-            advertiser, avatar, image, caption: link.message || '', destination: link.link || '', headline: link.name || '',
+            advertiser, avatar, image: image || '', video, caption: link.message || '',
+            destination: destination || '', headline: link.name || link.title || '',
             callToAction: link.call_to_action?.type || ''
           } });
         }

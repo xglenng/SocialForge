@@ -125,11 +125,25 @@ function renderFeedPreview(creative, platform) {
   card.append(header);
   if (facebook && !vertical) addText(card, 'p', creative.caption);
 
-  const image = document.createElement('img');
-  image.alt = 'Published ad image';
-  image.referrerPolicy = 'no-referrer';
-  image.src = creative.image;
-  card.append(image);
+  if (creative.video) {
+    const player = document.createElement('video');
+    player.controls = true;
+    player.playsInline = true;
+    player.preload = 'metadata';
+    player.setAttribute('aria-label', 'Published ad video');
+    if (creative.image) player.poster = creative.image;
+    player.src = creative.video;
+    player.addEventListener('error', () => {
+      if (card.isConnected) adPreviewStatus.textContent = 'This video could not load. Open the preview in Meta Ads Manager.';
+    });
+    card.append(player);
+  } else {
+    const image = document.createElement('img');
+    image.alt = 'Published ad image';
+    image.referrerPolicy = 'no-referrer';
+    image.src = creative.image;
+    card.append(image);
+  }
 
   const destination = document.createElement('div');
   destination.className = 'paid-ads-feed-destination';

@@ -69,7 +69,9 @@ export function createMetaPausedCampaign(store, { connection, linkedInstagram },
     const previous = test.ads?.[key];
     if (previous?.id) return respond(res, 200, { ad: await adStatus(token, accountId, test, previous.id) });
     const media = await store.readMedia(workspace, draft.mediaId);
-    if (media?.type !== 'image/jpeg') return respond(res, 422, { error: 'Select a JPEG image to publish this paused test.' });
+    if (!['image/jpeg', 'video/mp4'].includes(media?.type)) {
+      return respond(res, 422, { error: 'Select a JPEG image or MP4 video to publish this paused test.' });
+    }
 
     const [page, instagram, set] = await Promise.all([
       store.readFacebook(workspace), store.readInstagram(workspace),
@@ -108,18 +110,36 @@ export function createMetaPausedCampaign(store, { connection, linkedInstagram },
         if (!actor) {
           return respond(res, 422, { error: 'Meta did not list @' + username + ' on this ad account. Check Instagram access in Meta Business Settings.' });
         }
-        const upload = new FormData();
-        upload.append('filename', new Blob([media.bytes], { type: 'image/jpeg' }), 'socialforge-ad.jpg');
-        const image = await request(token, accountPath + '/adimages', upload);
-        const hash = Object.values(image.images ?? {})[0]?.hash;
-        if (typeof hash !== 'string' || !hash) throw new Error('Meta returned no image hash.');
-        const creative = await request(token, accountPath + '/adcreatives', {
-          name: draft.name,
-          object_story_spec: {
-            page_id: page.page_id, instagram_user_id: actor.id,
-            link_data: { link: draft.destination, message: draft.caption, image_hash: hash,
-              call_to_action: { type: 'LEARN_MORE', value: { link: draft.destination } } }
+        const callToAction = { type: 'LEARN_MORE', value: { link: draft.destination } };
+        const story = { page_id: page.page_id, instagram_user_id: actor.id };
+        if (media.type === 'video/mp4') {
+          if (!record.videoId) {
+            const upload = new FormData();
+            upload.append('source', new Blob([media.bytes], { type: media.type }), 'socialforge-ad.mp4');
+            const video = await request(token, accountPath + '/advideos', upload);
+            if (!digits(video.id)) throw new Error('Meta returned no video ID.');
+            record.videoId = video.id;
+            record.mediaId = draft.mediaId;
+            await store.updateMetaPausedAd(workspace, key, record);
           }
+          const video = await request(token, record.videoId + '?fields=id,status,thumbnails');
+          const thumbnails = video.thumbnails?.data ?? [];
+          const thumbnail = thumbnails.find(item => item.is_preferred)?.uri || thumbnails[0]?.uri;
+          if (video.id !== record.videoId || video.status?.video_status !== 'ready' || !thumbnail) {
+            return respond(res, 409, { error: 'Meta is still processing the uploaded video. Retry Publish paused ad when it is ready.' });
+          }
+          story.video_data = { video_id: record.videoId, image_url: thumbnail, message: draft.caption,
+            title: draft.name, call_to_action: callToAction };
+        } else {
+          const upload = new FormData();
+          upload.append('filename', new Blob([media.bytes], { type: media.type }), 'socialforge-ad.jpg');
+          const image = await request(token, accountPath + '/adimages', upload);
+          const imageHash = Object.values(image.images ?? {})[0]?.hash;
+          if (typeof imageHash !== 'string' || !imageHash) throw new Error('Meta returned no image hash.');
+          story.link_data = { link: draft.destination, message: draft.caption, image_hash: imageHash, call_to_action: callToAction };
+        }
+        const creative = await request(token, accountPath + '/adcreatives', {
+          name: draft.name, object_story_spec: story
         });
         if (!digits(creative.id)) throw new Error('Meta returned no creative ID.');
         record.creativeId = creative.id;
