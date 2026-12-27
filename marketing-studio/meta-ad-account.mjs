@@ -439,6 +439,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
               ![...parsed.searchParams.keys()].some(key => /token|secret/i.test(key));
           } catch { return false; }
         });
+        let matchesPublishedDraft = false;
         if (link && !image) {
           const draft = await store.readPaidAdDraft(workspace);
           const key = draft && hash(JSON.stringify(draft));
@@ -447,12 +448,21 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
           if (published?.id === ad.id && published.creativeId === ad.creative.id &&
               draft.caption === link.message && new URL(draft.destination).href === new URL(link.link).href &&
               /^[a-f0-9-]{36}$/i.test(draft.mediaId)) {
+            matchesPublishedDraft = true;
             image = '/api/media/' + encodeURIComponent(draft.mediaId);
           }
         }
         if (link && image && !link.child_attachments?.length) {
+          let advertiser = '';
+          if (platform === 'facebook') {
+            const page = await store.readFacebook(workspace);
+            if (page?.page_id === story.page_id) advertiser = page.name || '';
+          } else if (matchesPublishedDraft) {
+            const instagram = await store.readInstagram(workspace);
+            if (instagram?.username) advertiser = '@' + instagram.username.replace(/^@/, '');
+          }
           return respond(res, 200, { creative: {
-            image, caption: link.message || '', destination: link.link || '', headline: link.name || '',
+            advertiser, image, caption: link.message || '', destination: link.link || '', headline: link.name || '',
             callToAction: link.call_to_action?.type || ''
           } });
         }

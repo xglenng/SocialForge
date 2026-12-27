@@ -95,23 +95,50 @@ function renderFeedPreview(creative, platform) {
   const card = document.createElement('article');
   card.className = 'paid-ads-feed-preview';
   card.dataset.platform = platform;
-  const addText = (tag, value) => {
+  const facebook = platform === 'facebook';
+  const addText = (parent, tag, value) => {
     if (!value) return;
     const element = document.createElement(tag);
     element.textContent = value;
-    card.append(element);
+    parent.append(element);
   };
-  addText('strong', platform === 'facebook' ? 'Facebook Feed' : 'Instagram Feed');
-  if (platform === 'facebook') addText('p', creative.caption);
+
+  const header = document.createElement('header');
+  const avatar = document.createElement('span');
+  avatar.className = 'paid-ads-feed-avatar';
+  avatar.setAttribute('aria-hidden', 'true');
+  avatar.textContent = creative.advertiser?.replace(/^@/, '').trim().charAt(0).toUpperCase() || (facebook ? 'f' : 'ig');
+  const identity = document.createElement('div');
+  addText(identity, 'strong', creative.advertiser || (facebook ? 'Facebook Feed' : 'Instagram Feed'));
+  addText(identity, 'small', 'Sponsored');
+  header.append(avatar, identity);
+  card.append(header);
+  if (facebook) addText(card, 'p', creative.caption);
+
   const image = document.createElement('img');
   image.alt = 'Published ad image';
   image.referrerPolicy = 'no-referrer';
   image.src = creative.image;
   card.append(image);
-  addText('strong', creative.headline);
-  addText('span', creative.callToAction.replaceAll('_', ' ').toLowerCase());
-  if (platform === 'instagram') addText('p', creative.caption);
-  addText('small', creative.destination);
+
+  const destination = document.createElement('div');
+  destination.className = 'paid-ads-feed-destination';
+  const destinationText = document.createElement('div');
+  let domain = '';
+  try { domain = new URL(creative.destination).hostname; } catch { /* No website destination. */ }
+  addText(destinationText, 'small', domain);
+  addText(destinationText, 'strong', creative.headline);
+  destination.append(destinationText);
+  addText(destination, 'span', creative.callToAction.toLowerCase().replaceAll('_', ' '));
+  if (domain || creative.headline || creative.callToAction) card.append(destination);
+
+  if (!facebook && creative.caption) {
+    const caption = document.createElement('p');
+    addText(caption, 'strong', creative.advertiser);
+    if (creative.advertiser) caption.append(' ');
+    caption.append(creative.caption);
+    card.append(caption);
+  }
   adPreviewMedia.replaceChildren(card);
   adPreviewStatus.textContent = 'SocialForge preview of the published creative';
 }
