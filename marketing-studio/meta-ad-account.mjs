@@ -430,7 +430,9 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         ['facebook', 'MOBILE_FEED_STANDARD'],
         ['instagram', 'INSTAGRAM_STANDARD'],
         ['facebook-stories', 'FACEBOOK_STORY_MOBILE'],
-        ['instagram-stories', 'INSTAGRAM_STORY']
+        ['instagram-stories', 'INSTAGRAM_STORY'],
+        ['facebook-reels', 'FACEBOOK_REELS_MOBILE'],
+        ['instagram-reels', 'INSTAGRAM_REELS']
       ]);
       const format = formats.get(platform);
       if (!format) return respond(res, 400, { error: 'Choose a Facebook or Instagram placement.' });
@@ -474,7 +476,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         if (link && image && !link.child_attachments?.length) {
           let advertiser = '';
           let avatar = '';
-          if (platform === 'facebook' || platform === 'facebook-stories') {
+          if (platform === 'facebook' || platform.startsWith('facebook-')) {
             const connectedPage = await store.readFacebook(workspace);
             const page = connectedPage?.page_id === story.page_id ? connectedPage : null;
             const fields = 'id,name,picture.width(96).height(96)';

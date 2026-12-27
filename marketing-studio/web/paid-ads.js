@@ -96,9 +96,9 @@ function renderFeedPreview(creative, platform) {
   card.className = 'paid-ads-feed-preview';
   card.dataset.platform = platform;
   const placement = adPreviewButtons.find(button => button.dataset.platform === platform)?.textContent;
-  const stories = platform.endsWith('-stories');
+  const vertical = platform.endsWith('-stories') || platform.endsWith('-reels');
   const facebook = platform.startsWith('facebook');
-  if (stories) card.classList.add('paid-ads-story-preview');
+  if (vertical) card.classList.add('paid-ads-vertical-preview');
   const addText = (parent, tag, value) => {
     if (!value) return;
     const element = document.createElement(tag);
@@ -123,7 +123,7 @@ function renderFeedPreview(creative, platform) {
   addText(identity, 'small', 'Sponsored');
   header.append(avatar, identity);
   card.append(header);
-  if (facebook && !stories) addText(card, 'p', creative.caption);
+  if (facebook && !vertical) addText(card, 'p', creative.caption);
 
   const image = document.createElement('img');
   image.alt = 'Published ad image';
@@ -142,7 +142,7 @@ function renderFeedPreview(creative, platform) {
   addText(destination, 'span', creative.callToAction.toLowerCase().replaceAll('_', ' '));
   if (domain || creative.headline || creative.callToAction) card.append(destination);
 
-  if (!facebook && !stories && creative.caption) {
+  if (!facebook && !vertical && creative.caption) {
     const caption = document.createElement('p');
     addText(caption, 'strong', creative.advertiser);
     if (creative.advertiser) caption.append(' ');
