@@ -79,16 +79,29 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         if (account.account_id !== accountId || !/^[A-Z]{3}$/.test(account.currency) || !Array.isArray(page.data)) {
           throw new Error('Invalid Meta ads response.');
         }
+        function spendFrom(rows) {
+          if (!Array.isArray(rows)) return null;
+          if (rows.length === 0) return '0.00';
+          const spend = rows[0]?.spend;
+          return typeof spend === 'string' && /^\d+(?:\.\d+)?$/.test(spend) ? spend : null;
+        }
         const ads = page.data.filter(ad => numeric(ad.id)).map(ad => {
-          const rows = ad.insights?.data;
-          const spend = rows?.[0]?.spend;
           return {
             id: ad.id, name: String(ad.name || ad.id).slice(0, 250),
             configuredStatus: ad.configured_status, effectiveStatus: ad.effective_status,
-            spend: typeof spend === 'string' && /^\d+(?:\.\d+)?$/.test(spend) ? spend
-              : Array.isArray(rows) && rows.length === 0 ? '0.00' : null
+            spend: spendFrom(ad.insights?.data)
           };
         });
+        // Meta can omit the expanded insights edge for ads with no delivery.
+        const missingSpend = ads.filter(ad => ad.spend === null);
+        for (let i = 0; i < missingSpend.length; i += 5) {
+          await Promise.all(missingSpend.slice(i, i + 5).map(async ad => {
+            try {
+              const result = await get(ad.id + '/insights', token, { fields: 'spend', date_preset: 'maximum' });
+              ad.spend = spendFrom(result.data);
+            } catch { /* Show unavailable when Meta cannot confirm spend. */ }
+          }));
+        }
         const cursor = page.paging?.cursors?.after;
         const next = page.paging?.next && typeof cursor === 'string' && cursor !== after && cursor.length <= 2048 ? cursor : null;
         return respond(res, 200, { account: { id: accountId, name: account.name || accountId, currency: account.currency }, ads, next });
