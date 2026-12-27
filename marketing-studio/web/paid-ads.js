@@ -85,6 +85,77 @@ function renderAdControl(cell, statusCell, ad, accountId, kind) {
   cell.append(control);
 }
 
+const creativeDialog = document.getElementById('ad-creative-dialog');
+const creativeForm = document.getElementById('ad-creative-form');
+const creativeFields = creativeForm.querySelector('fieldset');
+const creativeSave = creativeForm.querySelector('[type="submit"]');
+const creativeStatus = document.getElementById('ad-creative-status');
+const creativeRestore = document.getElementById('ad-creative-restore');
+const creativeClose = document.getElementById('ad-creative-close');
+let creativeSelection;
+
+function showCreative(selection, data) {
+  selection.creativeId = data.creativeId;
+  creativeForm.elements.caption.value = data.caption;
+  creativeForm.elements.destination.value = data.destination;
+  creativeForm.elements.mediaId.value = '';
+  creativeRestore.hidden = !data.canRestore;
+  creativeSave.disabled = creativeFields.disabled = false;
+}
+
+async function openAdCreative(ad, account) {
+  const selection = { accountId: account.id, endpoint: connectionEndpoint + '/ads/' + ad.id + '/creative' };
+  creativeSelection = selection;
+  document.getElementById('ad-creative-name').textContent = ad.name;
+  creativeForm.reset();
+  creativeForm.elements.mediaId.replaceChildren(new Option('Keep current image', ''));
+  for (const asset of assets.values()) {
+    if (asset.type === 'image/jpeg') creativeForm.elements.mediaId.append(new Option(asset.name, asset.id));
+  }
+  creativeRestore.hidden = true;
+  creativeSave.disabled = creativeFields.disabled = true;
+  creativeStatus.textContent = 'Reading creative from Meta…';
+  creativeDialog.showModal();
+  try {
+    const data = await request(selection.endpoint);
+    if (creativeSelection !== selection || !creativeDialog.open) return;
+    showCreative(selection, data);
+    creativeStatus.textContent = '';
+  } catch (error) {
+    if (creativeSelection === selection) creativeStatus.textContent = error.message;
+  }
+}
+
+async function updateCreative(restore) {
+  const { endpoint, accountId, creativeId } = creativeSelection;
+  const { caption, destination, mediaId } = creativeForm.elements;
+  creativeSave.disabled = creativeFields.disabled = creativeRestore.disabled = creativeClose.disabled = true;
+  creativeStatus.textContent = restore ? 'Restoring creative in Meta…' : 'Saving creative in Meta…';
+  try {
+    const changes = restore ? { restore: true } : {
+      caption: caption.value, destination: destination.value, mediaId: mediaId.value
+    };
+    const data = await request(endpoint, { accountId, creativeId, ...changes });
+    showCreative(creativeSelection, data);
+    creativeStatus.textContent = restore ? 'Meta confirmed the previous creative was restored. The ad remains paused.'
+      : 'Meta confirmed the creative was saved. The ad remains paused.';
+  } catch (error) {
+    creativeStatus.textContent = error.message;
+  } finally {
+    creativeSave.disabled = creativeFields.disabled = creativeRestore.disabled = creativeClose.disabled = false;
+  }
+}
+
+creativeForm.onsubmit = event => {
+  event.preventDefault();
+  void updateCreative(false);
+};
+creativeRestore.onclick = () => void updateCreative(true);
+creativeClose.onclick = () => creativeDialog.close();
+creativeDialog.addEventListener('cancel', event => {
+  if (creativeClose.disabled) event.preventDefault();
+});
+
 const settingsDialog = document.getElementById('ad-set-settings-dialog');
 const settingsForm = document.getElementById('ad-set-settings-form');
 const settingsStatus = document.getElementById('ad-set-settings-status');
@@ -202,13 +273,13 @@ async function loadDashboard(after) {
       row.insertCell().textContent = ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend));
       const actions = row.insertCell();
       renderAdControl(actions, delivery, ad, account.id, kind);
-      if (kind === 'adsets') {
+      if (kind === 'adsets' || kind === 'ads') {
         const edit = document.createElement('button');
         edit.type = 'button';
         edit.className = 'secondary';
-        edit.textContent = 'Edit';
-        edit.setAttribute('aria-label', 'Edit settings for ' + ad.name);
-        edit.onclick = () => void openAdSetSettings(ad, account);
+        edit.textContent = kind === 'ads' ? 'Edit creative' : 'Edit';
+        edit.setAttribute('aria-label', edit.textContent + ' for ' + ad.name);
+        edit.onclick = () => kind === 'ads' ? void openAdCreative(ad, account) : void openAdSetSettings(ad, account);
         actions.append(edit);
       }
       dashboardRows.append(row);

@@ -160,6 +160,11 @@ export async function createCampaignStore(connectionString) {
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_paused_tests (
       workspace text PRIMARY KEY, account_id text NOT NULL, test jsonb NOT NULL
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_meta_creative_revisions (
+      workspace text NOT NULL, account_id text NOT NULL, ad_id text NOT NULL,
+      creative_id text NOT NULL, previous_creative_id text NOT NULL,
+      PRIMARY KEY (workspace, account_id, ad_id, creative_id)
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_paid_ad_drafts (
       workspace text PRIMARY KEY, draft jsonb NOT NULL
     )`);
@@ -1162,6 +1167,19 @@ export async function createCampaignStore(connectionString) {
         ON CONFLICT (workspace) DO UPDATE SET account_id = EXCLUDED.account_id,
           account_name = EXCLUDED.account_name, credential = EXCLUDED.credential`, [workspace, accountId]);
       return result.rowCount === 1;
+    },
+    async recordMetaCreativeRevision(workspace, accountId, adId, creativeId, previousId) {
+      await pool.query(`INSERT INTO socialforge_meta_creative_revisions
+        (workspace, account_id, ad_id, creative_id, previous_creative_id)
+        VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+      [workspace, accountId, adId, creativeId, previousId]);
+    },
+    async readMetaCreativeRevision(workspace, accountId, adId, creativeId) {
+      const { rows: [row] } = await pool.query(`SELECT previous_creative_id
+        FROM socialforge_meta_creative_revisions
+        WHERE workspace = $1 AND account_id = $2 AND ad_id = $3 AND creative_id = $4`,
+      [workspace, accountId, adId, creativeId]);
+      return row?.previous_creative_id;
     },
     async withMetaDeliveryLock(accountId, action) {
       const client = await pool.connect();

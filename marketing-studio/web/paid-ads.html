@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paid ads · SocialForge</title>
-<link rel="stylesheet" href="/styles.css?v=ad-set-placements">
+<link rel="stylesheet" href="/styles.css?v=ad-creative-editor">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js?v=ad-set-placements" defer></script>
+<script src="/paid-ads-account.js?v=ad-creative-editor" defer></script>
 </head>
 <body class="paid-ads-page">
 <main class="account-shell paid-ads-shell">
@@ -128,6 +128,24 @@
       <div class="workspace-links">
         <button type="submit" class="primary">Save ad set</button>
         <button id="ad-set-settings-close" type="button" class="secondary">Close</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="ad-creative-dialog" class="account-card paid-ads-dialog" aria-labelledby="ad-creative-title">
+    <h2 id="ad-creative-title">Edit ad creative</h2>
+    <p id="ad-creative-name"></p>
+    <form id="ad-creative-form" class="form-stack">
+      <fieldset>
+        <legend>Image ad</legend>
+        <label>Image <select name="mediaId"></select></label>
+        <label>Caption <textarea name="caption" required maxlength="2200" rows="4"></textarea></label>
+        <label>Destination URL <input name="destination" type="url" required maxlength="2048"></label>
+      </fieldset>
+      <p id="ad-creative-status" role="status"></p>
+      <div class="workspace-links">
+        <button type="submit" class="primary">Save creative</button>
+        <button id="ad-creative-restore" type="button" class="secondary" hidden>Restore previous creative</button>
+        <button id="ad-creative-close" type="button" class="secondary">Close</button>
       </div>
     </form>
   </dialog>

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
+import { createMetaAdCreativeEditor } from './meta-ad-creative-editor.mjs';
 
 export const metaAdAccountPath = '/api/paid-ads/meta';
 const graph = 'https://graph.facebook.com/v27.0/';
@@ -65,7 +66,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     url.search = new URLSearchParams(query);
     const headers = token ? { Authorization: 'Bearer ' + token } : {};
     const response = await fetcher(url, { headers,
-      ...(body ? { method: 'POST', body: new URLSearchParams(body) } : {}),
+      ...(body ? { method: 'POST', body: body instanceof FormData ? body : new URLSearchParams(body) } : {}),
       redirect: 'error', signal: AbortSignal.timeout(12000) });
     const data = await response.json();
     if (!response.ok || data.error) {
@@ -303,6 +304,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     return respond(res, 200, result);
   }
 
+  const editCreative = createMetaAdCreativeEditor({ store, connection, get, graphRequest, allTestAdsOff });
+
   const redirect = (res, result) => res.writeHead(303, {
     Location: '/paid-ads?meta=' + result, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'
   }).end();
@@ -396,6 +399,13 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
           rateLimit: rate
         });
       }
+    }
+    const creative = path.match(/^\/ads\/(\d{1,32})\/creative$/);
+    if (creative && ['GET', 'PUT'].includes(req.method)) {
+      if (req.method === 'PUT' && req.headers.origin !== url.origin) {
+        return respond(res, 403, { error: 'Open SocialForge to edit an ad creative.' });
+      }
+      return await editCreative(req, res, workspace, creative[1]);
     }
     const adStatus = path.match(/^\/(ads|adsets|campaigns)\/(\d{1,32})\/status$/);
     if (adStatus && req.method === 'PUT') {
