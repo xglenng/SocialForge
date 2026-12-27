@@ -1,3 +1,4 @@
+import { placementOptions, readPlacements, updatePlacements } from './meta-ad-placements.mjs';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { readJson, respond } from './campaign-store.mjs';
 import { createMetaAdCreativeEditor } from './meta-ad-creative-editor.mjs';
@@ -204,41 +205,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
   const adSetSettingsFields = 'id,account_id,campaign_id,optimization_goal,configured_status,daily_budget,targeting';
   const countryCode = value => typeof value === 'string' && /^[A-Z]{2}$/.test(value);
 
-  const manualPlacements = {
-    facebook: { feed: 'facebook-feed', story: 'facebook-stories', facebook_reels: 'facebook-reels' },
-    instagram: { stream: 'instagram-feed', story: 'instagram-stories', reels: 'instagram-reels' }
-  };
-  const placementOptions = new Set(Object.values(manualPlacements).flatMap(group => Object.values(group)));
   const samePlacements = (first, second) => Array.isArray(first) && Array.isArray(second) &&
     JSON.stringify(first.slice().sort()) === JSON.stringify(second.slice().sort());
-
-  function readPlacements(targeting) {
-    const platforms = targeting?.publisher_platforms;
-    if (!Array.isArray(platforms) || !platforms.length) return null;
-    const placements = [];
-    for (const platform of platforms) {
-      if (!Object.hasOwn(manualPlacements, platform)) return null;
-      const positions = targeting[platform + '_positions'];
-      const group = manualPlacements[platform];
-      if (!Array.isArray(positions) || !positions.length || positions.some(position => !Object.hasOwn(group, position))) {
-        return null;
-      }
-      placements.push(...positions.map(position => group[position]));
-    }
-    return placements;
-  }
-
-  function updatePlacements(targeting, placements) {
-    targeting.publisher_platforms = [];
-    for (const [platform, options] of Object.entries(manualPlacements)) {
-      const field = platform + '_positions';
-      const selected = Object.keys(options).filter(position => placements.includes(options[position]));
-      delete targeting[field];
-      if (!selected.length) continue;
-      targeting.publisher_platforms.push(platform);
-      targeting[field] = selected;
-    }
-  }
 
   function adSetSettings(adSet) {
     const targeting = adSet.targeting;

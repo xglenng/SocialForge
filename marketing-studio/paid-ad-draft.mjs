@@ -1,7 +1,8 @@
+import { placementOptions } from './meta-ad-placements.mjs';
 import { readJson, respond } from './campaign-store.mjs';
 
 export const paidAdPath = '/api/paid-ad-draft';
-const placements = new Set(['facebook-feed', 'facebook-stories', 'instagram-feed', 'instagram-stories']);
+
 const countries = new Set(['US', 'CA', 'GB', 'AU', 'NZ']);
 
 export function validatePaidAdDraft(input) {
@@ -16,7 +17,7 @@ export function validatePaidAdDraft(input) {
       ageMin < 18 || ageMax > 65 || ageMax < ageMin ||
       !Number.isSafeInteger(dailyBudgetCents) || dailyBudgetCents < 100 || dailyBudgetCents > 1000000 ||
       !Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length ||
-      selected.some(item => !placements.has(item)) ||
+      selected.some(item => !placementOptions.has(item)) ||
       typeof mediaId !== 'string' || !/^[0-9a-f-]{36}$/i.test(mediaId)) return null;
   return {
     name: name.trim(), country, ageMin, ageMax, dailyBudgetCents, placements: selected, mediaId,

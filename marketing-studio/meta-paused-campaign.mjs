@@ -1,3 +1,4 @@
+import { readPlacements, updatePlacements } from './meta-ad-placements.mjs';
 import { createHash } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
 
@@ -80,10 +81,8 @@ export function createMetaPausedCampaign(store, { connection, linkedInstagram },
     if (!digits(page?.page_id) || !instagram?.username) {
       return respond(res, 422, { error: 'Connect the workspace Facebook Page and Instagram professional account first.' });
     }
-    const expected = Object.entries({facebook: 'feed', instagram: 'stream'}).flatMap(([platform, feed]) =>
-      (set.targeting?.[platform + '_positions'] ?? []).map(position =>
-        position === feed ? platform + '-feed' : position === 'story' ? platform + '-stories' : platform + '-' + position));
-    if (JSON.stringify(expected.sort()) !== JSON.stringify([...draft.placements].sort()) ||
+    const expected = readPlacements(set.targeting);
+    if (!expected || JSON.stringify(expected.sort()) !== JSON.stringify([...draft.placements].sort()) ||
         Number(set.daily_budget) !== draft.dailyBudgetCents ||
         set.targeting?.age_min !== draft.ageMin || set.targeting?.age_max !== draft.ageMax ||
         JSON.stringify(set.targeting?.geo_locations?.countries) !== JSON.stringify([draft.country])) {
@@ -236,14 +235,7 @@ export function createMetaPausedCampaign(store, { connection, linkedInstagram },
           }
         }
         const targeting = { geo_locations: { countries: [draft.country] }, age_min: draft.ageMin, age_max: draft.ageMax, targeting_automation: { advantage_audience: 0 }, publisher_platforms: [] };
-        for (const platform of ['facebook', 'instagram']) {
-          const positions = draft.placements.filter(item => item.startsWith(platform + '-'))
-            .map(item => item.endsWith('-stories') ? 'story' : platform === 'instagram' ? 'stream' : 'feed');
-          if (positions.length) {
-            targeting.publisher_platforms.push(platform);
-            targeting[platform + '_positions'] = positions;
-          }
-        }
+        updatePlacements(targeting, draft.placements);
         const adSet = adSetId ? { id: adSetId } : await request(token, 'act_' + accountId + '/adsets', {
           name: draft.name + ' · Paused test', campaign_id: campaignId,
           status: 'PAUSED', daily_budget: draft.dailyBudgetCents, billing_event: 'IMPRESSIONS',
