@@ -1758,3 +1758,6 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .ads-dashboard-table td:nth-child(3) {font-variant-numeric:tabular-nums}
 .ads-dashboard-table td:first-child {width:46%}
 .ads-dashboard-table td:last-child button {width:auto;min-height:34px;padding:5px 8px;font-size:inherit}
+
+#ad-set-settings-dialog {width:min(560px, calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;color:var(--ink)}
+.ads-dashboard-table td:last-child button + button {margin-top:4px}

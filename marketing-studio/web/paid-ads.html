@@ -5,7 +5,7 @@
 <title>Paid ads · SocialForge</title>
 <link rel="stylesheet" href="/styles.css">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js?v=parent-controls" defer></script>
+<script src="/paid-ads-account.js?v=ad-set-settings" defer></script>
 </head>
 <body>
 <main class="account-shell">
@@ -84,6 +84,29 @@
     <button id="meta-ad-publish" class="primary" type="button" hidden>Publish paused ad</button>
     <button id="meta-test-create" class="secondary" type="button" hidden>Create paused campaign and ad set</button>
   </section>
+  <dialog id="ad-set-settings-dialog" class="account-card" aria-labelledby="ad-set-settings-title">
+    <h2 id="ad-set-settings-title">Edit ad set</h2>
+    <p id="ad-set-settings-name"></p>
+    <form id="ad-set-settings-form" class="form-stack">
+      <label><span id="ad-set-budget-label">Daily budget</span><input name="dailyBudget" type="number"></label>
+      <p id="ad-set-budget-note" hidden>This ad set does not have its own daily budget.</p>
+      <fieldset>
+        <legend>Audience</legend>
+        <label>Countries <input name="countries" placeholder="US, CA" aria-describedby="ad-set-country-note"></label>
+        <p id="ad-set-country-note">Enter two-letter country codes separated by commas. Detailed location targeting is edited in Meta Ads Manager.</p>
+        <div class="form-grid">
+          <label>Minimum age <input name="ageMin" type="number" min="18" max="65"></label>
+          <label>Maximum age <input name="ageMax" type="number" min="18" max="65"></label>
+        </div>
+        <p id="ad-set-age-note" hidden>Manage this age targeting in Meta Ads Manager.</p>
+      </fieldset>
+      <p id="ad-set-settings-status" role="status"></p>
+      <div class="workspace-links">
+        <button type="submit" class="primary">Save ad set</button>
+        <button id="ad-set-settings-close" type="button" class="secondary">Close</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 </body>
 </html>

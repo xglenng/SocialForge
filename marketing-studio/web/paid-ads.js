@@ -76,6 +76,69 @@ function renderAdControl(cell, statusCell, ad, accountId, kind) {
   cell.append(control);
 }
 
+const settingsDialog = document.getElementById('ad-set-settings-dialog');
+const settingsForm = document.getElementById('ad-set-settings-form');
+const settingsStatus = document.getElementById('ad-set-settings-status');
+const settingsSave = settingsForm.querySelector('[type="submit"]');
+let settingsSelection;
+
+async function openAdSetSettings(adSet, account) {
+  const scale = 10 ** new Intl.NumberFormat(undefined, { style: 'currency', currency: account.currency })
+    .resolvedOptions().maximumFractionDigits;
+  const endpoint = connectionEndpoint + '/adsets/' + adSet.id + '/settings';
+  const selection = { account, scale, endpoint };
+  settingsSelection = selection;
+  const { dailyBudget, ageMin, ageMax, countries } = settingsForm.elements;
+  document.getElementById('ad-set-settings-name').textContent = adSet.name;
+  document.getElementById('ad-set-budget-label').textContent = 'Daily budget (' + account.currency + ')';
+  dailyBudget.min = dailyBudget.step = String(1 / scale);
+  settingsForm.reset();
+  settingsSave.disabled = true;
+  for (const input of [dailyBudget, ageMin, ageMax, countries]) input.disabled = true;
+  settingsStatus.textContent = 'Reading settings from Meta…';
+  settingsDialog.showModal();
+  try {
+    const data = await request(endpoint);
+    if (settingsSelection !== selection || !settingsDialog.open) return;
+    dailyBudget.disabled = data.dailyBudget === null;
+    dailyBudget.value = dailyBudget.disabled ? '' : data.dailyBudget / scale;
+    ageMin.disabled = ageMax.disabled = data.ageMin === null;
+    ageMin.value = data.ageMin ?? '';
+    ageMax.value = data.ageMax ?? '';
+    countries.disabled = data.countries === null;
+    countries.value = data.countries?.join(', ') ?? '';
+    document.getElementById('ad-set-budget-note').hidden = !dailyBudget.disabled;
+    document.getElementById('ad-set-age-note').hidden = !ageMin.disabled;
+    settingsSave.disabled = [dailyBudget, ageMin, countries].every(input => input.disabled);
+    for (const input of [dailyBudget, ageMin, ageMax, countries]) input.required = !input.disabled;
+    settingsStatus.textContent = '';
+  } catch (error) {
+    if (settingsSelection === selection) settingsStatus.textContent = error.message;
+  }
+}
+
+document.getElementById('ad-set-settings-close').onclick = () => settingsDialog.close();
+settingsForm.onsubmit = async event => {
+  event.preventDefault();
+  const { account, scale, endpoint } = settingsSelection;
+  const { dailyBudget, ageMin, ageMax, countries } = settingsForm.elements;
+  settingsSave.disabled = true;
+  settingsStatus.textContent = 'Saving changes in Meta…';
+  try {
+    await request(endpoint, {
+      accountId: account.id,
+      ...(!dailyBudget.disabled ? { dailyBudget: Math.round(dailyBudget.valueAsNumber * scale) } : {}),
+      ...(!ageMin.disabled ? { ageMin: ageMin.valueAsNumber, ageMax: ageMax.valueAsNumber } : {}),
+      ...(!countries.disabled ? { countries: countries.value.toUpperCase().split(',').map(code => code.trim()) } : {})
+    });
+    settingsStatus.textContent = 'Meta confirmed the ad set settings were saved.';
+  } catch (error) {
+    settingsStatus.textContent = error.message;
+  } finally {
+    settingsSave.disabled = false;
+  }
+};
+
 async function loadDashboard(after) {
   const ticket = ++dashboardRequest;
   const kind = dashboardView.value;
@@ -115,7 +178,17 @@ async function loadDashboard(after) {
       const delivery = row.insertCell();
       delivery.textContent = deliveryLabel(ad);
       row.insertCell().textContent = ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend));
-      renderAdControl(row.insertCell(), delivery, ad, account.id, kind);
+      const actions = row.insertCell();
+      renderAdControl(actions, delivery, ad, account.id, kind);
+      if (kind === 'adsets') {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'secondary';
+        edit.textContent = 'Edit';
+        edit.setAttribute('aria-label', 'Edit settings for ' + ad.name);
+        edit.onclick = () => void openAdSetSettings(ad, account);
+        actions.append(edit);
+      }
       dashboardRows.append(row);
     }
     dashboardResults.hidden = dashboardAdIds.size === 0;

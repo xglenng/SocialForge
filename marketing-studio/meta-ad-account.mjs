@@ -45,6 +45,10 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     if (!response.ok || data.error) {
       const error = new Error('Meta rejected the request.');
       error.metaCode = data.error?.code;
+      const message = data.error?.error_user_msg || data.error?.message;
+      error.metaMessage = typeof message === 'string'
+        ? message.replace(/https?:\/\/\S+/gi, '[link]').replaceAll(token || '[no token]', '[redacted]').slice(0, 420)
+        : undefined;
       throw error;
     }
     return data;
@@ -140,6 +144,91 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     }
   }
 
+  const adSetSettingsFields = 'id,account_id,campaign_id,optimization_goal,configured_status,daily_budget,targeting';
+  const countryCode = value => typeof value === 'string' && /^[A-Z]{2}$/.test(value);
+
+  function adSetSettings(adSet) {
+    const targeting = adSet.targeting;
+    const countries = targeting?.geo_locations?.countries;
+    const dailyBudget = Number(adSet.daily_budget);
+    const canEditAge = !!targeting && Number(targeting.targeting_automation?.advantage_audience ?? 0) === 0 &&
+      Number.isInteger(targeting.age_min) && Number.isInteger(targeting.age_max) &&
+      targeting.age_min >= 18 && targeting.age_max <= 65;
+    const canEditCountries = !!targeting?.geo_locations && Array.isArray(countries) && countries.length > 0 &&
+      countries.every(countryCode) && Object.keys(targeting.geo_locations).every(key =>
+        ['countries', 'location_types'].includes(key));
+    return {
+      dailyBudget: Number.isSafeInteger(dailyBudget) && dailyBudget > 0 ? dailyBudget : null,
+      ageMin: canEditAge ? targeting.age_min : null, ageMax: canEditAge ? targeting.age_max : null,
+      countries: canEditCountries ? countries : null
+    };
+  }
+
+  async function readAdSetSettings(res, workspace, id, input) {
+    const linked = await connection(workspace);
+    if (!linked || (input && input.accountId !== linked.accountId)) {
+      return respond(res, 409, { error: 'Connect the intended Meta ad account, then refresh the dashboard.' });
+    }
+    const { accountId, token } = linked;
+    const adSet = await get(id, token, { fields: adSetSettingsFields });
+    if (adSet.id !== id || adSet.account_id !== accountId || !matchesKind(adSet, 'adsets')) {
+      return respond(res, 404, { error: 'This ad set is not on the connected Meta ad account.' });
+    }
+    const current = adSetSettings(adSet);
+    if (!input) return respond(res, 200, current);
+    if (!['ACTIVE', 'PAUSED'].includes(adSet.configured_status)) {
+      return respond(res, 409, { error: 'This ad set cannot be edited from the dashboard.' });
+    }
+
+    const { dailyBudget, ageMin, ageMax, countries } = input;
+    const patch = {};
+    if (dailyBudget !== undefined && dailyBudget !== current.dailyBudget) {
+      if (current.dailyBudget === null || !Number.isSafeInteger(dailyBudget) || dailyBudget < 1 || dailyBudget > 1000000000000) {
+        return respond(res, 422, { error: 'Enter a positive daily budget for an ad set with its own daily budget.' });
+      }
+      patch.daily_budget = dailyBudget;
+    }
+    const ageChanged = (ageMin !== undefined || ageMax !== undefined) &&
+      (ageMin !== current.ageMin || ageMax !== current.ageMax);
+    const countryChanged = countries !== undefined &&
+      JSON.stringify(countries) !== JSON.stringify(current.countries);
+    if (ageChanged || countryChanged) {
+      if (ageChanged && (current.ageMin === null || !Number.isInteger(ageMin) || !Number.isInteger(ageMax) ||
+          ageMin < 18 || ageMax > 65 || ageMin > ageMax)) {
+        return respond(res, 422, { error: 'Choose a valid manual audience age range from 18 to 65.' });
+      }
+      if (countryChanged && (!current.countries || !Array.isArray(countries) || countries.length < 1 ||
+          countries.length > 100 || !countries.every(countryCode) || new Set(countries).size !== countries.length)) {
+        return respond(res, 422, { error: 'Enter distinct two-letter country codes for the existing country-level audience.' });
+      }
+      const { targeting_optimization_types, adgroup_id, ...targeting } = adSet.targeting;
+      if (ageChanged) Object.assign(targeting, { age_min: ageMin, age_max: ageMax });
+      if (countryChanged) targeting.geo_locations = { ...targeting.geo_locations, countries };
+      patch.targeting = JSON.stringify(targeting);
+    }
+
+    if (!Object.keys(patch).length) return respond(res, 200, current);
+    const test = await store.readMetaPausedTest(workspace);
+    if (id === test?.adSetId && adSet.campaign_id === test.campaignId) {
+      const campaign = await get(test.campaignId, token, { fields: 'id,account_id,configured_status' });
+      if (adSet.configured_status !== 'PAUSED' || campaign.account_id !== accountId ||
+          campaign.id !== test.campaignId || campaign.configured_status !== 'PAUSED' ||
+          !await allTestAdsOff(token, id)) {
+        return respond(res, 409, { error: 'Pause the test campaign, ad set, and all its ads before editing this test.' });
+      }
+    }
+    await graphRequest(id, token, {}, patch);
+    const refreshed = await get(id, token, { fields: adSetSettingsFields });
+    const result = adSetSettings(refreshed);
+    if (refreshed.id !== id || refreshed.account_id !== accountId ||
+        (patch.daily_budget && dailyBudget !== result.dailyBudget) ||
+        (ageChanged && (ageMin !== result.ageMin || ageMax !== result.ageMax)) ||
+        (countryChanged && JSON.stringify([...countries].sort()) !== JSON.stringify(result.countries?.slice().sort()))) {
+      return respond(res, 502, { error: 'Meta did not confirm all settings. Reopen the editor to check what was saved.' });
+    }
+    return respond(res, 200, result);
+  }
+
   const redirect = (res, result) => res.writeHead(303, {
     Location: '/paid-ads?meta=' + result, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'
   }).end();
@@ -203,6 +292,22 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         const message = error.metaCode === 190 ? 'The Meta connection expired. Connect the ad account again.'
           : 'Could not load ads and spend from Meta. Try refreshing the dashboard.';
         return respond(res, 502, { error: message });
+      }
+    }
+    const settings = path.match(/^\/adsets\/(\d{1,32})\/settings$/);
+    if (settings && ['GET', 'PUT'].includes(req.method)) {
+      try {
+        if (req.method === 'GET') return await readAdSetSettings(res, workspace, settings[1]);
+        if (req.headers.origin !== url.origin) return respond(res, 403, { error: 'Open SocialForge to edit an ad set.' });
+        let input;
+        try { input = await readJson(req); } catch { /* Invalid request. */ }
+        if (!numeric(input?.accountId)) return respond(res, 400, { error: 'Invalid ad account.' });
+        const result = await store.withMetaDeliveryLock(input.accountId, () =>
+          readAdSetSettings(res, workspace, settings[1], input));
+        if (result === null) return respond(res, 409, { error: 'Another change is in progress. Try again shortly.' });
+        return result;
+      } catch (error) {
+        return respond(res, 502, { error: error.metaMessage || 'Could not confirm the ad set settings in Meta.' });
       }
     }
     const adStatus = path.match(/^\/(ads|adsets|campaigns)\/(\d{1,32})\/status$/);
