@@ -96,10 +96,11 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
     try {
       const accountPath = 'act_' + accountId;
       if (!record.creativeId) {
-        const linked = await request(token, page.page_id + '?fields=instagram_business_account{id,username}');
-        const actor = linked.instagram_business_account;
-        if (!digits(actor?.id) || actor.username?.toLowerCase() !== instagram.username.replace(/^@/, '').toLowerCase()) {
-          return respond(res, 422, { error: 'Meta could not verify that the workspace Facebook Page and Instagram account are linked.' });
+        const username = instagram.username.replace(/^@/, '').toLowerCase();
+        const linked = await request(token, accountPath + '/instagram_accounts?fields=id,username&limit=100');
+        const actor = linked.data?.find(item => digits(item.id) && item.username?.toLowerCase() === username);
+        if (!actor) {
+          return respond(res, 422, { error: 'Meta did not list @' + username + ' on this ad account. Check Instagram access in Meta Business Settings.' });
         }
         const upload = new FormData();
         upload.append('filename', new Blob([media.bytes], { type: 'image/jpeg' }), 'socialforge-ad.jpg');
