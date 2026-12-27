@@ -1790,6 +1790,7 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .paid-ads-delivery {display:inline-block;padding:4px 9px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:.8rem;font-weight:700;white-space:nowrap}
 .paid-ads-delivery[data-state="running"] {color:var(--accent);border:1px solid var(--accent)}
 .paid-ads-delivery[data-state="paused"] {background:var(--surface);border:1px solid var(--line)}
+.paid-ads-mobile-spend-label {display:none}
 .paid-ads-status:empty {margin:0}
 .paid-ads-more {margin-top:14px}
 .paid-ads-workspace {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
@@ -1805,9 +1806,39 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .paid-ads-shell #ad-set-settings-dialog::backdrop, #ad-creative-dialog::backdrop {background:rgb(0 0 0 / .48)}
 @media(max-width:780px) {
   .paid-ads-workspace {grid-template-columns:minmax(0,1fr)}
+  .paid-ads-shell .ads-dashboard-table {display:block;min-width:0}
+  .paid-ads-shell .ads-dashboard-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .paid-ads-shell .ads-dashboard-table tbody {display:block}
+  .paid-ads-shell .ads-dashboard-table tbody tr {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    align-items:center;
+    gap:10px;
+    padding:12px;
+    border-block-end:1px solid var(--line);
+  }
+  .paid-ads-shell .ads-dashboard-table tbody tr:last-child {border-block-end:0}
+  .paid-ads-shell .ads-dashboard-table td {min-width:0;padding:0;border:0}
+  .paid-ads-shell .ads-dashboard-table td:first-child {
+    grid-column:1 / -1;
+    width:auto;
+    overflow-wrap:anywhere;
+  }
+  .paid-ads-mobile-spend-label {display:block;color:var(--muted);font-size:.8rem}
+  .paid-ads-shell .ads-dashboard-table td:last-child {
+    grid-column:1 / -1;
+    display:flex;
+    gap:8px;
+  }
+  .paid-ads-shell .ads-dashboard-table td:last-child button {
+    flex:0 1 auto;
+    min-height:44px;
+    margin:0;
+    padding-inline:10px;
+    white-space:nowrap;
+  }
 }
 @media(max-width:460px) {
   .paid-ads-shell {padding-top:20px}
-  .paid-ads-shell .ads-dashboard-table :is(th,td) {padding:9px}
   .paid-ads-dashboard-toolbar {width:100%}
 }

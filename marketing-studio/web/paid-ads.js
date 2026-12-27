@@ -252,14 +252,16 @@ async function loadDashboard(after) {
       dashboardRows.replaceChildren();
       dashboardAdIds.clear();
     }
-    dashboardAccount.textContent = account.name + ' · ' + account.id;
+    dashboardAccount.textContent = account.name && account.name !== account.id ? account.name + ' · ' + account.id : account.id;
     dashboardAccount.hidden = false;
     const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: account.currency });
     for (const ad of ads) {
       if (dashboardAdIds.has(ad.id)) continue;
       dashboardAdIds.add(ad.id);
       const row = document.createElement('tr');
+      row.setAttribute('role', 'row');
       const title = row.insertCell();
+      title.setAttribute('role', 'cell');
       const detail = document.createElement('a');
       const url = new URL('https://www.facebook.com/adsmanager/manage/' + kind);
       url.search = new URLSearchParams({ act: account.id, [selected]: ad.id });
@@ -269,9 +271,16 @@ async function loadDashboard(after) {
       detail.rel = 'noopener noreferrer';
       title.append(detail);
       const delivery = row.insertCell();
+      delivery.setAttribute('role', 'cell');
       showDelivery(delivery, ad);
-      row.insertCell().textContent = ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend));
+      const spend = row.insertCell();
+      const spendLabel = document.createElement('span');
+      spendLabel.className = 'paid-ads-mobile-spend-label';
+      spendLabel.setAttribute('aria-hidden', 'true');
+      spendLabel.textContent = 'Lifetime spend';
+      spend.append(spendLabel, ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend)));
       const actions = row.insertCell();
+      actions.setAttribute('role', 'cell');
       renderAdControl(actions, delivery, ad, account.id, kind);
       if (kind === 'adsets' || kind === 'ads') {
         const edit = document.createElement('button');

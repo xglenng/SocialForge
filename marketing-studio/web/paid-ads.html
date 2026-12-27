@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paid ads · SocialForge</title>
-<link rel="stylesheet" href="/styles.css?v=ad-creative-editor">
+<link rel="stylesheet" href="/styles.css?v=mobile-ad-actions">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js?v=ad-creative-editor" defer></script>
+<script src="/paid-ads-account.js?v=mobile-ad-actions" defer></script>
 </head>
 <body class="paid-ads-page">
 <main class="account-shell paid-ads-shell">
@@ -32,9 +32,9 @@
     </div>
     <p id="ads-dashboard-status" class="paid-ads-status" role="status">Checking the Meta connection…</p>
     <div id="ads-dashboard-results" class="paid-ads-table-frame" tabindex="0" role="region" aria-label="Meta delivery and spend" hidden>
-      <table class="ads-dashboard-table">
-        <thead><tr><th id="ads-dashboard-name" scope="col">Ad</th><th scope="col">Delivery</th><th scope="col">Lifetime spend</th><th scope="col">Actions</th></tr></thead>
-        <tbody id="ads-dashboard-rows"></tbody>
+      <table class="ads-dashboard-table" role="table">
+        <thead><tr role="row"><th id="ads-dashboard-name" scope="col">Ad</th><th scope="col">Delivery</th><th scope="col">Lifetime spend</th><th scope="col">Actions</th></tr></thead>
+        <tbody id="ads-dashboard-rows" role="rowgroup"></tbody>
       </table>
     </div>
     <button id="ads-dashboard-more" class="secondary paid-ads-more" type="button" hidden>Load more ads</button>
