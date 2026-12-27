@@ -16,6 +16,73 @@ const picker = document.getElementById('meta-picker');
 const testSection = document.getElementById('meta-test-section');
 const assets = new Map();
 
+const dashboardAccount = document.getElementById('ads-dashboard-account');
+const dashboardStatus = document.getElementById('ads-dashboard-status');
+const dashboardResults = document.getElementById('ads-dashboard-results');
+const dashboardRows = document.getElementById('ads-dashboard-rows');
+const dashboardRefresh = document.getElementById('ads-dashboard-refresh');
+const dashboardMore = document.getElementById('ads-dashboard-more');
+const dashboardAdIds = new Set();
+let dashboardNext;
+let dashboardRequest = 0;
+
+function deliveryLabel(ad) {
+  if (ad.configuredStatus === 'PAUSED' || ['PAUSED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED'].includes(ad.effectiveStatus)) return 'Paused';
+  if (ad.effectiveStatus === 'ACTIVE') return 'Running';
+  const flags = { PENDING_REVIEW: 'In review', IN_PROCESS: 'Processing', WITH_ISSUES: 'Has issues',
+    DISAPPROVED: 'Rejected', PENDING_BILLING_INFO: 'Billing required' };
+  return flags[ad.effectiveStatus] || ad.effectiveStatus?.toLowerCase().replaceAll('_', ' ') || 'Unavailable';
+}
+
+async function loadDashboard(after) {
+  const ticket = ++dashboardRequest;
+  dashboardRefresh.hidden = false;
+  dashboardRefresh.disabled = dashboardMore.disabled = true;
+  dashboardStatus.textContent = 'Loading ads from Meta…';
+  if (!after) dashboardMore.hidden = true;
+  try {
+    const query = after ? '?' + new URLSearchParams({ after }) : '';
+    const { account, ads, next } = await request(connectionEndpoint + '/ads' + query);
+    if (ticket !== dashboardRequest) return;
+
+    if (!after) {
+      dashboardRows.replaceChildren();
+      dashboardAdIds.clear();
+    }
+    dashboardAccount.textContent = account.name + ' · ' + account.id;
+    dashboardAccount.hidden = false;
+    const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: account.currency });
+    for (const ad of ads) {
+      if (dashboardAdIds.has(ad.id)) continue;
+      dashboardAdIds.add(ad.id);
+      const row = document.createElement('tr');
+      const title = row.insertCell();
+      const detail = document.createElement('a');
+      const url = new URL('https://www.facebook.com/adsmanager/manage/ads');
+      url.search = new URLSearchParams({ act: account.id, selected_ad_ids: ad.id });
+      detail.href = url.href;
+      detail.textContent = ad.name;
+      detail.target = '_blank';
+      detail.rel = 'noopener noreferrer';
+      title.append(detail);
+      row.insertCell().textContent = deliveryLabel(ad);
+      row.insertCell().textContent = ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend));
+      dashboardRows.append(row);
+    }
+    dashboardResults.hidden = dashboardAdIds.size === 0;
+    dashboardNext = next;
+    dashboardMore.hidden = !next;
+    dashboardStatus.textContent = dashboardAdIds.size ? '' : 'No ads found in this Meta ad account.';
+  } catch (error) {
+    if (ticket === dashboardRequest) dashboardStatus.textContent = error.message;
+  } finally {
+    if (ticket === dashboardRequest) dashboardRefresh.disabled = dashboardMore.disabled = false;
+  }
+}
+
+dashboardRefresh.onclick = () => void loadDashboard();
+dashboardMore.onclick = () => { if (dashboardNext) void loadDashboard(dashboardNext); };
+
 async function request(url, data) {
   const options = data ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : undefined;
   const response = await fetch(url, options);
@@ -131,6 +198,7 @@ publishAd.onclick = async () => {
       throw new Error(result.error + (result.code ? ' (Meta ' + [result.code, result.subcode].filter(Boolean).join('/') + ')' : ''));
     }
     await loadTest();
+    void loadDashboard();
   } catch (error) {
     await loadTest();
     adStatus.textContent = error.message;
@@ -167,7 +235,19 @@ async function loadConnection() {
     picker.elements.id.replaceChildren(new Option('Choose an ad account', ''), ...choices.map(
       account => new Option(account.name + ' · ' + account.id + ' · ' + account.currency, account.id)));
     if (outcome) history.replaceState(null, '', '/paid-ads');
-    if (connected) void loadTest();
+    dashboardRows.replaceChildren();
+    dashboardAdIds.clear();
+    dashboardResults.hidden = dashboardAccount.hidden = true;
+    dashboardNext = null;
+    dashboardMore.hidden = true;
+    if (connected) {
+      void loadDashboard();
+      void loadTest();
+    } else {
+      dashboardRequest++;
+      dashboardRefresh.hidden = true;
+      dashboardStatus.textContent = 'Connect a Meta ad account to see its ads and spend.';
+    }
   } catch (error) { connectionStatus.textContent = error.message; }
 }
 

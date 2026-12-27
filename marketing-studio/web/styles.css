@@ -1750,3 +1750,10 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .research-related-reel {margin-block-start:12px}
 .research-related-reel form {margin-block-start:10px}
 .research-instagram-player iframe {aspect-ratio:9/16;min-height:420px}
+
+
+.ads-dashboard-table {width:100%;border-collapse:collapse;font-size:.9rem}
+.ads-dashboard-table th,.ads-dashboard-table td {padding:10px 8px;border-block-end:1px solid var(--line);text-align:start;vertical-align:top}
+.ads-dashboard-table th:last-child,.ads-dashboard-table td:last-child {text-align:end}
+.ads-dashboard-table td:last-child {font-variant-numeric:tabular-nums}
+.ads-dashboard-table td:first-child {width:55%}

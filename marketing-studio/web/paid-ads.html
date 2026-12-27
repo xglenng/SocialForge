@@ -5,13 +5,29 @@
 <title>Paid ads · SocialForge</title>
 <link rel="stylesheet" href="/styles.css">
 <script src="/theme.js" defer></script>
-<script src="/paid-ads-account.js" defer></script>
+<script src="/paid-ads-account.js?v=ads-dashboard" defer></script>
 </head>
 <body>
 <main class="account-shell">
   <p><a href="/">Back to workspace</a></p>
+  <h1>Paid ads</h1>
+  <section class="account-card" aria-labelledby="ads-dashboard-title">
+    <h2 id="ads-dashboard-title">Ads dashboard</h2>
+    <p id="ads-dashboard-account" hidden></p>
+    <p id="ads-dashboard-status" role="status">Checking the Meta connection…</p>
+    <div id="ads-dashboard-results" hidden>
+      <table class="ads-dashboard-table">
+        <thead><tr><th scope="col">Ad</th><th scope="col">Delivery</th><th scope="col">Lifetime spend</th></tr></thead>
+        <tbody id="ads-dashboard-rows"></tbody>
+      </table>
+    </div>
+    <div class="workspace-links">
+      <button id="ads-dashboard-refresh" class="secondary" type="button" hidden>Refresh ads</button>
+      <button id="ads-dashboard-more" class="secondary" type="button" hidden>Load more ads</button>
+    </div>
+  </section>
   <section class="account-card">
-    <h1>Paid ads</h1>
+    <h2>Create an ad</h2>
     <p>Set up a Facebook or Instagram website traffic ad. This preview saves to your workspace and does not run on Meta.</p>
     <form id="paid-ad-form" class="form-stack">
       <label>Campaign name<input name="name" maxlength="100" required></label>

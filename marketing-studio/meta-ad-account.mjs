@@ -40,7 +40,11 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     const response = await fetcher(url, { headers: token ? { Authorization: 'Bearer ' + token } : {},
       redirect: 'error', signal: AbortSignal.timeout(12000) });
     const data = await response.json();
-    if (!response.ok || data.error) throw new Error('Meta rejected authorization.');
+    if (!response.ok || data.error) {
+      const error = new Error('Meta rejected the request.');
+      error.metaCode = data.error?.code;
+      throw error;
+    }
     return data;
   }
 
@@ -57,6 +61,43 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       return respond(res, 200, { configured, connected: account ? { id: account.account_id, name: account.account_name } : null, choices: pending?.accounts ?? [] });
     }
     if (!configured || callback.origin !== url.origin) return respond(res, 503, { error: 'Meta Marketing sign-in is not configured on this domain.' });
+    if (path === '/ads' && req.method === 'GET') {
+      const after = url.searchParams.get('after');
+      if (after && after.length > 2048) return respond(res, 400, { error: 'Invalid ads page. Refresh the dashboard.' });
+      try {
+        const linked = await connection(workspace);
+        if (!linked) return respond(res, 409, { error: 'Connect a Meta ad account to see its ads.' });
+        const { accountId, token } = linked;
+        const accountPath = 'act_' + accountId;
+        const [account, page] = await Promise.all([
+          get(accountPath, token, { fields: 'account_id,name,currency' }),
+          get(accountPath + '/ads', token, {
+            fields: 'id,name,configured_status,effective_status,insights.date_preset(maximum){spend}',
+            limit: '25', ...(after ? { after } : {})
+          })
+        ]);
+        if (account.account_id !== accountId || !/^[A-Z]{3}$/.test(account.currency) || !Array.isArray(page.data)) {
+          throw new Error('Invalid Meta ads response.');
+        }
+        const ads = page.data.filter(ad => numeric(ad.id)).map(ad => {
+          const rows = ad.insights?.data;
+          const spend = rows?.[0]?.spend;
+          return {
+            id: ad.id, name: String(ad.name || ad.id).slice(0, 250),
+            configuredStatus: ad.configured_status, effectiveStatus: ad.effective_status,
+            spend: typeof spend === 'string' && /^\d+(?:\.\d+)?$/.test(spend) ? spend
+              : Array.isArray(rows) && rows.length === 0 ? '0.00' : null
+          };
+        });
+        const cursor = page.paging?.cursors?.after;
+        const next = page.paging?.next && typeof cursor === 'string' && cursor !== after && cursor.length <= 2048 ? cursor : null;
+        return respond(res, 200, { account: { id: accountId, name: account.name || accountId, currency: account.currency }, ads, next });
+      } catch (error) {
+        const message = error.metaCode === 190 ? 'The Meta connection expired. Connect the ad account again.'
+          : 'Could not load ads and spend from Meta. Try refreshing the dashboard.';
+        return respond(res, 502, { error: message });
+      }
+    }
     if (path === '/callback' && req.method === 'GET') {
       const state = url.searchParams.get('state');
       if (!state || !/^[a-z0-9_-]{43}$/i.test(state) || !await store.claimMetaMarketingState(workspace, hash(state))) return redirect(res, 'expired');
