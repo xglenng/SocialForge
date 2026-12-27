@@ -23,6 +23,12 @@ const dashboardRows = document.getElementById('ads-dashboard-rows');
 const dashboardRefresh = document.getElementById('ads-dashboard-refresh');
 const dashboardMore = document.getElementById('ads-dashboard-more');
 const dashboardAdIds = new Set();
+const dashboardView = document.getElementById('ads-dashboard-view');
+const dashboardViews = {
+  ads: { singular: 'ad', plural: 'ads', selected: 'selected_ad_ids' },
+  adsets: { singular: 'ad set', plural: 'ad sets', selected: 'selected_adset_ids' },
+  campaigns: { singular: 'campaign', plural: 'campaigns', selected: 'selected_campaign_ids' }
+};
 let dashboardNext;
 let dashboardRequest = 0;
 
@@ -36,7 +42,8 @@ function deliveryLabel(ad) {
   return flags[ad.effectiveStatus] || ad.effectiveStatus?.toLowerCase().replaceAll('_', ' ') || 'Unavailable';
 }
 
-function renderAdControl(cell, statusCell, ad, accountId) {
+function renderAdControl(cell, statusCell, ad, accountId, kind) {
+  const { singular } = dashboardViews[kind];
   if (!['PAUSED', 'ACTIVE'].includes(ad.configuredStatus)) return;
   const control = document.createElement('button');
   control.type = 'button';
@@ -50,16 +57,15 @@ function renderAdControl(cell, statusCell, ad, accountId) {
   control.onclick = async () => {
     control.disabled = true;
     const desired = ad.configuredStatus === 'PAUSED' ? 'ACTIVE' : 'PAUSED';
-    dashboardStatus.textContent = 'Updating ad status in Meta…';
+    dashboardStatus.textContent = 'Updating ' + singular + ' status in Meta…';
     try {
-      const result = await request(connectionEndpoint + '/ads/' + ad.id + '/status', {
+      const result = await request(connectionEndpoint + '/' + kind + '/' + ad.id + '/status', {
         accountId, status: desired
       });
       Object.assign(ad, result);
       statusCell.textContent = deliveryLabel(ad);
       updateLabel();
-      dashboardStatus.textContent = desired === 'PAUSED' ? 'Meta confirmed the ad was paused.'
-        : 'Meta confirmed the ad was switched on. Delivery depends on its campaign and ad set.';
+      dashboardStatus.textContent = 'Meta confirmed the ' + singular + (desired === 'PAUSED' ? ' was paused.' : ' was switched on.');
       if (!testSection.hidden) void loadTest();
     } catch (error) {
       dashboardStatus.textContent = error.message;
@@ -72,13 +78,18 @@ function renderAdControl(cell, statusCell, ad, accountId) {
 
 async function loadDashboard(after) {
   const ticket = ++dashboardRequest;
+  const kind = dashboardView.value;
+  const { singular, plural, selected } = dashboardViews[kind];
+  document.getElementById('ads-dashboard-name').textContent = singular[0].toUpperCase() + singular.slice(1);
+  dashboardRefresh.textContent = 'Refresh ' + plural;
+  dashboardMore.textContent = 'Load more ' + plural;
   dashboardRefresh.hidden = false;
   dashboardRefresh.disabled = dashboardMore.disabled = true;
-  dashboardStatus.textContent = 'Loading ads from Meta…';
+  dashboardStatus.textContent = 'Loading ' + plural + ' from Meta…';
   if (!after) dashboardMore.hidden = true;
   try {
     const query = after ? '?' + new URLSearchParams({ after }) : '';
-    const { account, ads, next } = await request(connectionEndpoint + '/ads' + query);
+    const { account, ads, next } = await request(connectionEndpoint + '/' + kind + query);
     if (ticket !== dashboardRequest) return;
 
     if (!after) {
@@ -94,8 +105,8 @@ async function loadDashboard(after) {
       const row = document.createElement('tr');
       const title = row.insertCell();
       const detail = document.createElement('a');
-      const url = new URL('https://www.facebook.com/adsmanager/manage/ads');
-      url.search = new URLSearchParams({ act: account.id, selected_ad_ids: ad.id });
+      const url = new URL('https://www.facebook.com/adsmanager/manage/' + kind);
+      url.search = new URLSearchParams({ act: account.id, [selected]: ad.id });
       detail.href = url.href;
       detail.textContent = ad.name;
       detail.target = '_blank';
@@ -104,13 +115,13 @@ async function loadDashboard(after) {
       const delivery = row.insertCell();
       delivery.textContent = deliveryLabel(ad);
       row.insertCell().textContent = ad.spend === null ? 'Unavailable' : currency.format(Number(ad.spend));
-      renderAdControl(row.insertCell(), delivery, ad, account.id);
+      renderAdControl(row.insertCell(), delivery, ad, account.id, kind);
       dashboardRows.append(row);
     }
     dashboardResults.hidden = dashboardAdIds.size === 0;
     dashboardNext = next;
     dashboardMore.hidden = !next;
-    dashboardStatus.textContent = dashboardAdIds.size ? '' : 'No ads found in this Meta ad account.';
+    dashboardStatus.textContent = dashboardAdIds.size ? '' : 'No ' + plural + ' found in this Meta ad account.';
   } catch (error) {
     if (ticket === dashboardRequest) dashboardStatus.textContent = error.message;
   } finally {
@@ -118,6 +129,12 @@ async function loadDashboard(after) {
   }
 }
 
+dashboardView.onchange = () => {
+  dashboardRows.replaceChildren();
+  dashboardResults.hidden = true;
+  dashboardNext = null;
+  void loadDashboard();
+};
 dashboardRefresh.onclick = () => void loadDashboard();
 dashboardMore.onclick = () => { if (dashboardNext) void loadDashboard(dashboardNext); };
 
@@ -278,6 +295,7 @@ async function loadConnection() {
     dashboardResults.hidden = dashboardAccount.hidden = true;
     dashboardNext = null;
     dashboardMore.hidden = true;
+    document.getElementById('ads-dashboard-view-label').hidden = !connected;
     if (connected) {
       void loadDashboard();
       void loadTest();

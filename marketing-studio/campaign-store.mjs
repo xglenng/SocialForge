@@ -1163,6 +1163,18 @@ export async function createCampaignStore(connectionString) {
           account_name = EXCLUDED.account_name, credential = EXCLUDED.credential`, [workspace, accountId]);
       return result.rowCount === 1;
     },
+    async withMetaDeliveryLock(accountId, action) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows: [row] } = await client.query(
+          "SELECT pg_try_advisory_xact_lock(hashtext('socialforge-meta-delivery:' || $1)) AS locked", [accountId]);
+        return row.locked ? await action() : null;
+      } finally {
+        try { await client.query('ROLLBACK'); }
+        finally { client.release(); }
+      }
+    },
     async readMetaPausedTest(workspace) {
       const { rows: [row] } = await pool.query('SELECT test FROM socialforge_meta_paused_tests WHERE workspace = $1', [workspace]);
       return row?.test;

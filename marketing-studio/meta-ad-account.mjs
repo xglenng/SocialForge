@@ -51,48 +51,91 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
   }
 
   const get = (path, token, query) => graphRequest(path, token, query);
-  const adFields = 'id,account_id,campaign_id,adset_id,configured_status,effective_status';
+  const deliveryFields = {
+    ads: 'adset_id,campaign_id',
+    adsets: 'campaign_id,optimization_goal',
+    campaigns: 'objective'
+  };
 
-  async function changeAdStatus(req, res, workspace, adId) {
+  function matchesKind(item, kind) {
+    if (kind === 'ads') return numeric(item.adset_id) && numeric(item.campaign_id);
+    if (kind === 'adsets') return numeric(item.campaign_id) && typeof item.optimization_goal === 'string';
+    return typeof item.objective === 'string';
+  }
+
+  async function allTestAdsOff(token, parentId) {
+    let after;
+    for (let i = 0; i < 20; i++) {
+      const page = await get(parentId + '/ads', token, {
+        fields: 'id,configured_status', limit: '50', ...(after ? { after } : {})
+      });
+      if (!Array.isArray(page.data) || page.data.some(ad => !numeric(ad.id) ||
+          !['PAUSED', 'ARCHIVED', 'DELETED'].includes(ad.configured_status))) return false;
+      if (!page.paging?.next) return true;
+      const cursor = page.paging?.cursors?.after;
+      if (!cursor || cursor === after) return false;
+      after = cursor;
+    }
+    return false;
+  }
+
+  async function updateDelivery(res, workspace, kind, itemId, { accountId, token }, status) {
+    const fields = 'id,account_id,configured_status,effective_status,' + deliveryFields[kind];
+    const item = await get(itemId, token, { fields });
+    if (item.id !== itemId || item.account_id !== accountId || !matchesKind(item, kind)) {
+      return respond(res, 404, { error: 'This item is not on the connected Meta ad account.' });
+    }
+    if (!['PAUSED', 'ACTIVE'].includes(item.configured_status)) {
+      return respond(res, 409, { error: 'This item cannot be paused or resumed from the dashboard.' });
+    }
+
+    if (status === 'ACTIVE') {
+      const test = await store.readMetaPausedTest(workspace);
+      if (kind === 'ads' && test?.adSetId === item.adset_id && item.campaign_id === test.campaignId) {
+        const ids = [item.campaign_id, item.adset_id];
+        const parents = await Promise.all(ids.map(id => get(id, token, { fields: 'id,account_id,configured_status' })));
+        if (parents.some((parent, i) => parent.id !== ids[i] ||
+            parent.account_id !== accountId || parent.configured_status !== 'PAUSED')) {
+          return respond(res, 409, { error: 'Pause the test campaign and ad set before resuming its ad.' });
+        }
+      }
+      const testParent = (kind === 'campaigns' && itemId === test?.campaignId)
+        || (kind === 'adsets' && itemId === test?.adSetId);
+      if (testParent && !await allTestAdsOff(token, itemId)) {
+        return respond(res, 409, { error: 'Meta must confirm every ad in this test is off before you resume its campaign or ad set.' });
+      }
+    }
+
+    let updated = item;
+    if (item.configured_status !== status) {
+      await graphRequest(itemId, token, {}, { status });
+      updated = await get(itemId, token, { fields });
+    }
+    if (updated.id !== itemId || updated.account_id !== accountId || updated.configured_status !== status) {
+      return respond(res, 502, { error: 'Meta has not confirmed the change. Refresh before trying again.' });
+    }
+    return respond(res, 200, { configuredStatus: updated.configured_status, effectiveStatus: updated.effective_status });
+  }
+
+  async function changeStatus(req, res, workspace, kind, itemId) {
     let input;
     try { input = await readJson(req); }
-    catch { return respond(res, 400, { error: 'Invalid ad status request.' }); }
+    catch { return respond(res, 400, { error: 'Invalid delivery status request.' }); }
     if (!numeric(input?.accountId) || !['PAUSED', 'ACTIVE'].includes(input?.status)) {
-      return respond(res, 400, { error: 'Choose Pause or Resume for an ad on the connected account.' });
+      return respond(res, 400, { error: 'Choose Pause or Resume for an item on the connected account.' });
     }
 
     try {
-      const linked = await connection(workspace);
-      if (linked?.accountId !== input.accountId) return respond(res, 409, { error: 'The connected ad account changed. Refresh the dashboard.' });
-      const { accountId, token } = linked;
-      const ad = await get(adId, token, { fields: adFields });
-      if (ad.id !== adId || ad.account_id !== accountId) return respond(res, 404, { error: 'This ad is not on the connected Meta ad account.' });
-      if (!['PAUSED', 'ACTIVE'].includes(ad.configured_status)) {
-        return respond(res, 409, { error: 'This ad cannot be paused or resumed from the dashboard.' });
-      }
-      if (input.status === 'ACTIVE') {
-        const test = await store.readMetaPausedTest(workspace);
-        if (test?.adSetId === ad.adset_id && ad.campaign_id === test.campaignId) {
-          const parents = await Promise.all([ad.campaign_id, ad.adset_id].map(id =>
-            get(id, token, { fields: 'id,account_id,configured_status' })));
-          if (parents.some((parent, i) => parent.id !== [ad.campaign_id, ad.adset_id][i] ||
-              parent.account_id !== accountId || parent.configured_status !== 'PAUSED')) {
-            return respond(res, 409, { error: 'Pause the test campaign and ad set in Meta before resuming its ad.' });
-          }
-        }
-      }
-      let updated = ad;
-      if (ad.configured_status !== input.status) {
-        await graphRequest(adId, token, {}, { status: input.status });
-        updated = await get(adId, token, { fields: adFields });
-      }
-      if (updated.id !== adId || updated.account_id !== accountId || updated.configured_status !== input.status) {
-        return respond(res, 502, { error: 'Meta has not confirmed the change. Refresh ads before trying again.' });
-      }
-      return respond(res, 200, { configuredStatus: updated.configured_status, effectiveStatus: updated.effective_status });
+      const result = await store.withMetaDeliveryLock(input.accountId, async () => {
+        const linked = await connection(workspace);
+        if (linked?.accountId !== input.accountId) return respond(res, 409, { error: 'The connected ad account changed. Refresh the dashboard.' });
+        return updateDelivery(res, workspace, kind, itemId, linked, input.status);
+      });
+      if (result === null) return respond(res, 409, { error: 'A delivery change is already in progress. Refresh and try again.' });
+      return result;
     } catch (error) {
       const message = error.metaCode === 190 ? 'The Meta connection expired. Connect the ad account again.'
-        : 'Meta could not confirm the ad status change. Refresh ads or check Ads Manager before trying again.';
+        : 'Meta could not confirm the delivery change. Refresh or check Ads Manager before trying again.';
       return respond(res, 502, { error: message });
     }
   }
@@ -110,7 +153,9 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       return respond(res, 200, { configured, connected: account ? { id: account.account_id, name: account.account_name } : null, choices: pending?.accounts ?? [] });
     }
     if (!configured || callback.origin !== url.origin) return respond(res, 503, { error: 'Meta Marketing sign-in is not configured on this domain.' });
-    if (path === '/ads' && req.method === 'GET') {
+    const listing = path.match(/^\/(ads|adsets|campaigns)$/);
+    if (listing && req.method === 'GET') {
+      const kind = listing[1];
       const after = url.searchParams.get('after');
       if (after && after.length > 2048) return respond(res, 400, { error: 'Invalid ads page. Refresh the dashboard.' });
       try {
@@ -120,7 +165,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         const accountPath = 'act_' + accountId;
         const [account, page] = await Promise.all([
           get(accountPath, token, { fields: 'account_id,name,currency' }),
-          get(accountPath + '/ads', token, {
+          get(accountPath + '/' + kind, token, {
             fields: 'id,name,configured_status,effective_status,insights.date_preset(maximum){spend}',
             limit: '25', ...(after ? { after } : {})
           })
@@ -160,10 +205,10 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         return respond(res, 502, { error: message });
       }
     }
-    const adStatus = path.match(/^\/ads\/(\d{1,32})\/status$/);
+    const adStatus = path.match(/^\/(ads|adsets|campaigns)\/(\d{1,32})\/status$/);
     if (adStatus && req.method === 'PUT') {
       if (req.headers.origin !== url.origin) return respond(res, 403, { error: 'Open SocialForge to change ad delivery.' });
-      return await changeAdStatus(req, res, workspace, adStatus[1]);
+      return await changeStatus(req, res, workspace, adStatus[1], adStatus[2]);
     }
     if (path === '/callback' && req.method === 'GET') {
       const state = url.searchParams.get('state');
