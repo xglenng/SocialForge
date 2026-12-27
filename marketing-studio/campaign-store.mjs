@@ -1186,6 +1186,21 @@ export async function createCampaignStore(connectionString) {
     async clearRejectedMetaPausedTest(workspace) {
       await pool.query('DELETE FROM socialforge_meta_paused_tests WHERE workspace = $1', [workspace]);
     },
+    async claimMetaPausedAd(workspace, accountId, adSetId, key) {
+      const result = await pool.query(`UPDATE socialforge_meta_paused_tests
+        SET test = jsonb_set(test, '{ads}', COALESCE(test->'ads', '{}'::jsonb)
+          || jsonb_build_object($4::text, COALESCE(test->'ads'->$4::text, '{}'::jsonb)
+          || '{"state":"submitting"}'::jsonb))
+        WHERE workspace = $1 AND account_id = $2 AND test->>'adSetId' = $3
+          AND COALESCE(test->'ads'->$4::text->>'state', 'retry') = 'retry'`,
+      [workspace, accountId, adSetId, key]);
+      return result.rowCount === 1;
+    },
+    async updateMetaPausedAd(workspace, key, ad) {
+      await pool.query(`UPDATE socialforge_meta_paused_tests
+        SET test = jsonb_set(test, ARRAY['ads', $2::text], $3::jsonb)
+        WHERE workspace = $1`, [workspace, key, JSON.stringify(ad)]);
+    },
     async readPaidAdDraft(workspace) {
       const { rows: [row] } = await pool.query('SELECT draft FROM socialforge_paid_ad_drafts WHERE workspace = $1', [workspace]);
       return row?.draft;

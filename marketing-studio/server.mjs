@@ -267,7 +267,7 @@ createServer(async (request, response) => {
     if (url.pathname === metaAdAccountPath || url.pathname.startsWith(metaAdAccountPath + '/')) {
       return await metaAdAccount.handle(request, response, url, workspace);
     }
-    if (url.pathname === '/api/paid-ad-draft/paused-test') {
+    if (['/api/paid-ad-draft/paused-test', '/api/paid-ad-draft/paused-test/publish'].includes(url.pathname)) {
       return await metaPausedCampaign(request, response, url, workspace);
     }
     if (url.pathname === paidAdPath) return await handlePaidAdDraft(request, response, url, workspace, campaignStore);

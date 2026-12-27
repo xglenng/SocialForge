@@ -5,6 +5,8 @@ const button = form.querySelector('button');
 const fields = form.elements;
 const endpoint = '/api/paid-ad-draft';
 const testEndpoint = endpoint + '/paused-test';
+const publishAd = document.getElementById('meta-ad-publish');
+const adStatus = document.getElementById('meta-ad-status');
 const testStatus = document.getElementById('meta-test-status');
 const createTest = document.getElementById('meta-test-create');
 const connectionEndpoint = '/api/paid-ads/meta';
@@ -79,7 +81,12 @@ Promise.all([request('/api/media'), request(endpoint)]).then(([{ items }, { draf
   void loadConnection();
 }).catch(error => { status.textContent = error.message; });
 
-function showTest({ account, test }) {
+function showTest({ account, test, ad, publishBlocked }) {
+  publishAd.hidden = test?.status !== 'paused' || preview.hidden || Boolean(ad) || Boolean(publishBlocked);
+  adStatus.textContent = ad?.paused
+    ? 'Ad ' + ad.id + ' is paused.' + (ad.spend === null ? '' : ' Meta reports $' + Number(ad.spend).toFixed(2) + ' spent.')
+    : ad ? 'Ad ' + ad.id + ' exists. Check its delivery status in Meta Ads Manager.'
+      : publishBlocked ? 'Check Meta Ads Manager for the previous publish request before retrying.' : '';
   const retry = test?.status === 'check-ads-manager' && test.campaignId && !test.adSetId;
   createTest.hidden = (Boolean(test) && !retry) || preview.hidden;
   createTest.textContent = retry ? 'Retry paused ad set' : 'Create paused campaign and ad set';
@@ -96,6 +103,7 @@ async function loadTest() {
   }
   catch (error) {
     createTest.hidden = true;
+    publishAd.hidden = true;
     testSection.hidden = error.status === 404;
     testStatus.textContent = error.message;
   }
@@ -112,6 +120,23 @@ createTest.onclick = async () => {
     await loadTest();
     testStatus.textContent = error.message;
   } finally { createTest.disabled = false; }
+};
+
+publishAd.onclick = async () => {
+  publishAd.disabled = true;
+  try {
+    const response = await fetch(testEndpoint + '/publish', { method: 'POST' });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error + (result.code ? ' (Meta ' + [result.code, result.subcode].filter(Boolean).join('/') + ')' : ''));
+    }
+    await loadTest();
+  } catch (error) {
+    await loadTest();
+    adStatus.textContent = error.message;
+  } finally {
+    publishAd.disabled = false;
+  }
 };
 
 async function metaPost(path, data = {}) {

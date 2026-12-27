@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { respond } from './campaign-store.mjs';
 
 const graph = 'https://graph.facebook.com/v27.0/';
@@ -6,9 +7,10 @@ const digits = id => typeof id === 'string' && /^\d{1,32}$/.test(id);
 export function createMetaPausedCampaign(store, { connection }, fetcher = fetch) {
 
   async function request(token, path, payload) {
+    const multipart = payload instanceof FormData;
     const response = await fetcher(graph + path, {
-      headers: { Authorization: 'Bearer ' + token, ...(payload ? { 'Content-Type': 'application/json' } : {}) },
-      method: payload ? 'POST' : 'GET', body: payload ? JSON.stringify(payload) : undefined,
+      headers: { Authorization: 'Bearer ' + token, ...(payload && !multipart ? { 'Content-Type': 'application/json' } : {}) },
+      method: payload ? 'POST' : 'GET', body: multipart ? payload : payload ? JSON.stringify(payload) : undefined,
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
     const data = await response.json();
@@ -16,6 +18,10 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
       const error = new Error('Meta rejected the request.');
       error.metaCode = Number.isInteger(data.error?.code) ? data.error.code : undefined;
       error.metaSubcode = Number.isInteger(data.error?.error_subcode) ? data.error.error_subcode : undefined;
+      const message = data.error?.error_user_msg || data.error?.message;
+      error.metaMessage = typeof message === 'string'
+        ? message.replace(/https?:\/\/\S+/gi, '[link]').replaceAll(token, '[redacted]').slice(0, 420)
+        : undefined;
       error.rejected = response.status >= 400 && response.status < 500 && Boolean(data.error);
       throw error;
     }
@@ -46,6 +52,92 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
     ]);
   }
 
+  async function adStatus(token, accountId, test, adId) {
+    const [ad, insights] = await Promise.all([
+      request(token, adId + '?fields=id,account_id,adset_id,configured_status'),
+      request(token, adId + '/insights?fields=spend&date_preset=maximum')
+    ]);
+    const paused = ad.id === adId && ad.account_id === accountId && ad.adset_id === test.adSetId &&
+      ad.configured_status === 'PAUSED';
+    const spend = Array.isArray(insights.data) ? insights.data[0]?.spend ?? '0.00' : null;
+    return { id: adId, paused, spend };
+  }
+
+  async function publishAd(res, workspace, connected, token, test, draft, key) {
+    const accountId = connected.id;
+    await verifyTest(token, accountId, test.campaignId, test.adSetId);
+    const previous = test.ads?.[key];
+    if (previous?.id) return respond(res, 200, { ad: await adStatus(token, accountId, test, previous.id) });
+    const media = await store.readMedia(workspace, draft.mediaId);
+    if (media?.type !== 'image/jpeg') return respond(res, 422, { error: 'Select a JPEG image to publish this paused test.' });
+
+    const [page, instagram, set] = await Promise.all([
+      store.readFacebook(workspace), store.readInstagram(workspace),
+      request(token, test.adSetId + '?fields=targeting,daily_budget')
+    ]);
+    if (!digits(page?.page_id) || !instagram?.username) {
+      return respond(res, 422, { error: 'Connect the workspace Facebook Page and Instagram professional account first.' });
+    }
+    const expected = Object.entries({facebook: 'feed', instagram: 'stream'}).flatMap(([platform, feed]) =>
+      (set.targeting?.[platform + '_positions'] ?? []).map(position =>
+        position === feed ? platform + '-feed' : position === 'story' ? platform + '-stories' : platform + '-' + position));
+    if (JSON.stringify(expected.sort()) !== JSON.stringify([...draft.placements].sort()) ||
+        Number(set.daily_budget) !== draft.dailyBudgetCents ||
+        set.targeting?.age_min !== draft.ageMin || set.targeting?.age_max !== draft.ageMax ||
+        JSON.stringify(set.targeting?.geo_locations?.countries) !== JSON.stringify([draft.country])) {
+      return respond(res, 422, { error: 'The saved preview must match the paused ad set’s audience, budget, and placements.' });
+    }
+    if (!await store.claimMetaPausedAd(workspace, accountId, test.adSetId, key)) {
+      return respond(res, 409, { error: 'A publish request already exists for this preview. Reload and check Meta Ads Manager before retrying.' });
+    }
+
+    const record = { ...previous, state: 'retry' };
+    let submitted = false;
+    try {
+      const accountPath = 'act_' + accountId;
+      if (!record.creativeId) {
+        const linked = await request(token, page.page_id + '?fields=instagram_business_account{id,username}');
+        const actor = linked.instagram_business_account;
+        if (!digits(actor?.id) || actor.username?.toLowerCase() !== instagram.username.replace(/^@/, '').toLowerCase()) {
+          return respond(res, 422, { error: 'Meta could not verify that the workspace Facebook Page and Instagram account are linked.' });
+        }
+        const upload = new FormData();
+        upload.append('filename', new Blob([media.bytes], { type: 'image/jpeg' }), 'socialforge-ad.jpg');
+        const image = await request(token, accountPath + '/adimages', upload);
+        const hash = Object.values(image.images ?? {})[0]?.hash;
+        if (typeof hash !== 'string' || !hash) throw new Error('Meta returned no image hash.');
+        const creative = await request(token, accountPath + '/adcreatives', {
+          name: draft.name,
+          object_story_spec: {
+            page_id: page.page_id, instagram_user_id: actor.id,
+            link_data: { link: draft.destination, message: draft.caption, image_hash: hash,
+              call_to_action: { type: 'LEARN_MORE', value: { link: draft.destination } } }
+          }
+        });
+        if (!digits(creative.id)) throw new Error('Meta returned no creative ID.');
+        record.creativeId = creative.id;
+      }
+      await verifyTest(token, accountId, test.campaignId, test.adSetId);
+      record.state = 'submitting';
+      await store.updateMetaPausedAd(workspace, key, record);
+      submitted = true;
+      const ad = await request(token, accountPath + '/ads', {
+        name: draft.name, adset_id: test.adSetId, creative: { creative_id: record.creativeId }, status: 'PAUSED'
+      });
+      if (!digits(ad.id)) throw new Error('Meta returned no ad ID. Check Ads Manager before retrying.');
+      record.id = ad.id;
+      record.state = 'created';
+      await store.updateMetaPausedAd(workspace, key, record);
+      await verifyTest(token, accountId, test.campaignId, test.adSetId);
+      return respond(res, 201, { ad: await adStatus(token, accountId, test, ad.id) });
+    } catch (error) {
+      if (!record.id) record.state = !submitted || error.rejected ? 'retry' : 'check-ads-manager';
+      throw error;
+    } finally {
+      await store.updateMetaPausedAd(workspace, key, record);
+    }
+  }
+
   return async function handle(req, res, url, workspace) {
     if (workspace !== 'maia') return respond(res, 404, { error: 'Unavailable.' });
     if (req.method !== 'GET' && req.method !== 'POST') return respond(res, 405, { error: 'Method not allowed.' });
@@ -56,8 +148,18 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
       if (!linked) return respond(res, 409, { error: 'Connect a Meta ad account in this workspace first.' });
       const { accountId, token } = linked;
       const connected = await account(token, accountId);
+      const draft = await store.readPaidAdDraft(workspace);
+      const key = draft && createHash('sha256').update(JSON.stringify(draft)).digest('hex');
+      const existing = await store.readMetaPausedTest(workspace);
+      if (url.pathname.endsWith('/publish')) {
+        if (req.method !== 'POST') return respond(res, 405, { error: 'Method not allowed.' });
+        if (!draft || !digits(existing?.campaignId) || !digits(existing?.adSetId)) {
+          return respond(res, 409, { error: 'Save a preview and create a paused campaign and ad set first.' });
+        }
+        return await publishAd(res, workspace, connected, token, existing, draft, key);
+      }
       if (req.method === 'GET') {
-        const test = await store.readMetaPausedTest(workspace) ?? null;
+        const test = existing ?? null;
         if (!digits(test?.campaignId) || !digits(test?.adSetId)) return respond(res, 200, { account: connected, test });
 
         // Recheck saved objects without sending any writes to Meta.
@@ -66,11 +168,17 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
           await verifyTest(token, accountId, test.campaignId, test.adSetId);
           status = 'paused';
         } catch { /* Keep the warning when Meta cannot confirm the saved test. */ }
-        return respond(res, 200, { account: connected, test: { ...test, status } });
+        const { ads, ...parents } = test;
+        const record = ads?.[key];
+        let ad = record?.id ? { id: record.id } : null;
+        if (status === 'paused' && record?.id) {
+          try { ad = await adStatus(token, accountId, test, record.id); }
+          catch { /* Keep the saved ID and show that live verification is unavailable. */ }
+        }
+        return respond(res, 200, { account: connected, test: { ...parents, status }, ad,
+          publishBlocked: Boolean(record && !record.id && record.state !== 'retry') });
       }
-      const draft = await store.readPaidAdDraft(workspace);
       if (!draft) return respond(res, 409, { error: 'Save a paid ad preview first.' });
-      const existing = await store.readMetaPausedTest(workspace);
       const retry = existing?.status === 'check-ads-manager' && digits(existing.campaignId) && !existing.adSetId;
       const claimed = retry
         ? await store.claimMetaPausedAdSetRetry(workspace, accountId, existing.campaignId)
@@ -127,7 +235,7 @@ export function createMetaPausedCampaign(store, { connection }, fetcher = fetch)
         throw error;
       }
     } catch (error) {
-      return respond(res, 502, { error: 'Could not verify the paused Meta test. Check Ads Manager before retrying.', code: error.metaCode, subcode: error.metaSubcode });
+      return respond(res, 502, { error: error.metaMessage || 'Could not verify the paused Meta test. Check Ads Manager before retrying.', code: error.metaCode, subcode: error.metaSubcode });
     }
   };
 }
