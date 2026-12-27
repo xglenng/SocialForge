@@ -312,20 +312,25 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     return respond(res, 200, result);
   }
 
-  async function copyVideoAd(res, workspace, sourceId, input) {
+  async function copyPublishedAd(res, workspace, sourceId, input) {
     const linked = await connection(workspace);
     if (!linked || linked.accountId !== input.accountId) {
       return respond(res, 409, { error: 'Connect the intended Meta ad account, then refresh the dashboard.' });
     }
     const { accountId, token } = linked;
     const ad = await get(sourceId, token, {
-      fields: 'id,account_id,name,configured_status,campaign_id,adset_id,creative{id,object_story_spec}'
+      fields: 'id,account_id,name,configured_status,campaign_id,adset_id,creative{id,image_hash,object_story_spec}'
     });
     if (ad.id !== sourceId || ad.account_id !== accountId || !numeric(ad.campaign_id) || !numeric(ad.adset_id)) {
       return respond(res, 404, { error: 'This ad is not on the connected Meta ad account.' });
     }
-    if (!numeric(ad.creative?.id) || !numeric(ad.creative.object_story_spec?.video_data?.video_id)) {
-      return respond(res, 422, { error: 'Choose a published single-video ad to copy.' });
+    const story = ad.creative?.object_story_spec;
+    const link = story?.link_data;
+    const hasImage = link && !link.child_attachments?.length &&
+      Boolean(link.image_hash || link.picture || ad.creative.image_hash);
+    const hasVideo = numeric(story?.video_data?.video_id);
+    if (!numeric(ad.creative?.id) || (!hasImage && !hasVideo)) {
+      return respond(res, 422, { error: 'Choose a published single-image or single-video ad to copy.' });
     }
     const parentFields = 'id,account_id,configured_status';
     const setFields = parentFields + ',campaign_id,daily_budget,billing_event,optimization_goal,destination_type,bid_strategy,targeting';
@@ -336,19 +341,19 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     if (ad.configured_status !== 'PAUSED' || campaign.id !== ad.campaign_id ||
         sourceSet.id !== ad.adset_id || sourceSet.campaign_id !== campaign.id ||
         [campaign, sourceSet].some(item => item.account_id !== accountId || item.configured_status !== 'PAUSED')) {
-      return respond(res, 409, { error: 'Pause the source video ad, its ad set, and its campaign before making a copy.' });
+      return respond(res, 409, { error: 'Pause the source ad, its ad set, and its campaign before making a copy.' });
     }
     const budget = Number(sourceSet.daily_budget);
     if (campaign.objective !== 'OUTCOME_TRAFFIC' || sourceSet.destination_type !== 'WEBSITE' ||
         sourceSet.optimization_goal !== 'LINK_CLICKS' || sourceSet.billing_event !== 'IMPRESSIONS' ||
         sourceSet.bid_strategy !== 'LOWEST_COST_WITHOUT_CAP' ||
         !Number.isSafeInteger(budget) || budget < 1 || !sourceSet.targeting?.geo_locations) {
-      return respond(res, 422, { error: 'Copying is available for website traffic video ads with link-click optimization and an ad set daily budget.' });
+      return respond(res, 422, { error: 'Copying is available for website traffic ads with link-click optimization and an ad set daily budget.' });
     }
 
     const name = input.name;
     const placements = input.placements;
-    const record = await store.readMetaVideoCopy(workspace, accountId, sourceId, name) ?? {
+    const record = await store.readMetaAdCopy(workspace, accountId, sourceId, name) ?? {
       creativeId: ad.creative.id, campaignId: campaign.id, placements
     };
     if (record.creativeId !== ad.creative.id || record.campaignId !== campaign.id || !samePlacements(record.placements, placements)) {
@@ -356,7 +361,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     }
     if (record.pending) return respond(res, 409, { error: 'Check Meta Ads Manager for the result of the previous copy before retrying.' });
 
-    const save = () => store.saveMetaVideoCopy(workspace, accountId, sourceId, name, record);
+    const save = () => store.saveMetaAdCopy(workspace, accountId, sourceId, name, record);
     const accountPath = 'act_' + accountId;
     async function create(field, edge, body) {
       if (record[field]) return;
@@ -397,7 +402,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     }
 
     await create('adId', 'ads', {
-      name: (ad.name || 'Video ad').slice(0, 120) + ' · SocialForge copy', adset_id: record.adSetId,
+      name: (ad.name || 'Ad').slice(0, 120) + ' · SocialForge copy', adset_id: record.adSetId,
       status: 'PAUSED', creative: JSON.stringify({ creative_id: record.creativeId })
     });
     const copy = await get(record.adId, token, {
@@ -611,8 +616,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         });
       }
     }
-    const videoCopy = path.match(/^\/ads\/(\d{1,32})\/copy$/);
-    if (videoCopy && req.method === 'PUT') {
+    const adCopy = path.match(/^\/ads\/(\d{1,32})\/copy$/);
+    if (adCopy && req.method === 'PUT') {
       if (req.headers.origin !== url.origin) return respond(res, 403, { error: 'Open SocialForge to copy an ad.' });
       let input;
       try { input = await readJson(req); } catch { /* Rejected below. */ }
@@ -625,7 +630,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
       }
       try {
         const result = await store.withMetaDeliveryLock(input.accountId, () =>
-          copyVideoAd(res, workspace, videoCopy[1], { ...input, name }));
+          copyPublishedAd(res, workspace, adCopy[1], { ...input, name }));
         return result === null ? respond(res, 409, { error: 'Another change is in progress. Retry shortly.' }) : result;
       } catch (error) {
         return respond(res, error.metaRate ? 429 : 502, {

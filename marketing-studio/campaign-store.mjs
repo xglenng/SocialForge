@@ -1186,13 +1186,13 @@ export async function createCampaignStore(connectionString) {
       [workspace, accountId, adId, creativeId]);
       return row?.previous_creative_id;
     },
-    async readMetaVideoCopy(workspace, accountId, sourceAdId, name) {
+    async readMetaAdCopy(workspace, accountId, sourceAdId, name) {
       const { rows: [row] } = await pool.query(`SELECT record FROM socialforge_meta_video_copies
         WHERE workspace = $1 AND account_id = $2 AND source_ad_id = $3 AND ad_set_name = $4`,
       [workspace, accountId, sourceAdId, name]);
       return row?.record;
     },
-    async saveMetaVideoCopy(workspace, accountId, sourceAdId, name, record) {
+    async saveMetaAdCopy(workspace, accountId, sourceAdId, name, record) {
       await pool.query(`INSERT INTO socialforge_meta_video_copies (workspace, account_id, source_ad_id, ad_set_name, record)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (workspace, account_id, source_ad_id, ad_set_name) DO UPDATE SET record = EXCLUDED.record`,

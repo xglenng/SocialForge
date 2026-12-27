@@ -292,10 +292,10 @@ const copyClose = document.getElementById('copy-ad-close');
 let copySelection;
 let copyBusy = false;
 
-function openVideoCopy(ad, account) {
+function openAdCopy(ad, account) {
   copySelection = { ad, account };
   copyForm.reset();
-  copyForm.elements.name.value = ad.name.slice(0, 83) + ' · Reels copy';
+  copyForm.elements.name.value = ad.name.slice(0, 88) + ' · Copy';
   document.getElementById('copy-ad-name').textContent = ad.name;
   copyStatus.textContent = '';
   copySubmit.disabled = false;
@@ -314,7 +314,7 @@ copyForm?.addEventListener('submit', async event => {
   const selected = ['facebook-' + placements.value, 'instagram-' + placements.value];
   copyBusy = copySubmit.disabled = copyClose.disabled = name.disabled = placements.disabled = true;
   let completed = false;
-  copyStatus.textContent = 'Creating a paused ad set and video copy in Meta…';
+  copyStatus.textContent = 'Creating a paused ad set and ad copy in Meta…';
   try {
     const result = await request(connectionEndpoint + '/ads/' + ad.id + '/copy', {
       accountId: account.id, name: name.value, placements: selected
@@ -326,7 +326,7 @@ copyForm?.addEventListener('submit', async event => {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.textContent = 'Open the paused copy in Meta';
-    copyStatus.replaceChildren('Meta confirmed the ad set and video copy are paused. ', link);
+    copyStatus.replaceChildren('Meta confirmed the ad set and ad copy are paused. ', link);
     void loadDashboard();
   } catch (error) {
     copyStatus.textContent = error.message;
@@ -487,9 +487,9 @@ async function loadDashboard(after) {
         const copy = document.createElement('button');
         copy.type = 'button';
         copy.className = 'secondary';
-        copy.textContent = 'Copy video';
-        copy.setAttribute('aria-label', 'Copy video ad ' + ad.name);
-        copy.onclick = () => openVideoCopy(ad, account);
+        copy.textContent = 'Copy ad';
+        copy.setAttribute('aria-label', 'Copy ad ' + ad.name);
+        copy.onclick = () => openAdCopy(ad, account);
         actions.append(copy);
       }
       dashboardRows.append(row);
