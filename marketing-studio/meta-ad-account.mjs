@@ -426,9 +426,14 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     const preview = path.match(/^\/ads\/(\d{1,32})\/preview$/);
     if (preview && req.method === 'GET') {
       const platform = url.searchParams.get('platform');
-      const format = platform === 'facebook' ? 'MOBILE_FEED_STANDARD'
-        : platform === 'instagram' ? 'INSTAGRAM_STANDARD' : null;
-      if (!format) return respond(res, 400, { error: 'Choose Facebook or Instagram.' });
+      const formats = new Map([
+        ['facebook', 'MOBILE_FEED_STANDARD'],
+        ['instagram', 'INSTAGRAM_STANDARD'],
+        ['facebook-stories', 'FACEBOOK_STORY_MOBILE'],
+        ['instagram-stories', 'INSTAGRAM_STORY']
+      ]);
+      const format = formats.get(platform);
+      if (!format) return respond(res, 400, { error: 'Choose a Facebook or Instagram placement.' });
       try {
         const linked = await connection(workspace);
         if (!linked) return respond(res, 409, { error: 'Connect a Meta ad account first.' });
@@ -469,7 +474,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         if (link && image && !link.child_attachments?.length) {
           let advertiser = '';
           let avatar = '';
-          if (platform === 'facebook') {
+          if (platform === 'facebook' || platform === 'facebook-stories') {
             const connectedPage = await store.readFacebook(workspace);
             const page = connectedPage?.page_id === story.page_id ? connectedPage : null;
             const fields = 'id,name,picture.width(96).height(96)';

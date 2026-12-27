@@ -1807,6 +1807,8 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 #ad-preview-dialog {width:min(480px,calc(100% - 16px));padding:12px}
 .paid-ads-preview-controls {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .paid-ads-preview-controls button {min-height:44px}
+.paid-ads-preview-placements {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.paid-ads-preview-placements button {padding-inline:6px;font-size:.875rem}
 .paid-ads-preview-controls [aria-pressed="true"] {border-color:var(--accent);color:var(--accent);background:var(--soft)}
 #ad-preview-media iframe {display:block;width:100%;height:min(600px,62dvh);border:0;background:white;margin-block:8px}
 .paid-ads-feed-preview {
@@ -1835,6 +1837,17 @@ main.is-creating > :not(.creation-page), main.is-showing-assets > :not(.asset-pa
 .paid-ads-feed-preview[data-platform="instagram"] .paid-ads-feed-destination {background:var(--surface);border-block-end:1px solid var(--line)}
 .paid-ads-feed-preview[data-platform="instagram"] .paid-ads-feed-destination span {color:var(--accent);border:0;padding-inline:0}
 .paid-ads-feed-preview[data-platform="instagram"] p {padding-top:12px}
+.paid-ads-story-preview {
+  width:min(100%,340px);aspect-ratio:9 / 16;margin-inline:auto;position:relative;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#181b22;color:white;
+}
+.paid-ads-story-preview header {padding-top:16px}
+.paid-ads-story-preview::before {
+  content:"";position:absolute;inset:6px 10px auto;height:2px;border-radius:999px;background:#fff9;
+}
+.paid-ads-story-preview > img {height:100%;max-height:none;background:#181b22}
+.paid-ads-story-preview .paid-ads-feed-destination {background:#242831;border-color:#ffffff25}
+.paid-ads-story-preview small {color:#e1e4eb}
 #ad-preview-status:empty {display:none}
 @media(max-width:780px) {
   .paid-ads-workspace {grid-template-columns:minmax(0,1fr)}

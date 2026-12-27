@@ -95,7 +95,10 @@ function renderFeedPreview(creative, platform) {
   const card = document.createElement('article');
   card.className = 'paid-ads-feed-preview';
   card.dataset.platform = platform;
-  const facebook = platform === 'facebook';
+  const placement = adPreviewButtons.find(button => button.dataset.platform === platform)?.textContent;
+  const stories = platform.endsWith('-stories');
+  const facebook = platform.startsWith('facebook');
+  if (stories) card.classList.add('paid-ads-story-preview');
   const addText = (parent, tag, value) => {
     if (!value) return;
     const element = document.createElement(tag);
@@ -116,11 +119,11 @@ function renderFeedPreview(creative, platform) {
     photo.src = creative.avatar;
   }
   const identity = document.createElement('div');
-  addText(identity, 'strong', creative.advertiser || (facebook ? 'Facebook Feed' : 'Instagram Feed'));
+  addText(identity, 'strong', creative.advertiser || placement);
   addText(identity, 'small', 'Sponsored');
   header.append(avatar, identity);
   card.append(header);
-  if (facebook) addText(card, 'p', creative.caption);
+  if (facebook && !stories) addText(card, 'p', creative.caption);
 
   const image = document.createElement('img');
   image.alt = 'Published ad image';
@@ -139,7 +142,7 @@ function renderFeedPreview(creative, platform) {
   addText(destination, 'span', creative.callToAction.toLowerCase().replaceAll('_', ' '));
   if (domain || creative.headline || creative.callToAction) card.append(destination);
 
-  if (!facebook && creative.caption) {
+  if (!facebook && !stories && creative.caption) {
     const caption = document.createElement('p');
     addText(caption, 'strong', creative.advertiser);
     if (creative.advertiser) caption.append(' ');
@@ -147,7 +150,7 @@ function renderFeedPreview(creative, platform) {
     card.append(caption);
   }
   adPreviewMedia.replaceChildren(card);
-  adPreviewStatus.textContent = 'SocialForge preview of the published creative';
+  adPreviewStatus.textContent = 'SocialForge preview · ' + placement;
 }
 
 async function showAdPreview(platform) {
@@ -168,7 +171,7 @@ async function showAdPreview(platform) {
     if (adPreviewSession !== session || session.platform !== platform || !adPreviewDialog.open) return;
     if (data.creative) return renderFeedPreview(data.creative, platform);
     const frame = document.createElement('iframe');
-    frame.title = platform === 'facebook' ? 'Facebook Feed ad preview' : 'Instagram Feed ad preview';
+    frame.title = adPreviewButtons.find(button => button.dataset.platform === platform)?.textContent + ' ad preview';
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     frame.src = data.src;
