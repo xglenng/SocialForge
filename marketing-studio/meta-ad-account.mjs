@@ -6,6 +6,32 @@ const graph = 'https://graph.facebook.com/v27.0/';
 const hash = state => createHash('sha256').update(state).digest('hex');
 const numeric = value => typeof value === 'string' && /^\d{1,32}$/.test(value);
 
+function metaRateLimit(headers) {
+  let entries = [];
+  let accountUsage;
+  try {
+    const usage = JSON.parse(headers.get('x-business-use-case-usage') || '{}');
+    entries = Object.values(usage).flatMap(value => Array.isArray(value) ? value : [])
+      .filter(item => item?.type === 'ads_management');
+  } catch { /* Meta can omit the usage header. */ }
+  try { accountUsage = JSON.parse(headers.get('x-ad-account-usage') || '{}'); }
+  catch { /* Meta can omit the account usage header. */ }
+  const header = headers.get('retry-after');
+  const retry = header && /^\d+$/.test(header) ? Number(header) : 0;
+  const seconds = Math.max(retry, Number(accountUsage?.reset_time_duration) || 0,
+    ...entries.map(item => (Number(item.estimated_time_to_regain_access) || 0) * 60));
+  const peak = Math.max(...entries.flatMap(item =>
+    [item.call_count, item.total_cputime, item.total_time].filter(Number.isFinite)),
+    Number.isFinite(accountUsage?.acc_id_util_pct) ? accountUsage.acc_id_util_pct : -1);
+  const tiers = [...new Set(entries.map(item => item.ads_api_access_tier).filter(tier =>
+    ['development_access', 'standard_access'].includes(tier)))];
+  return {
+    retryAfterSeconds: seconds > 0 && Number.isSafeInteger(seconds) ? seconds : null,
+    utilization: peak >= 0 ? peak : null,
+    tier: tiers.length === 1 ? tiers[0] : null
+  };
+}
+
 export function createMetaAdAccount(store, { appId, appSecret, configId, publicUrl }, fetcher = fetch) {
   let callback;
   try {
@@ -45,6 +71,11 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
     if (!response.ok || data.error) {
       const error = new Error('Meta rejected the request.');
       error.metaCode = data.error?.code;
+      error.metaSubcode = data.error?.error_subcode;
+      error.metaOperation = body ? 'write' : 'read';
+      if (response.status === 429 || [4, 17, 32, 613, 80000, 80004].includes(error.metaCode)) {
+        error.metaRate = metaRateLimit(response.headers);
+      }
       const message = data.error?.error_user_msg || data.error?.message;
       error.metaMessage = typeof message === 'string'
         ? message.replace(/https?:\/\/\S+/gi, '[link]').replaceAll(token || '[no token]', '[redacted]').slice(0, 420)
@@ -307,7 +338,20 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         if (result === null) return respond(res, 409, { error: 'Another change is in progress. Try again shortly.' });
         return result;
       } catch (error) {
-        return respond(res, 502, { error: error.metaMessage || 'Could not confirm the ad set settings in Meta.' });
+        const code = [error.metaCode, error.metaSubcode].filter(Number.isInteger).join('/');
+        const diagnostic = code ? ' (Meta ' + code + ')' : '';
+        const rate = error.metaRate;
+        const message = error.metaMessage || 'Could not confirm the ad set settings in Meta.';
+        if (!rate) return respond(res, 502, { error: message + diagnostic });
+        const scope = rate.tier ? ' API tier ' + rate.tier.replaceAll('_', ' ') + '.' : '';
+        const utilization = rate.utilization !== null ? ' Meta usage ' + rate.utilization + '%.' : '';
+        const retry = rate.retryAfterSeconds
+          ? ' Meta estimates ' + Math.ceil(rate.retryAfterSeconds / 60) + ' min before retrying.'
+          : ' Meta did not provide a retry time.';
+        return respond(res, 429, {
+          error: message + diagnostic + ' The ' + error.metaOperation + ' was rate-limited.' + scope + utilization + retry,
+          rateLimit: rate
+        });
       }
     }
     const adStatus = path.match(/^\/(ads|adsets|campaigns)\/(\d{1,32})\/status$/);
