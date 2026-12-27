@@ -203,8 +203,8 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
   const countryCode = value => typeof value === 'string' && /^[A-Z]{2}$/.test(value);
 
   const manualPlacements = {
-    facebook: { feed: 'facebook-feed', story: 'facebook-stories' },
-    instagram: { stream: 'instagram-feed', story: 'instagram-stories' }
+    facebook: { feed: 'facebook-feed', story: 'facebook-stories', facebook_reels: 'facebook-reels' },
+    instagram: { stream: 'instagram-feed', story: 'instagram-stories', reels: 'instagram-reels' }
   };
   const placementOptions = new Set(Object.values(manualPlacements).flatMap(group => Object.values(group)));
   const samePlacements = (first, second) => Array.isArray(first) && Array.isArray(second) &&
