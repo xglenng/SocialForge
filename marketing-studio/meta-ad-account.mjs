@@ -430,7 +430,7 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
         }
         const story = ad.creative?.object_story_spec;
         const link = story?.link_data;
-        const image = [ad.creative?.image_url, link?.picture, ad.creative?.thumbnail_url].find(value => {
+        let image = [ad.creative?.image_url, link?.picture, ad.creative?.thumbnail_url].find(value => {
           if (typeof value !== 'string' || value.includes(token)) return false;
           try {
             const parsed = new URL(value);
@@ -439,6 +439,17 @@ export function createMetaAdAccount(store, { appId, appSecret, configId, publicU
               ![...parsed.searchParams.keys()].some(key => /token|secret/i.test(key));
           } catch { return false; }
         });
+        if (link && !image) {
+          const draft = await store.readPaidAdDraft(workspace);
+          const key = draft && hash(JSON.stringify(draft));
+          const test = key && await store.readMetaPausedTest(workspace);
+          const published = test?.ads?.[key];
+          if (published?.id === ad.id && published.creativeId === ad.creative.id &&
+              draft.caption === link.message && new URL(draft.destination).href === new URL(link.link).href &&
+              /^[a-f0-9-]{36}$/i.test(draft.mediaId)) {
+            image = '/api/media/' + encodeURIComponent(draft.mediaId);
+          }
+        }
         if (link && image && !link.child_attachments?.length) {
           return respond(res, 200, { creative: {
             image, caption: link.message || '', destination: link.link || '', headline: link.name || '',
