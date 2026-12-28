@@ -62,6 +62,31 @@ const draftButton = document.getElementById('generate-growth-drafts');
 const draftStatus = document.getElementById('growth-draft-status');
 const previewContainer = document.getElementById('growth-draft-preview');
 
+const saveDrafts = document.getElementById('save-growth-drafts');
+const openLibrary = document.getElementById('open-growth-library');
+let draftedAt;
+let saving = false;
+
+saveDrafts.onclick = async () => {
+  if (!draftedAt || saving) return;
+  saving = saveDrafts.disabled = draftButton.disabled = true;
+  draftStatus.textContent = 'Saving drafts to the Content Library…';
+  try {
+    const response = await fetch('/api/growth/drafts/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draftedAt })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not save Growth drafts.');
+    draftStatus.textContent = result.count + ' drafts saved to the Content Library.';
+    saveDrafts.hidden = true;
+    openLibrary.hidden = false;
+  } catch (error) {
+    draftStatus.textContent = error.message;
+  } finally {
+    saving = saveDrafts.disabled = draftButton.disabled = false;
+  }
+};
+
 async function draftRequest(options) {
   const response = await fetch('/api/growth/drafts', options);
   const data = await response.json();
@@ -72,7 +97,10 @@ async function draftRequest(options) {
 function displayDraftPreview(data) {
   draftButton.textContent = 'Generate draft week · ' + data.cost + ' credits';
   if (!data.preview) return;
-  const { growth, drafts } = data.preview;
+  const { growth, drafts, libraryIds } = data.preview;
+  draftedAt = data.preview.draftedAt;
+  saveDrafts.hidden = Boolean(libraryIds);
+  openLibrary.hidden = !libraryIds;
   const heading = document.createElement('h3');
   heading.textContent = 'Audience';
   const audienceText = document.createElement('p');
@@ -98,7 +126,7 @@ try {
 }
 
 draftButton.onclick = async () => {
-  draftButton.disabled = true;
+  draftButton.disabled = saveDrafts.disabled = true;
   draftStatus.textContent = 'Generating a draft week…';
   try {
     displayDraftPreview(await draftRequest({ method: 'POST' }));
@@ -106,6 +134,6 @@ draftButton.onclick = async () => {
   } catch (error) {
     draftStatus.textContent = error.message;
   } finally {
-    draftButton.disabled = false;
+    draftButton.disabled = saveDrafts.disabled = false;
   }
 };

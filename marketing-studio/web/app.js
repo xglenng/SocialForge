@@ -3387,7 +3387,9 @@ async function initializeWorkspace() {
     render();
     showSource();
     await initializeStorage();
-    const creationEntry = new URLSearchParams(location.search).get('create');
+    const entryParams = new URLSearchParams(location.search);
+    if (entryParams.get('view') === 'library') document.querySelector('[data-view="library"]').click();
+    const creationEntry = entryParams.get('create');
     if (storageMode === 'shared' && ['competitor-ad','ad-concept'].includes(creationEntry)) {
       const brief = sessionStorage.getItem('socialforge-competitor-brief');
       if (brief) {

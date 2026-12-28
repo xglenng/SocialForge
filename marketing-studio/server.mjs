@@ -266,6 +266,18 @@ createServer(async (request, response) => {
     if (url.pathname === '/api/competitors') {
       return await handleCompetitors(request, response, url, workspace, profile, campaignStore, OPENAI_API_KEY, metaAdConnection.token);
     }
+    if (url.pathname === '/api/growth/drafts/save') {
+      if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
+      if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to save Growth drafts.' });
+      if (!campaignStore || !profile) return respond(response, 503, { error: 'Saving requires a business profile and shared storage.' });
+      let draftedAt;
+      try { ({ draftedAt } = await readJson(request)); } catch { /* Validated below. */ }
+      if (typeof draftedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(draftedAt)) {
+        return respond(response, 400, { error: 'Select a draft week to save.' });
+      }
+      const saved = await campaignStore.importGrowthDrafts(workspace, profile, draftedAt);
+      return respond(response, saved.error ? 409 : 200, saved);
+    }
     if (url.pathname === '/api/growth/drafts') {
       if (!campaignStore || !profile) return respond(response, 503, { error: 'Growth drafts require a business profile and shared storage.' });
       const period = campaignPeriod('week');
@@ -289,7 +301,7 @@ createServer(async (request, response) => {
           await campaignStore.settleGeneration(workspace, reservation, 0);
           return respond(response, result.status, data);
         }
-        const preview = { growth, draftedAt: new Date().toISOString(), drafts: data.drafts };
+        const preview = { growth, draftedAt: new Date().toISOString(), drafts: data.drafts, destinations: data.destinations };
         await campaignStore.saveGrowthDraft(workspace, reservation, period.credits, preview);
         return respond(response, 200, { preview, cost: period.credits });
       } catch (error) {

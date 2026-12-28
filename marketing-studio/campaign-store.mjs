@@ -965,6 +965,39 @@ export async function createCampaignStore(connectionString) {
           ON CONFLICT (workspace) DO UPDATE SET preview = EXCLUDED.preview`, [workspace, preview]);
       });
     },
+    async importGrowthDrafts(workspace, profile, draftedAt) {
+      return lockedMedia(workspace, async client => {
+        const { rows: [saved] } = await client.query('SELECT preview FROM socialforge_growth_drafts WHERE workspace = $1', [workspace]);
+        const preview = saved?.preview;
+        if (!preview || preview.draftedAt !== draftedAt || !Array.isArray(preview.drafts) || !preview.drafts.length) {
+          return { error: 'Refresh Growth strategy to load the latest draft week.' };
+        }
+        if (preview.libraryIds) return { count: preview.libraryIds.length, alreadySaved: true };
+        const { rows: [current] } = await client.query(
+          'SELECT campaign FROM socialforge_campaign_state WHERE workspace = $1 FOR UPDATE', [workspace]);
+        const campaign = current?.campaign ?? { scheduled: [] };
+        const drafts = [...(campaign.drafts ?? [])];
+        if (drafts.length + preview.drafts.length > maxCampaignDrafts) {
+          return { error: 'The Content Library is full. Free up space before saving this draft week.' };
+        }
+        const libraryIds = preview.drafts.map(() => randomUUID());
+        const destinations = { ...campaign.destinations };
+        for (const [index, draft] of preview.drafts.entries()) {
+          const requested = preview.destinations?.[index];
+          if (Array.isArray(requested)) destinations[drafts.length] = requested;
+          drafts.push([...draft.slice(0, 7), 'manual', libraryIds[index]]);
+        }
+        const source = campaign.source ?? { kind: 'business', source: profile.website, links: { website: profile.ctaUrl } };
+        const next = { ...campaign, source, drafts, destinations };
+        if (!validCampaign(next, workspace, profile)) return { error: 'These drafts could not be saved to this Content Library.' };
+        await client.query(`INSERT INTO socialforge_campaign_state (workspace, version, campaign) VALUES ($1, 1, $2)
+          ON CONFLICT (workspace) DO UPDATE SET version = socialforge_campaign_state.version + 1, campaign = EXCLUDED.campaign`,
+        [workspace, next]);
+        await client.query('UPDATE socialforge_growth_drafts SET preview = $2 WHERE workspace = $1',
+          [workspace, { ...preview, libraryIds }]);
+        return { count: libraryIds.length, alreadySaved: false };
+      });
+    },
     async readGrowthSettings(workspace) {
       const { rows: [row] } = await pool.query('SELECT settings FROM socialforge_growth_settings WHERE workspace = $1', [workspace]);
       return row?.settings;
