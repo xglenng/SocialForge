@@ -8,8 +8,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/socialforge-icon.svg">
 <script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=storyboard-wide">
-<script type="module" src="/app.js?v=tiktok-destination-avatar"></script>
+<link rel="stylesheet" href="/styles.css?v=text-over-video">
+<script type="module" src="/app.js?v=text-over-video"></script>
 </head>
 <body>
 <aside class="sidebar">
@@ -110,6 +110,7 @@
             <option value="product">Product or service demo</option>
             <option value="realism">Cinematic live-action style</option>
             <option value="cartoon">Animated cartoon</option>
+            <option value="text-over-video">Text-over-video reel · free preview</option>
             <option value="story-ad">Animated Story Ad · free storyboard</option>
             <option value="cards">Narration and illustrated cards</option>
           </select>
@@ -131,6 +132,19 @@
       </div>
     </details>
     <div class="form-stack creation-render-settings">
+      <section id="creation-text-reel" class="form-stack" aria-label="Text-over-video reel" hidden>
+        <label>On-screen text
+          <textarea id="creation-text-reel-copy" rows="5" maxlength="240"></textarea>
+        </label>
+        <label>Replace the selfie clip <input id="creation-text-reel-file" type="file" accept="video/mp4,.mp4"></label>
+        <button id="creation-text-reel-play" type="button" class="secondary">Play free preview</button>
+        <div class="text-reel-frame">
+          <video id="creation-text-reel-video" muted playsinline loop preload="metadata"></video>
+          <p id="creation-text-reel-overlay"></p>
+        </div>
+        <p id="creation-text-reel-status" class="date" role="status"></p>
+        <a id="creation-text-reel-credit" href="https://www.pexels.com/video/a-beautiful-woman-taking-a-selfie-inside-a-car-6954265/" target="_blank" rel="noopener noreferrer">Sample clip by cottonbro studio on Pexels</a>
+      </section>
       <section id="creation-story-ad" class="form-stack" aria-label="Animated Story Ad storyboard" hidden></section>
       <div id="creation-animation" class="form-stack" hidden>
         <fieldset class="creation-fieldset form-stack" aria-describedby="creation-animation-reference-help">

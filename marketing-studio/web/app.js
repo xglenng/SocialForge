@@ -3758,6 +3758,7 @@ function closeCreation() {
   for (const shot of creation.storyAdPlan?.shots ?? []) {
     if (shot.previewUrl) URL.revokeObjectURL(shot.previewUrl);
   }
+  clearTextReel();
   clearInlineAdPreview();
   lineEditor.hidden = true;
   creation = null;
@@ -3769,6 +3770,7 @@ function closeCreation() {
 function openCreation(asset) {
   if (creation?.working || storageMode !== 'shared' || busy) return;
   closeAssetPage();
+  clearTextReel();
   creationReturn = undefined;
   creation = { type: asset?.type === 'video/mp4' ? 'video' : 'image', destinations: [], assets: asset ? [asset] : [], existing: Boolean(asset) };
   creationSocials.reset();
@@ -4478,6 +4480,67 @@ function renderAnimatedStoryAd() {
   });
 }
 
+const textReelVideo = el('creation-text-reel-video');
+const textReelCopy = el('creation-text-reel-copy');
+const textReelFile = el('creation-text-reel-file');
+const textReelStatus = el('creation-text-reel-status');
+const textReelPlay = el('creation-text-reel-play');
+const textReelSample = '/idea-previews/selfie-reel.mp4';
+let textReelClipUrl;
+
+function clearTextReel() {
+  textReelVideo.pause();
+  textReelVideo.removeAttribute('src');
+  textReelVideo.load();
+  if (textReelClipUrl) URL.revokeObjectURL(textReelClipUrl);
+  textReelClipUrl = undefined;
+  textReelFile.value = '';
+  textReelStatus.textContent = '';
+  el('creation-text-reel-credit').hidden = false;
+}
+
+function syncTextReelCopy() {
+  el('creation-text-reel-overlay').textContent = textReelCopy.value;
+  if (creation) creation.textReelCopy = textReelCopy.value;
+}
+
+textReelCopy.addEventListener('input', syncTextReelCopy);
+textReelFile.addEventListener('change', () => {
+  const file = textReelFile.files[0];
+  if (!file) return;
+  if (!/\.mp4$/i.test(file.name) || file.size > 24 * 1024 * 1024) {
+    textReelStatus.textContent = 'Choose an MP4 up to 24 MB.';
+    textReelFile.value = '';
+    return;
+  }
+  textReelVideo.pause();
+  if (textReelClipUrl) URL.revokeObjectURL(textReelClipUrl);
+  textReelClipUrl = URL.createObjectURL(file);
+  textReelVideo.src = textReelClipUrl;
+  el('creation-text-reel-credit').hidden = true;
+  textReelStatus.textContent = '';
+});
+textReelVideo.addEventListener('timeupdate', () => {
+  if (textReelVideo.currentTime >= 6) textReelVideo.currentTime = 0;
+});
+textReelVideo.addEventListener('play', () => { textReelPlay.textContent = 'Pause preview'; });
+textReelVideo.addEventListener('pause', () => { textReelPlay.textContent = 'Play free preview'; });
+textReelVideo.addEventListener('error', () => {
+  textReelStatus.textContent = 'This clip could not be played. Choose another MP4.';
+});
+textReelPlay.addEventListener('click', async () => {
+  if (!textReelVideo.paused) {
+    textReelVideo.pause();
+    return;
+  }
+  try {
+    await textReelVideo.play();
+    textReelStatus.textContent = 'Playing a silent preview · 0 credits';
+  } catch {
+    textReelStatus.textContent = 'This clip could not be played. Choose another MP4.';
+  }
+});
+
 function updateAnimationMode() {
   const isVideo = creation?.type === 'video';
   const picker = creationPrompt.elements.animationLook;
@@ -4486,6 +4549,17 @@ function updateAnimationMode() {
   const mode = isVideo ? picker.value : '';
   const animated = Object.hasOwn(animatedVideoDirections, mode);
   const storyAd = mode === 'story-ad';
+  const textReel = mode === 'text-over-video';
+  el('creation-text-reel').hidden = !textReel;
+  if (textReel) {
+    if (!textReelVideo.hasAttribute('src')) textReelVideo.src = textReelSample;
+    textReelCopy.value = creation.textReelCopy ?? (business() === 'Maia Front Desk'
+      ? 'POV: it’s 9 pm and you’re still chasing booking deposits.\nMaia Front Desk keeps bookings and deposits together.\n' + (profile?.cta?.trim().replace(/\s*↗$/, '') || 'Create your account')
+      : [business(), profile?.cta].filter(Boolean).join('\n')).slice(0, 240);
+    syncTextReelCopy();
+  } else {
+    textReelVideo.pause();
+  }
   creationPrompt.classList.toggle('is-story-ad', storyAd);
   const existing = mode === 'existing';
   const cards = mode === 'cards';
@@ -4499,14 +4573,15 @@ function updateAnimationMode() {
   updateAnimationReferenceClear();
   el('creation-story-ad').hidden = !storyAd;
   if (storyAd) renderAnimatedStoryAd();
-  el('creation-animation').hidden = !isVideo || !mode || cards || storyAd;
+  el('creation-animation').hidden = !isVideo || !mode || cards || storyAd || textReel;
   el('creation-animation-controls').hidden = !animated;
-  el('creation-standard-output').hidden = isVideo && (!mode || animated || storyAd);
+  el('creation-standard-output').hidden = isVideo && (!mode || animated || storyAd || textReel);
   el('creation-video-output').hidden = !isVideo || existing;
   if (animated) updateCreationStoryboard();
   updateScreenCaptureRequirement();
   if (isVideo) {
     const guidance = {
+      'text-over-video': 'Put editable text over a short selfie clip. Preview for free.',
       'story-ad': 'Plan a 35–38 second original 3D comedy with real product footage. Free storyboard.',
       walkthrough: 'Show your real app or service footage. Narration plays over your full recordings.',
       existing: 'Use a ready-to-post MP4 with its original sound. No generation credits.',
@@ -4844,7 +4919,7 @@ async function narratedVideoSource(session, requireVideo = false) {
 creationPrompt.addEventListener('submit', async event => {
   event.preventDefault();
   const mode = creationPrompt.elements.animationLook.value;
-  if (creation?.type === 'video' && (!mode || mode === 'story-ad' || Object.hasOwn(animatedVideoDirections, mode))) return;
+  if (creation?.type === 'video' && (!mode || mode === 'story-ad' || mode === 'text-over-video' || Object.hasOwn(animatedVideoDirections, mode))) return;
   if (creation.working) return;
   const session = creation;
   const values = new FormData(creationPrompt);

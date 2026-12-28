@@ -247,8 +247,8 @@ export default {
       }
     }
     if (!Object.hasOwn(pages, pathname)) return new Response('Not found', { status: 404 });
-    const type = types[pathname] ?? (pathname.startsWith('/idea-previews/') ? 'image/jpeg' : 'application/octet-stream');
-    const binary = type.startsWith('image/') && type !== 'image/svg+xml';
+    const type = pathname === '/idea-previews/selfie-reel.mp4' ? 'video/mp4' : types[pathname] ?? (pathname.startsWith('/idea-previews/') ? 'image/jpeg' : 'application/octet-stream');
+    const binary = type === 'video/mp4' || (type.startsWith('image/') && type !== 'image/svg+xml');
     let body = null;
     if (request.method === 'GET') {
       body = binary ? Uint8Array.from(atob(pages[pathname]), character => character.charCodeAt(0)) : pages[pathname];
