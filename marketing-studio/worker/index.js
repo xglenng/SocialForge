@@ -99,14 +99,14 @@ const format = {
 };
 
 async function generateBatch(source, apiKey, slots, maia, brief) {
-  const response = await fetch('https://api.openai.com/v1/responses', {
+  const request = (model, reasoning) => fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(50000),
     body: JSON.stringify({
-      model: 'gpt-5-mini',
+      model,
       store: false,
-      reasoning: { effort: 'minimal' },
+      ...(reasoning ? { reasoning } : {}),
       max_output_tokens: 6000,
       text: { format },
       instructions: [
@@ -128,6 +128,8 @@ async function generateBatch(source, apiKey, slots, maia, brief) {
       input: JSON.stringify({ source, slots, brief })
     })
   });
+  let response = await request('gpt-5-mini', { effort: 'minimal' });
+  if (response.status === 404) response = await request('gpt-4.1-mini');
   if (!response.ok) throw new Error('OpenAI request failed (HTTP ' + response.status + ')');
 
   const result = await response.json();
