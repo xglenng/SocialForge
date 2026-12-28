@@ -109,10 +109,12 @@ function displayDraftPreview(data) {
   for (const draft of drafts) {
     const item = document.createElement('li');
     const title = document.createElement('strong');
-    title.textContent = draft[2] + ' · ' + draft[7];
+    title.textContent = draft[2];
+    const pillar = document.createElement('small');
+    pillar.textContent = draft[7];
     const caption = document.createElement('p');
     caption.textContent = draft[3];
-    item.append(title, caption);
+    item.append(pillar, title, caption);
     list.append(item);
   }
   previewContainer.replaceChildren(heading, audienceText, list);

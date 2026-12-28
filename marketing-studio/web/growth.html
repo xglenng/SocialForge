@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Growth strategy · SocialForge</title>
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/styles.css?v=growth-layout">
 <script src="/theme.js" defer></script>
-<script src="/growth.js?v=save-growth-drafts" type="module"></script>
+<script src="/growth.js?v=growth-layout" type="module"></script>
 </head>
 <body class="paid-ads-page">
-<main class="account-shell paid-ads-shell">
+<main class="account-shell paid-ads-shell growth-shell">
   <header class="paid-ads-heading">
     <a href="/" class="paid-ads-back">← Back to workspace</a>
     <h1>Growth strategy</h1>
@@ -19,7 +19,7 @@
       <p>These settings guide the next AI campaign you generate.</p>
       <form id="growth-settings" class="form-stack">
         <fieldset disabled>
-          <legend>Strategy</legend>
+          <legend class="growth-visually-hidden">Strategy</legend>
           <label>Objective
             <select name="objective" required>
               <option value="followers">Increase followers</option>
@@ -50,7 +50,7 @@
       <section class="account-card" aria-labelledby="growth-activity-title">
         <h2 id="growth-activity-title">Publishing activity</h2>
         <p>Successful Facebook and Instagram publications recorded by SocialForge.</p>
-        <table class="ads-dashboard-table">
+        <table class="growth-activity-table">
           <thead><tr><th scope="col">Platform</th><th scope="col">Last 30 days</th><th scope="col">All time</th></tr></thead>
           <tbody id="growth-activity"></tbody>
         </table>
@@ -63,7 +63,7 @@
       </section>
       <section class="account-card">
         <h2>Plan and publish</h2>
-        <div class="workspace-links">
+        <div class="growth-workspace-links">
           <a href="/">Open campaign workspace</a>
           <a href="/auto-posting">Manage weekly drafting</a>
           <a href="/connections">Manage social accounts</a>
@@ -71,16 +71,20 @@
       </section>
     </div>
   </div>
-  <section class="account-card paid-ads-more" aria-labelledby="growth-drafts-title">
-    <h2 id="growth-drafts-title">Draft campaign preview</h2>
-    <p>Generate a week of draft copy here without changing the campaign calendar or publishing anything.</p>
-    <button class="primary" id="generate-growth-drafts" type="button" disabled>Generate draft week</button>
+  <section class="account-card growth-drafts" aria-labelledby="growth-drafts-title">
+    <div class="growth-drafts-heading">
+      <div>
+        <h2 id="growth-drafts-title">Draft campaign preview</h2>
+        <p>Generate a week of copy to review before scheduling.</p>
+      </div>
+      <div class="growth-draft-actions">
+        <button class="primary" id="generate-growth-drafts" type="button" disabled>Generate draft week</button>
+        <button type="button" class="secondary" id="save-growth-drafts" hidden>Save to Content Library</button>
+        <a href="/?view=library" id="open-growth-library" hidden>Open Content Library</a>
+      </div>
+    </div>
     <p id="growth-draft-status" role="status"></p>
     <div id="growth-draft-preview"></div>
-    <div class="workspace-links">
-      <button type="button" class="secondary" id="save-growth-drafts" hidden>Save to Content Library</button>
-      <a href="/?view=library" id="open-growth-library" hidden>Open Content Library</a>
-    </div>
   </section>
 </main>
 </body>
