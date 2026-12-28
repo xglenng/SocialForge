@@ -358,6 +358,17 @@ export async function createCampaignStore(connectionString) {
     )`);
     await client.query(`ALTER TABLE socialforge_facebook_publications
       ADD COLUMN IF NOT EXISTS published boolean NOT NULL DEFAULT false`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_growth_settings (
+      workspace text PRIMARY KEY, settings jsonb NOT NULL
+    )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_scheduled_publish_attempts (
+      workspace text NOT NULL, draft_id text NOT NULL, platform text NOT NULL, scheduled_at timestamptz NOT NULL,
+      lease_id uuid, next_attempt timestamptz NOT NULL DEFAULT now(), attempts integer NOT NULL DEFAULT 0,
+      failures integer NOT NULL DEFAULT 0, state text NOT NULL,
+      PRIMARY KEY (workspace, draft_id, platform, scheduled_at)
+    )`);
+    await client.query(`ALTER TABLE socialforge_instagram_publications ADD COLUMN IF NOT EXISTS published_at timestamptz`);
+    await client.query(`ALTER TABLE socialforge_facebook_publications ADD COLUMN IF NOT EXISTS published_at timestamptz`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_recipe_jobs (
       id uuid PRIMARY KEY, workspace text NOT NULL, recipe text NOT NULL, cost integer NOT NULL,
       task text, status text NOT NULL DEFAULT 'running', error text, outputs jsonb NOT NULL DEFAULT '[]',
@@ -940,6 +951,28 @@ export async function createCampaignStore(connectionString) {
       });
     },
     connectedChannels,
+    async readGrowthSettings(workspace) {
+      const { rows: [row] } = await pool.query('SELECT settings FROM socialforge_growth_settings WHERE workspace = $1', [workspace]);
+      return row?.settings;
+    },
+    async saveGrowthSettings(workspace, settings) {
+      await pool.query(`INSERT INTO socialforge_growth_settings (workspace, settings) VALUES ($1, $2)
+        ON CONFLICT (workspace) DO UPDATE SET settings = EXCLUDED.settings`, [workspace, settings]);
+    },
+    async growthPublicationActivity(workspace) {
+      const { rows } = await pool.query(`
+        SELECT 'instagram' AS platform, count(*)::int AS total,
+          count(*) FILTER (WHERE published_at IS NULL)::int AS undated,
+          count(*) FILTER (WHERE published_at >= now() - interval '30 days')::int AS recent
+        FROM socialforge_instagram_publications WHERE workspace = $1 AND published
+        UNION ALL
+        SELECT 'facebook', count(*)::int,
+          count(*) FILTER (WHERE published_at IS NULL)::int,
+          count(*) FILTER (WHERE published_at >= now() - interval '30 days')::int
+        FROM socialforge_facebook_publications WHERE workspace = $1 AND published
+      `, [workspace]);
+      return rows;
+    },
     async readAutoPosting(workspace) {
       const { rows: [setup] } = await pool.query('SELECT settings FROM socialforge_auto_posting WHERE workspace = $1', [workspace]);
       const { rows: weeks } = await pool.query(`SELECT week::text AS start, draft_count AS count
@@ -1096,7 +1129,8 @@ export async function createCampaignStore(connectionString) {
       return post;
     },
     async finishFacebookPublication(workspace, draftKey, postId, published) {
-      await pool.query(`UPDATE socialforge_facebook_publications SET post_id = $3, published = $4
+      await pool.query(`UPDATE socialforge_facebook_publications SET post_id = $3, published = $4,
+          published_at = CASE WHEN $4 THEN COALESCE(published_at, now()) ELSE published_at END
         WHERE workspace = $1 AND draft_key = $2`, [workspace, draftKey, postId, published]);
     },
     async clearRejectedFacebookPublication(workspace, draftKey) {
@@ -1415,9 +1449,9 @@ export async function createCampaignStore(connectionString) {
         WHERE workspace = $1 AND (expires_at IS NULL OR expires_at > now())`, [workspace]);
       return account;
     },
-    async dueCreatorPosts() {
+    async dueCreatorPosts(platforms) {
       const { rows } = await pool.query(`
-        SELECT state.workspace, identity.id, channel.platform
+        SELECT state.workspace, identity.id, channel.platform, schedule.entry->>'at' AS at
         FROM socialforge_campaign_state state
         CROSS JOIN LATERAL jsonb_array_elements(coalesce(state.campaign->'drafts', '[]')) WITH ORDINALITY draft(entry, position)
         CROSS JOIN LATERAL (SELECT coalesce(draft.entry->>8, concat_ws(':', draft.entry->>0, draft.entry->>1,
@@ -1430,7 +1464,14 @@ export async function createCampaignStore(connectionString) {
         LEFT JOIN socialforge_facebook_connections facebook ON facebook.workspace = state.workspace
         LEFT JOIN socialforge_instagram_publications ip ON ip.workspace = state.workspace AND ip.draft_key = publication.key
         LEFT JOIN socialforge_facebook_publications fp ON fp.workspace = state.workspace AND fp.draft_key = publication.key
-        WHERE state.campaign->'scheduled' @> jsonb_build_array(draft.position - 1)
+        LEFT JOIN socialforge_business_accounts business ON business.workspace = state.workspace
+        LEFT JOIN socialforge_scheduled_publish_attempts retry ON retry.workspace = state.workspace
+          AND retry.draft_id = identity.id AND retry.platform = channel.platform
+          AND retry.scheduled_at = (schedule.entry->>'at')::timestamptz
+        WHERE channel.platform = ANY($1::text[])
+          AND (business.billing_pending IS NULL OR business.billing_pending = false)
+          AND (retry.state IS NULL OR (retry.state IN ('running', 'retrying', 'waiting-for-platform') AND retry.next_attempt <= now()))
+          AND state.campaign->'scheduled' @> jsonb_build_array(draft.position - 1)
           AND state.campaign->'immediate'->((draft.position - 1)::text) IS DISTINCT FROM 'true'::jsonb
           AND schedule.entry->>'at' = state.campaign->'planDates'->>((draft.position - 1)::text)
           AND (schedule.entry->>'at')::timestamptz <= now()
@@ -1438,7 +1479,37 @@ export async function createCampaignStore(connectionString) {
             AND (instagram.expires_at IS NULL OR instagram.expires_at > now()) AND ip.published IS DISTINCT FROM true)
             OR (channel.platform = 'facebook' AND schedule.entry->>'facebookPage' = facebook.page_id
             AND fp.published IS DISTINCT FROM true))
-        ORDER BY schedule.entry->>'at' `);
+        ORDER BY schedule.entry->>'at', state.workspace, identity.id, channel.platform LIMIT 8`, [platforms]);
+      return rows;
+    },
+    async claimScheduledPublish({ workspace, id, platform, at }) {
+      const { rows: [row] } = await pool.query(`
+        INSERT INTO socialforge_scheduled_publish_attempts
+          (workspace, draft_id, platform, scheduled_at, lease_id, next_attempt, attempts, state)
+        VALUES ($1, $2, $3, $4, $5, now() + interval '5 minutes', 1, 'running')
+        ON CONFLICT (workspace, draft_id, platform, scheduled_at) DO UPDATE SET
+          lease_id = EXCLUDED.lease_id, next_attempt = EXCLUDED.next_attempt,
+          attempts = socialforge_scheduled_publish_attempts.attempts + 1, state = 'running'
+        WHERE socialforge_scheduled_publish_attempts.state IN ('running', 'retrying', 'waiting-for-platform')
+          AND socialforge_scheduled_publish_attempts.next_attempt <= now()
+        RETURNING lease_id, attempts, failures`, [workspace, id, platform, at, randomUUID()]);
+      return row;
+    },
+    async finishScheduledPublish({ workspace, id, platform, at }, leaseId, result) {
+      await pool.query(`
+        UPDATE socialforge_scheduled_publish_attempts
+        SET lease_id = NULL, next_attempt = now() + $7::integer * interval '1 second', state = $6, failures = $8
+        WHERE workspace = $1 AND draft_id = $2 AND platform = $3 AND scheduled_at = $4 AND lease_id = $5
+      `, [workspace, id, platform, at, leaseId, result.state, result.retrySeconds, result.failures]);
+    },
+    async growthPublishingAttention(workspace) {
+      const { rows } = await pool.query(`
+        SELECT draft_id AS id, platform, scheduled_at AS at, state
+        FROM socialforge_scheduled_publish_attempts job
+        WHERE workspace = $1 AND state IN ('retrying', 'waiting-for-platform', 'needs-attention')
+          AND EXISTS (SELECT 1 FROM socialforge_campaign_state campaign WHERE campaign.workspace = job.workspace
+            AND (campaign.campaign->'creatorSchedule'->job.draft_id->>'at')::timestamptz = job.scheduled_at)
+        ORDER BY scheduled_at DESC LIMIT 20`, [workspace]);
       return rows;
     },
     async readInstagramPublication(workspace, draftKey) {
@@ -1457,7 +1528,8 @@ export async function createCampaignStore(connectionString) {
     },
     async saveInstagramPublication(workspace, draftKey, { container_id, publish_requested, published, media_id }) {
       await pool.query(`UPDATE socialforge_instagram_publications
-        SET container_id = $3, publish_requested = $4, published = $5, media_id = $6
+        SET container_id = $3, publish_requested = $4, published = $5, media_id = $6,
+          published_at = CASE WHEN $5 THEN COALESCE(published_at, now()) ELSE published_at END
         WHERE workspace = $1 AND draft_key = $2`, [workspace, draftKey, container_id, publish_requested, published, media_id]);
     },
     async releaseInstagramPublication(workspace, draftKey) {

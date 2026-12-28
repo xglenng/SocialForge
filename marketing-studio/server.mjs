@@ -1,3 +1,6 @@
+import { runScheduledPublishing } from './scheduled-publishing.mjs';
+import { handleGrowthAgent } from './growth-agent.mjs';
+import { initialGrowthSettings } from './growth-config.mjs';
 import { suggestWebsiteProfile } from './website-profile.mjs';
 import { createMetaAdConnection } from './meta-ad-connection.mjs';
 import { createMetaAdAccount, metaAdAccountPath } from './meta-ad-account.mjs';
@@ -118,30 +121,17 @@ if (campaignStore) {
 
 if (instagram.configured || facebook.configured) {
   let publishing = false;
-  const retryAfter = new Map();
+  const adapters = {
+    ...(instagram.configured ? {
+      instagram: async (workspace, id) => instagram.publishScheduled(workspace, id, await accounts.readProfile(workspace))
+    } : {}),
+    ...(facebook.configured ? { facebook: facebook.publishScheduled } : {})
+  };
   const publishDueContent = async () => {
     if (publishing) return;
     publishing = true;
     try {
-      const due = await campaignStore.dueCreatorPosts();
-      const now = Date.now();
-      for (const [id, expires] of retryAfter) if (expires <= now) retryAfter.delete(id);
-      const ready = due.filter(({ workspace, id, platform }) =>
-        (platform === 'instagram' ? instagram.configured : facebook.configured) &&
-        !retryAfter.has(JSON.stringify([workspace, id, platform]))).slice(0, 8);
-      await Promise.allSettled(ready.map(async ({ workspace, id, platform }) => {
-        const retryKey = JSON.stringify([workspace, id, platform]);
-        retryAfter.set(retryKey, now + 15 * 60_000);
-        try {
-          const outcome = platform === 'instagram'
-            ? await instagram.publishScheduled(workspace, id, await accounts.readProfile(workspace))
-            : await facebook.publishScheduled(workspace, id);
-          if (outcome === 'published' || outcome === 'skipped') retryAfter.delete(retryKey);
-          if (outcome === 'processing' || outcome === 'submitted') retryAfter.set(retryKey, now + 30_000);
-        } catch (error) {
-          console.warn('Scheduled post failed:', error.code ?? error.name);
-        }
-      }));
+      await runScheduledPublishing(campaignStore, adapters);
     } catch (error) {
       console.warn('Scheduled publishing scan failed:', error.code ?? error.name);
     } finally {
@@ -191,7 +181,7 @@ createServer(async (request, response) => {
     if (workspace?.startsWith('biz-') && (await campaignStore.readBusiness(workspace))?.billing_pending &&
         !['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png', '/ember-tiger.png'].includes(url.pathname) &&
         !(url.pathname === '/api/session' && ['POST', 'DELETE'].includes(request.method))) {
-      if (['/', '/connections', '/paid-ads', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
+      if (['/', '/connections', '/paid-ads', '/auto-posting', '/growth', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         return response.writeHead(303, { Location: '/account?billing=1', 'Cache-Control': 'no-store' }).end();
       }
       return respond(response, 402, { error: 'Complete billing setup to open your workspace.' });
@@ -218,7 +208,7 @@ createServer(async (request, response) => {
 
     const publicAsset = ['/account', '/account.js', '/styles.css', '/theme.js', '/socialforge-icon.svg', '/apple-touch-icon.png', '/ember-tiger.png'].includes(url.pathname);
     if (!workspace && !publicAsset) {
-      if (['/', '/connections', '/paid-ads', '/auto-posting', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
+      if (['/', '/connections', '/paid-ads', '/auto-posting', '/growth', '/competitors', '/recipes', '/billing', '/admin'].includes(url.pathname)) {
         response.writeHead(303, { Location: '/account', 'Cache-Control': 'no-store' }).end();
       } else {
         response.writeHead(401, { 'Cache-Control': 'no-store' }).end('Sign in to SocialForge.');
@@ -275,6 +265,9 @@ createServer(async (request, response) => {
     if (url.pathname === paidAdPath) return await handlePaidAdDraft(request, response, url, workspace, campaignStore);
     if (url.pathname === '/api/competitors') {
       return await handleCompetitors(request, response, url, workspace, profile, campaignStore, OPENAI_API_KEY, metaAdConnection.token);
+    }
+    if (url.pathname === '/api/growth') {
+      return await handleGrowthAgent(request, response, origin.origin, workspace, profile, campaignStore);
     }
     if (url.pathname === '/api/auto-posting') {
       if (!campaignStore || !profile) return respond(response, 503, { error: 'Auto Posting requires a saved business profile and shared storage.' });
@@ -435,9 +428,11 @@ createServer(async (request, response) => {
       }
       let keepReservation = false;
       try {
+        const growth = await campaignStore.readGrowthSettings(workspace) ??
+          (profile ? initialGrowthSettings(workspace, profile) : null);
         const result = await app.fetch(new Request(url, { method: 'POST', headers: { Origin: origin.origin } }), {
           OPENAI_API_KEY, BUSINESS_PROFILE: profile, WORKSPACE: workspace,
-          CAMPAIGN_CHANNELS: connected
+          CAMPAIGN_CHANNELS: connected, GROWTH_STRATEGY: growth
         });
         const data = await result.json();
         const reelRequest = result.ok && reelCount

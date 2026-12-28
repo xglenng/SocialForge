@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth strategy · SocialForge</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/theme.js" defer></script>
+<script src="/growth.js" type="module"></script>
+</head>
+<body class="paid-ads-page">
+<main class="account-shell paid-ads-shell">
+  <header class="paid-ads-heading">
+    <a href="/" class="paid-ads-back">← Back to workspace</a>
+    <h1>Growth strategy</h1>
+  </header>
+  <div class="paid-ads-workspace">
+    <section class="account-card">
+      <h2>Campaign direction</h2>
+      <p>These settings guide the next AI campaign you generate.</p>
+      <form id="growth-settings" class="form-stack">
+        <fieldset disabled>
+          <legend>Strategy</legend>
+          <label>Objective
+            <select name="objective" required>
+              <option value="followers">Increase followers</option>
+              <option value="engagement">Increase engagement</option>
+              <option value="leads">Generate leads</option>
+              <option value="traffic">Increase website traffic</option>
+              <option value="trials">Generate free trial signups</option>
+              <option value="customers">Acquire paying customers</option>
+            </select>
+          </label>
+          <label>Target audience <textarea name="audience" maxlength="500" rows="3" required></textarea></label>
+          <fieldset>
+            <legend>Content mix</legend>
+            <div class="form-grid">
+              <label>Customer pain points (%) <input name="mix" type="number" min="0" max="100" required></label>
+              <label>Product demonstrations (%) <input name="mix" type="number" min="0" max="100" required></label>
+              <label>Education (%) <input name="mix" type="number" min="0" max="100" required></label>
+              <label>Promotion (%) <input name="mix" type="number" min="0" max="100" required></label>
+            </div>
+            <p>Percentages must total 100%.</p>
+          </fieldset>
+          <button type="submit" class="primary">Save strategy</button>
+        </fieldset>
+        <p id="growth-status" role="status">Loading strategy and activity…</p>
+      </form>
+    </section>
+    <div class="paid-ads-side">
+      <section class="account-card" aria-labelledby="growth-activity-title">
+        <h2 id="growth-activity-title">Publishing activity</h2>
+        <p>Successful Facebook and Instagram publications recorded by SocialForge.</p>
+        <table class="ads-dashboard-table">
+          <thead><tr><th scope="col">Platform</th><th scope="col">Last 30 days</th><th scope="col">All time</th></tr></thead>
+          <tbody id="growth-activity"></tbody>
+        </table>
+        <p id="growth-activity-note" hidden>Older posts without a recorded publish date appear in all-time totals only.</p>
+      </section>
+      <section class="account-card" id="growth-publishing" hidden>
+        <h2>Scheduled publishing status</h2>
+        <ul id="growth-publishing-list"></ul>
+        <p>Review posts that need attention in the calendar.</p>
+      </section>
+      <section class="account-card">
+        <h2>Plan and publish</h2>
+        <div class="workspace-links">
+          <a href="/">Open campaign workspace</a>
+          <a href="/auto-posting">Manage weekly drafting</a>
+          <a href="/connections">Manage social accounts</a>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>
