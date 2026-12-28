@@ -57,3 +57,55 @@ form.addEventListener('submit', async event => {
     controls.disabled = false;
   }
 });
+
+const draftButton = document.getElementById('generate-growth-drafts');
+const draftStatus = document.getElementById('growth-draft-status');
+const previewContainer = document.getElementById('growth-draft-preview');
+
+async function draftRequest(options) {
+  const response = await fetch('/api/growth/drafts', options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not load Growth drafts.');
+  return data;
+}
+
+function displayDraftPreview(data) {
+  draftButton.textContent = 'Generate draft week · ' + data.cost + ' credits';
+  if (!data.preview) return;
+  const { growth, drafts } = data.preview;
+  const heading = document.createElement('h3');
+  heading.textContent = 'Audience';
+  const audienceText = document.createElement('p');
+  audienceText.textContent = growth.audience;
+  const list = document.createElement('ol');
+  for (const draft of drafts) {
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = draft[2] + ' · ' + draft[7];
+    const caption = document.createElement('p');
+    caption.textContent = draft[3];
+    item.append(title, caption);
+    list.append(item);
+  }
+  previewContainer.replaceChildren(heading, audienceText, list);
+}
+
+try {
+  displayDraftPreview(await draftRequest());
+  draftButton.disabled = false;
+} catch (error) {
+  draftStatus.textContent = error.message;
+}
+
+draftButton.onclick = async () => {
+  draftButton.disabled = true;
+  draftStatus.textContent = 'Generating a draft week…';
+  try {
+    displayDraftPreview(await draftRequest({ method: 'POST' }));
+    draftStatus.textContent = 'Drafts saved here for review.';
+  } catch (error) {
+    draftStatus.textContent = error.message;
+  } finally {
+    draftButton.disabled = false;
+  }
+};

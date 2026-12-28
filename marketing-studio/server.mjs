@@ -266,6 +266,38 @@ createServer(async (request, response) => {
     if (url.pathname === '/api/competitors') {
       return await handleCompetitors(request, response, url, workspace, profile, campaignStore, OPENAI_API_KEY, metaAdConnection.token);
     }
+    if (url.pathname === '/api/growth/drafts') {
+      if (!campaignStore || !profile) return respond(response, 503, { error: 'Growth drafts require a business profile and shared storage.' });
+      const period = campaignPeriod('week');
+      if (request.method === 'GET') {
+        return respond(response, 200, { preview: await campaignStore.readGrowthDraft(workspace), cost: period.credits });
+      }
+      if (request.method !== 'POST') return respond(response, 405, { error: 'Method not allowed.' });
+      if (request.headers.origin !== origin.origin) return respond(response, 403, { error: 'Open SocialForge to generate Growth drafts.' });
+      if (!OPENAI_API_KEY) return respond(response, 503, { error: 'AI campaign generation is unavailable.' });
+      const growth = await campaignStore.readGrowthSettings(workspace) ?? initialGrowthSettings(workspace, profile);
+      const connected = await campaignStore.connectedChannels(workspace);
+      const reservation = await campaignStore.reserveGeneration(workspace, period.credits);
+      if (!reservation) return respond(response, 429, { error: 'You need ' + period.credits + ' credits to generate these drafts.' });
+      try {
+        const campaignUrl = new URL('/api/campaign?period=week', origin.origin);
+        const result = await app.fetch(new Request(campaignUrl, { method: 'POST', headers: { Origin: origin.origin } }), {
+          OPENAI_API_KEY, BUSINESS_PROFILE: profile, WORKSPACE: workspace, CAMPAIGN_CHANNELS: connected, GROWTH_STRATEGY: growth
+        });
+        const data = await result.json();
+        if (!result.ok) {
+          await campaignStore.settleGeneration(workspace, reservation, 0);
+          return respond(response, result.status, data);
+        }
+        const preview = { growth, draftedAt: new Date().toISOString(), drafts: data.drafts };
+        await campaignStore.saveGrowthDraft(workspace, reservation, period.credits, preview);
+        return respond(response, 200, { preview, cost: period.credits });
+      } catch (error) {
+        await campaignStore.settleGeneration(workspace, reservation, 0);
+        console.warn('Growth draft generation failed:', error.code ?? error.name);
+        return respond(response, 502, { error: 'Growth drafts could not be generated. Try again.' });
+      }
+    }
     if (url.pathname === '/api/growth') {
       return await handleGrowthAgent(request, response, origin.origin, workspace, profile, campaignStore);
     }

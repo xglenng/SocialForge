@@ -361,6 +361,9 @@ export async function createCampaignStore(connectionString) {
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_growth_settings (
       workspace text PRIMARY KEY, settings jsonb NOT NULL
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS socialforge_growth_drafts (
+      workspace text PRIMARY KEY, preview jsonb NOT NULL
+    )`);
     await client.query(`CREATE TABLE IF NOT EXISTS socialforge_scheduled_publish_attempts (
       workspace text NOT NULL, draft_id text NOT NULL, platform text NOT NULL, scheduled_at timestamptz NOT NULL,
       lease_id uuid, next_attempt timestamptz NOT NULL DEFAULT now(), attempts integer NOT NULL DEFAULT 0,
@@ -951,6 +954,17 @@ export async function createCampaignStore(connectionString) {
       });
     },
     connectedChannels,
+    async readGrowthDraft(workspace) {
+      const { rows: [row] } = await pool.query('SELECT preview FROM socialforge_growth_drafts WHERE workspace = $1', [workspace]);
+      return row?.preview ?? null;
+    },
+    async saveGrowthDraft(workspace, reservation, cost, preview) {
+      await lockedMedia(workspace, async client => {
+        await settleCredits(client, workspace, reservation, cost);
+        await client.query(`INSERT INTO socialforge_growth_drafts (workspace, preview) VALUES ($1, $2)
+          ON CONFLICT (workspace) DO UPDATE SET preview = EXCLUDED.preview`, [workspace, preview]);
+      });
+    },
     async readGrowthSettings(workspace) {
       const { rows: [row] } = await pool.query('SELECT settings FROM socialforge_growth_settings WHERE workspace = $1', [workspace]);
       return row?.settings;

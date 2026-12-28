@@ -5,7 +5,7 @@
 <title>Growth strategy · SocialForge</title>
 <link rel="stylesheet" href="/styles.css">
 <script src="/theme.js" defer></script>
-<script src="/growth.js" type="module"></script>
+<script src="/growth.js?v=draft-campaign" type="module"></script>
 </head>
 <body class="paid-ads-page">
 <main class="account-shell paid-ads-shell">
@@ -71,6 +71,13 @@
       </section>
     </div>
   </div>
+  <section class="account-card paid-ads-more" aria-labelledby="growth-drafts-title">
+    <h2 id="growth-drafts-title">Draft campaign preview</h2>
+    <p>Generate a week of draft copy here without changing the campaign calendar or publishing anything.</p>
+    <button class="primary" id="generate-growth-drafts" type="button" disabled>Generate draft week</button>
+    <p id="growth-draft-status" role="status"></p>
+    <div id="growth-draft-preview"></div>
+  </section>
 </main>
 </body>
 </html>
